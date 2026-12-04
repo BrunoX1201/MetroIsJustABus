@@ -1,0 +1,57 @@
+# Code owners for MetroIsJustABus (PL8 - Securing GitHub Actions and Enforcing Code Review).
+#
+# How GitHub reads this file:
+#   - Paths are case-sensitive and start at the repository root ("/backend/", not "/Backend/").
+#   - The LAST matching rule wins, so the general rule comes first.
+#   - Every owner needs write access to the repository (all five members are collaborators).
+#
+# Team decision: every member owns every path, so any member other than the author can give
+# the code-owner approval required by the "main-protection" ruleset (.github/rulesets/RuleSet.json).
+# On each line, the members holding that role come first; roles are the team's proposal,
+# based on who has worked on each area so far. GitHub gives the order of owners no meaning.
+#
+# Members: Bruno Sampaio @BrunoX1201, David Gregório @davidmgregorio, Gonçalo Silva @gcsilva10,
+#          João Santos @JoaoFGSantos, Miguel Pereira @MiguelDMP.
+
+# Default: anything not matched by a later rule (README, root files, new folders).
+*                       @BrunoX1201 @davidmgregorio @gcsilva10 @JoaoFGSantos @MiguelDMP
+
+# Requirements and documentation - role: David, João, Miguel.
+/Documentation/         @davidmgregorio @JoaoFGSantos @MiguelDMP @BrunoX1201 @gcsilva10
+/Deliverable/           @davidmgregorio @JoaoFGSantos @MiguelDMP @BrunoX1201 @gcsilva10
+
+# SDD specs, steering files and AI context (.ai/steering, .ai/sdd/specs, CLAUDE.md) - role: Bruno, Miguel.
+/.ai/                   @BrunoX1201 @MiguelDMP @davidmgregorio @gcsilva10 @JoaoFGSantos
+/CLAUDE.md              @BrunoX1201 @MiguelDMP @davidmgregorio @gcsilva10 @JoaoFGSantos
+
+# Backend services (Express + TypeScript): core-api, validation-service, notification-service
+# - role: Gonçalo, Bruno.
+/backend/               @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+
+# Frontend (React + Vite) - role: Gonçalo, Bruno.
+/frontend/              @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+
+# Build and quality configuration run by CI (npm scripts, dependencies, lint, TypeScript)
+# - role: DevOps (Gonçalo, Bruno).
+/package.json           @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/package-lock.json      @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/.nvmrc                 @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/eslint.config.mjs      @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/tsconfig.base.json     @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+
+# Containers, deployment and infrastructure - role: DevOps (Gonçalo, Bruno).
+# scripts/ runs in the pipeline and on the self-hosted development runner.
+Dockerfile              @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/.dockerignore          @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/compose.yaml           @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/frontend/nginx.conf    @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/backend/infra/         @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/scripts/               @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+
+# CI/CD and repository security: workflows, rulesets, PR template, .gitignore and this file
+# - role: DevOps/security (Gonçalo, Bruno).
+/.github/               @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/.github/workflows/     @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/.github/rulesets/      @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/.gitignore             @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
+/.github/CODEOWNERS     @gcsilva10 @BrunoX1201 @davidmgregorio @JoaoFGSantos @MiguelDMP
