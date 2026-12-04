@@ -9,7 +9,7 @@
 | Refs | PL5, PL6; FR-9, FR-10, FR-11, FR-18; REQ-TP-01..11; TASK-TP-01..15 |
 | Autonomia | **A2** na primeira parte: gerou e verificou, sem escrita no repositório, e entregou um patch. **A3** na segunda: com autorização, fez push da branch e abriu o PR #1. O merge fica com a equipa. |
 | Commits / PR | `840ebc2` (PL6 + correções), `68bce48` (evidência); PR #1 (`docs/pl6-ticket-purchase-spec`) |
-| Esforço humano (min) | *a preencher pelo Bruno* |
+| Esforço humano (min) | 90 |
 
 ## Objetivo e contexto fornecido
 

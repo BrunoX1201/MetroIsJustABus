@@ -36,7 +36,7 @@
 | D-08 | REQ-TP-05 | Comparação de `request_hash` | TP-08 | AC-04: `409 idempotency-key-reused`, continua 1 bilhete |
 | S-6; NFR-3, NFR-4 | REQ-TP-06 | `INSERT … ON CONFLICT DO NOTHING` + nova leitura | TP-10 | AC-06: 2 pedidos em paralelo → o mesmo `ticket.id`, 1 bilhete |
 | S-3; FR-18 (I) | REQ-TP-07 | `GET /v1/me/tickets[/id]`; DD-02 | TP-09 | AC-10: `P2` vê a lista vazia e `404` no bilhete de `P1` |
-| Convenções (códigos, Problem Details); FD-04 | REQ-TP-08 | `requirePassenger`; `zod` strict; `http/problem.ts` | TP-06, TP-08 | AC-07 `400`; AC-08 `401`; AC-09 `422`; 0 bilhetes |
+| Convenções (códigos, Problem Details); FD-04 | REQ-TP-08 | `requirePassenger`; `zod` strict; `http/problem.ts` | TP-06, TP-08 | AC-07 `400`; AC-08 `401`; AC-15 `403`; AC-09 `422`; 0 bilhetes |
 | S-5; NFR-3/4; princípios 10, 11 | REQ-TP-09 | `withTransaction`; mapeamento de erros de ligação → `503`; *timeouts* | TP-03, TP-11 | AC-12: `503` + `Retry-After`; depois da recuperação, 1 bilhete |
 | S-7; FR-23; NFR-5, NFR-6 | REQ-TP-10 | `ticket_purchases` sem eliminação; logs JSON sem token | TP-04, TP-08 | AC-02 (linha de aquisição com instante UTC); inspeção dos logs no `validation.md` |
 | S-3; aplicação web (p. 8) | REQ-TP-11 | Vista "Bilhetes" | TP-14 (bloqueada) | — (bloqueado por OQ-5) |
@@ -79,3 +79,18 @@ O PL6 (Parte 2) propõe comparar a especificação gerada a partir de uma descri
 | Verificações executadas pela IA | `npm ci`, `npm run lint`, `typecheck`, `test` (6/6) e `build` no *commit* `6f49046`. `diff` do texto do enunciado v1.0 vs v1.1 (única diferença: a linha sobre os VMs do DEI). Confirmação das páginas citadas em S-1 a S-8 com `pdftotext`. |
 | Correções resultantes da revisão | R-05 e R-06 foram corrigidos depois da auto-revisão do rascunho. |
 | Decisões humanas | Escolha da funcionalidade; alinhar o *steering* com o código (R-01); remover as regras inventadas do `product.md` (R-02). **Pendente:** confirmar FD-01 a FD-08 e DD-01 a DD-07 (TASK-TP-01). |
+
+## 6. Revisão automática do Copilot no PR #1
+
+**Data:** 2026-11-24 (review) e 2026-12-04 (decisões e correções). A primeira review falhou por falta de quota; a segunda, em modo "Lite", deixou 6 comentários. Cada comentário foi verificado contra o repositório antes de se decidir.
+
+| # | Finding | Identificado por | Decisão | Justificação |
+|---|---|---|---|---|
+| R-11 | `design.md` §7 propunha `AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-dev-only-insecure-secret}`. O `deploy-development` implanta a VM a partir do `compose.yaml`, por isso um segredo esquecido deixaria um segredo público a aceitar tokens forjados. Contradiz também TASK-TP-03 (falhar se faltar configuração). | Copilot | **Aceitar** — Equipa (confirmada) | Sem valor por omissão (`${AUTH_JWT_SECRET:?…}`); `.env` local, segredo aleatório por execução no `container-smoke` e `secrets.AUTH_JWT_SECRET` no deploy. `design.md` §6/§7 e TASK-TP-13 atualizados. |
+| R-12 | `scripts/evidence/export-ci-runs.sh` redirecionava diretamente para `runs.csv`; uma falha do `gh` ou do `jq` deixava o ficheiro só com o cabeçalho. | Copilot | **Aceitar** — Equipa (confirmada) | Escreve para um ficheiro temporário e só o move para o lugar se tudo correr bem. |
+| R-13 | `tickets.test.ts` estava classificado como unitário, mas usava o repositório real numa BD de teste. | Copilot | **Aceitar parcialmente** — Equipa (confirmada) | O nome estava errado; a sugestão alternativa de usar um repositório mockado foi **rejeitada**, porque contraria DD-06 e o princípio 19 (os mocks não validam transações, `UNIQUE` nem concorrência). Passou a haver `tickets.test.ts` (lógica pura) e `test/integration/tickets.service.integration.test.ts` (BD real). |
+| R-14 | `design.md` dizia que o ficheiro de aceitação cobria AC-01..AC-13, mas TASK-TP-05 inclui AC-14 (regressão de R-05). | Copilot | **Aceitar** — Equipa (confirmada) | Âmbito do ficheiro alinhado com TASK-TP-05 (AC-01..AC-15), com nota sobre AC-06/11/12 (TP-10..TP-12). |
+| R-15 | REQ-TP-08 exige `403` para um papel diferente de `passenger`, mas nenhum AC o verificava; TASK-TP-06 só exigia "AC-08 passa" (casos `401`). | Copilot | **Aceitar** — Equipa (confirmada) | Novo AC-15 (`403`, 0 bilhetes); TASK-TP-05, TASK-TP-06 e a matriz §2 atualizadas. |
+| R-16 | `effort_min` vazio na sessão S-20261124-01 de `ai-sessions.csv`. | Copilot | **Aceitar** — Equipa (confirmada) | Valor indicado pelo Bruno (90 min). A IA não estima esforço humano. |
+
+Correções aplicadas com assistência do Claude (Claude Opus 5.5), a pedido do Bruno; as respostas a cada comentário estão nas *threads* do PR #1.

@@ -135,6 +135,7 @@ Dados comuns a todos os cenários:
 | AC-11 | REQ-TP-03 | **Dado** que AC-02 foi concluído, **quando** o tipo `T_single` passa para a versão 2 com o preço de 250 cêntimos (alteração feita diretamente na base de dados, pois a gestão do catálogo está fora do âmbito), **então** o bilhete de `P1` continua com `ticketTypeVersion = 1` e `pricePaidCents = 200`. **E** uma compra nova paga 250 cêntimos com a versão 2. |
 | AC-12 | REQ-TP-09 | **Dado** que a base de dados está inacessível, **quando** `P1` compra com `K4`, **então** recebe `503` com `Retry-After`. **E**, depois de a base de dados recuperar, **quando** `P1` repete o pedido com `K4`, **então** recebe `201`, sem `Idempotency-Replayed`, e tem exatamente 1 bilhete. |
 | AC-13 | REQ-TP-04, FD-05 | **Quando** `P1` e `P2` compram com a mesma chave `K5`, **então** cada um recebe `201` com um bilhete diferente (2 bilhetes no total). |
+| AC-15 | REQ-TP-08 | **Dado** um token com assinatura válida e não expirado, mas com `role` diferente de `passenger`, **quando** é feito o pedido de compra, **então** recebe `403` (Problem Details) e não é criado nenhum bilhete. |
 
 ## 8. Requisitos não funcionais aplicáveis
 

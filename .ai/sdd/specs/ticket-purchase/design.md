@@ -32,11 +32,12 @@ backend/core-api/src/
     tickets.service.ts
     tickets.repository.ts
     tickets.schemas.ts            # zod: body, headers, query
-    tickets.test.ts               # unit (service com repositório real em BD de teste)
+    tickets.test.ts               # unit: só lógica pura (hash canónico, mapeamento de erros), sem BD
 backend/core-api/migrations/
   001_ticketing.sql               # tabelas + seed FD-03
 backend/core-api/test/integration/
-  ticket-purchase.acceptance.test.ts   # AC-01..AC-13
+  ticket-purchase.acceptance.test.ts   # AC-01..AC-15 (AC-06, AC-11 e AC-12 podem ficar em ficheiros próprios: TP-10..TP-12)
+  tickets.service.integration.test.ts  # serviço + repositório real no PostgreSQL de teste (DD-06)
 backend/contracts/
   core-api.ticketing.v1.yaml      # OpenAPI 3.1 (contract-first, princípio 4)
 ```
@@ -167,13 +168,13 @@ Questões em aberto relevantes para o desenho: OQ-2 (preço vigente), OQ-3 (rete
 | Falha a meio da transação | *Rollback*: nem aquisição nem bilhete. | REQ-TP-09 |
 | Erro inesperado | `500` genérico. O log inclui `traceId`, código e erro completo; a resposta não inclui detalhes. | convenções (Errors) |
 | Autorização | O `passengerId` vem só de `sub`. Um corpo com `passengerId` é rejeitado (`400`, `zod` em modo `strict`). Um token válido sem `role = "passenger"` recebe `403` (convenções: `401` não autenticado, `403` proibido). | princípio 15; convenções |
-| Segredos | `AUTH_JWT_SECRET` e `DATABASE_URL` vêm do ambiente. Em dev, o `compose.yaml` tem valores apenas de desenvolvimento, à semelhança das passwords de `init.sql`. O token nunca é registado em log. | princípio 17; REQ-TP-10 |
+| Segredos | `AUTH_JWT_SECRET` e `DATABASE_URL` vêm do ambiente. `AUTH_JWT_SECRET` **não tem valor por omissão** em nenhum ambiente: um segredo conhecido, publicado no repositório, permitiria forjar tokens de qualquer passageiro na VM de desenvolvimento (que é implantada a partir do `compose.yaml`). Localmente vem de um `.env` não versionado; no CI e no deploy vem do GitHub (ver §7). As passwords de `init.sql` são um caso diferente, porque só dão acesso à BD dentro da rede do compose. O token nunca é registado em log. | princípio 17; REQ-TP-10 |
 | Dados pessoais | Nenhum dado pessoal é recolhido nem registado em log; o pagamento é simulado e não tem campos de pagamento. | NFR-5; FD-06 |
 | Health check | `/health` continua a responder só sobre o processo. A disponibilidade da BD não afeta o *smoke test* (decisão a rever com a observabilidade). | NFR-8 (futuro) |
 
 ## 7. Impacto em configuração, CI e deployment
 
-- `compose.yaml`: acrescentar ao `core-api` as variáveis `DATABASE_URL=postgres://metro_core:metro_core_dev@postgres:5432/metro_core`, `AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-dev-only-insecure-secret}` e `MIGRATE_ON_START=true`. A dependência de `postgres: service_healthy` já existe.
-- `scripts/dev.mjs` / `npm run dev`: exportar as mesmas variáveis para o `core-api` local (porta `55432`).
-- `.github/workflows/pipeline.yml`: no job `source-checks`, acrescentar `services: postgres` e `TEST_DATABASE_URL`. A seguir, `npm test` passa a incluir os testes de integração. O `container-smoke` não muda.
+- `compose.yaml`: acrescentar ao `core-api` as variáveis `DATABASE_URL=postgres://metro_core:metro_core_dev@postgres:5432/metro_core`, `AUTH_JWT_SECRET=${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}` (sem valor por omissão: o compose recusa arrancar se faltar) e `MIGRATE_ON_START=true`. A dependência de `postgres: service_healthy` já existe.
+- `scripts/dev.mjs` / `npm run dev`: exportar as mesmas variáveis para o `core-api` local (porta `55432`). `AUTH_JWT_SECRET` é lido do ambiente ou do `.env` (já ignorado pelo Git); se faltar, o arranque falha com uma mensagem clara. O `.env.example` documenta a variável e como gerar um valor (`openssl rand -hex 32`).
+- `.github/workflows/pipeline.yml`: no job `source-checks`, acrescentar `services: postgres` e `TEST_DATABASE_URL`. A seguir, `npm test` passa a incluir os testes de integração. No `container-smoke`, um passo inicial gera um segredo aleatório por execução (`openssl rand -hex 32`) e exporta-o para `$GITHUB_ENV`. No `deploy-development`, o valor vem de `secrets.AUTH_JWT_SECRET` do *environment* `development`.
 - `backend/Dockerfile`: copiar `backend/core-api/migrations/` para a imagem de runtime.
