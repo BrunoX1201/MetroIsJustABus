@@ -1,13 +1,13 @@
 # Estado da implementação — 2026-12-05
 
-Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08, DD-01–07 e Q-05 continuam sujeitos a decisão da equipa. Q-02/03/06 foram respondidas nesta conversa e estão em `Documentation/decisions/validation-2026-12-05.md`; ainda não estão implementadas. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
+Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08, DD-01–07 e Q-05 continuam sujeitos a decisão da equipa. Q-02/03/06 foram respondidas nesta conversa e estão em `Documentation/decisions/validation-2026-12-05.md`; a validação, a janela de 90 minutos e a contagem por viagem foram implementadas na branch `feat-validation-occupancy`. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
 
 | Requisitos | Estado | Falta | Código/configuração | Verificação |
 |---|---|---|---|---|
 | FR-1–3 | Parcial | E2E visual e consulta de viagem individual | `backend/core-api/src/network.ts`, migrações, web | PostgreSQL e HTTP para sábado/segunda |
 | FR-4–8 | Parcial | Desvios (Q-05) e testes UI | Core, contratos, web | Atraso, encerramento, histórico, versões de horário |
 | FR-9–11 | Parcial | Alinhar catálogo com Q-02; gestão operacional e AC restantes | `ticketing.ts`, `002_ticketing.sql`, web | 8 testes PostgreSQL; AC restantes pendentes |
-| FR-12–17 | Por fazer | Validação autoritativa, ocupação | Core, validation-service | Concorrência do último direito, retry e falha do Core |
+| FR-12–17 | Parcial | E2E visual, política de capacidade e saída, relógios/retensão em produção | `validation.ts`, `006_validation.sql`, validation-service, web | Concorrência do último direito, retry, falha do Core e E2E HTTP |
 | FR-18 | Parcial | Refresh, política de sessão e gestão de conta | Core, web | Registo/login e acesso entre contas testados |
 | FR-19–23 | Parcial | Validação de alvos, política de retenção e auditoria restante | Core, notification-service, RabbitMQ | Reentrega e falha do serviço testadas |
 | NFR-1–8 | Por comprovar | Resiliência, segurança, observabilidade, rastreabilidade | Serviços, infra, CI | Ensaios de falha e contratos |
@@ -32,12 +32,12 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-9 | P | Gestão operacional do catálogo | Tipos e versões |
 | FR-10 | P | Aceitação UI/E2E | Compra e consulta própria |
 | FR-11 | P | Retenção e falha da BD | Resposta perdida e 409 |
-| FR-12 | A | Regras no Core/validador | Aceite/recusada |
-| FR-13 | A | Transação de consumo no Core | Registo e direito atómicos |
-| FR-14 | A | Retry no Core/validador | Decisão original |
-| FR-15 | A | Consulta operacional no Core/web | Utilização por bilhete |
-| FR-16 | A | Ocupação no Core | Retry não incrementa |
-| FR-17 | A | Ocupação por perfil na web | Visibilidade aprovada |
+| FR-12 | P | Rever política de cancelamento/desvio e catálogo histórico | Aceite/recusada em PostgreSQL e E2E |
+| FR-13 | P | Ensaio de rollback sob falha de BD | Registo e direito atómicos, concorrência |
+| FR-14 | P | Teste de resposta perdida no validador real | Retry devolve decisão original |
+| FR-15 | P | Filtros e paginação operacionais | Utilização por bilhete e lista recente |
+| FR-16 | P | Capacidade e saída física em Q-03 residual | Retry não incrementa contagem por viagem |
+| FR-17 | P | E2E visual | Contagem exata pública e operacional |
 | FR-18 | P | Refresh e gestão de conta | Acesso entre contas |
 | FR-19 | P | Verificar existência dos alvos | Linha/paragem/viagem |
 | FR-20 | P | Política detalhada de preferências | Alterar e cancelar |
@@ -45,9 +45,9 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-22 | P | Papéis nos serviços restantes | 403 e autoria |
 | FR-23 | P | Histórico bilhética/notificações | Reconstruir alteração |
 | NFR-1 | P | Verificação em ambiente dev | Consulta com falha |
-| NFR-2 | A | Timeout na validação | Falha ≤3,5 s e recuperação |
+| NFR-2 | P | Ensaio de rede real com timeout e resposta perdida | Falha ≤3,5 s e recuperação unitária |
 | NFR-3 | A | Chaves e deduplicação | Repetir compra/validação/evento |
-| NFR-4 | A | Transações e convergência | Concorrência do último direito |
+| NFR-4 | P | Falhas de BD/eventos e outros direitos | Concorrência do último direito |
 | NFR-5 | A | Autorização e segredos | Acessos cruzados e inspeção |
 | NFR-6 | A | Correlação e auditoria | Reconstruir operação |
 | NFR-7 | A | Snapshot de bilhete | Alterar catálogo, validar compra |
@@ -82,4 +82,5 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 - Fluxo operacional empilhado: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test` e smoke da stack passaram; teste PostgreSQL de atraso, atualização, encerramento, histórico e outbox 2/2 passou. Um erro de tipos no frontend apareceu no primeiro build Docker e foi corrigido antes da repetição bem-sucedida.
 - Fluxo de notificações empilhado: lint, tipos, build, testes HTTP e smoke passaram. `SYSTEM_TEST=true node scripts/system-notifications.mjs` confirmou leitura pública com consumidor parado, entrega após reinício, preferência desativada e reentrega sem duplicado.
 - Fluxo de manutenção da rede empilhado: teste PostgreSQL 3/3 comprovou criação de linha, paragens ordenadas, substituição de horário com versão anterior preservada e auditoria. O teste de sistema confirmou aviso após nova versão do horário. Lint, tipos, build, smoke e testes HTTP passaram localmente.
+- Fluxo de validação nesta branch: `npm run lint`, `npm run build` passaram; `npm test` passou com 12 testes HTTP/ficheiros no total, incluindo prazo e recuperação do proxy de validação. `node --import tsx --test backend/core-api/src/validation.integration.test.ts` passou 2/2 contra PostgreSQL local (concorrência no último direito, replay, `409`, recusa fora da tolerância). `SYSTEM_TEST=true node scripts/system-validation.mjs` passou pelos proxies do frontend, incluindo resposta de compra ignorada após commit, carteira, autorização, validação, retry, direito esgotado e ocupação. A primeira execução da integração revelou uma migração 006 não repetível; foi corrigida. O primeiro `typecheck` após o teste do proxy revelou um acesso a JSON tipado como `unknown`; foi corrigido e será repetido antes do PR. A revisão visual no browser permanece indisponível neste ambiente.
 - PRs #3, #4 e #5: `source-checks` e `container-smoke` passaram no GitHub Actions. Publicação e deployment são ignorados em branches de PR por desenho do workflow; não há evidência de deployment de desenvolvimento ou produção para estas alterações.

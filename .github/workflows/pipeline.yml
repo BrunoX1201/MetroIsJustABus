@@ -56,6 +56,10 @@ jobs:
         run: docker compose exec -T core-api node --test backend/core-api/dist/operations.integration.test.js
       - name: Verify network management and schedule versions
         run: docker compose exec -T core-api node --test backend/core-api/dist/network-management.integration.test.js
+      - name: Verify validation concurrency, retry and occupancy
+        run: docker compose exec -T core-api node --test backend/core-api/dist/validation.integration.test.js
+      - name: Verify purchase and validation through frontend proxies
+        run: SYSTEM_TEST=true node scripts/system-validation.mjs
       - name: Verify notification outage, recovery and redelivery
         run: SYSTEM_TEST=true node scripts/system-notifications.mjs
       - name: Stop the temporary stack

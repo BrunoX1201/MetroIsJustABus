@@ -1,0 +1,67 @@
+openapi: 3.1.0
+info:
+  title: MetroIsJustABus Validation
+  version: 1.0.0
+  description: O validation-service encaminha tentativas; o Core decide e persiste. Autorização de pessoal operacional no protótipo de validador.
+servers:
+  - url: /validate
+paths:
+  /v1/validation-attempts:
+    post:
+      operationId: validateTicket
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticketId, tripId, serviceDate, validatorAt]
+              additionalProperties: false
+              properties:
+                ticketId: { type: string, format: uuid }
+                tripId: { type: string }
+                serviceDate: { type: string, format: date }
+                validatorAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Decisão original ou nova; aceita ou recusada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, decision, reason, ticketId, tripId, serviceDate, validatorAt, receivedAt]
+                properties:
+                  id: { type: string, format: uuid }
+                  decision: { type: string, enum: [accepted, rejected] }
+                  reason: { type: string, enum: [valid, ticket_not_found, expired, exhausted, clock_outside_tolerance, trip_not_found] }
+                  ticketId: { type: string, format: uuid }
+                  tripId: { type: string }
+                  serviceDate: { type: string, format: date }
+                  validatorAt: { type: string, format: date-time }
+                  receivedAt: { type: string, format: date-time }
+                  expiresAt: { type: string, format: date-time, nullable: true }
+        '409': { description: Chave repetida com dados diferentes }
+        '503': { description: Core indisponível ou prazo de 3 segundos excedido; repetir com a mesma chave }
+  /v1/trips/{tripId}/occupancy:
+    get:
+      operationId: getOccupancy
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: date
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200': { description: Contagem exata de validações aceites para a viagem e data; não representa saídas }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

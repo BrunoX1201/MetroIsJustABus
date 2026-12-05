@@ -68,6 +68,8 @@ services:
         SERVICE: validation-service
     environment:
       PORT: 3002
+      CORE_API_URL: http://core-api:3001
+      CORE_REQUEST_TIMEOUT_MS: 3000
     ports:
       - "127.0.0.1:3002:3002"
     depends_on:

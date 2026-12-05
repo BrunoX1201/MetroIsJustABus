@@ -119,9 +119,9 @@ export function ticketingRoutes(app: import('express').Express) {
 }
 
 type TicketRow = Record<string, unknown>;
-function validity(row: TicketRow) { return row.validity_kind === 'journeys' ? { kind: 'journeys', journeys: row.journeys } : { kind: 'duration', durationMinutes: row.duration_minutes }; }
+function validity(row: TicketRow) { return row.validity_kind === 'journeys' ? { kind: 'journeys', journeys: row.journeys, durationMinutes: row.duration_minutes ?? 90 } : { kind: 'duration', durationMinutes: row.duration_minutes }; }
 function formatType(row: TicketRow) { return { id: row.id, code: row.code, name: row.name, description: row.description, priceCents: row.price_cents, currency: row.currency, validity: validity(row), version: row.version }; }
-function formatTicket(row: TicketRow) { return { id: row.id, ticketTypeId: row.ticket_type_id, ticketTypeVersion: row.ticket_type_version, name: row.name, description: row.description, pricePaidCents: row.price_paid_cents, currency: row.currency, validity: validity(row), status: row.status, purchasedAt: row.purchased_at }; }
+function formatTicket(row: TicketRow) { return { id: row.id, ticketTypeId: row.ticket_type_id, ticketTypeVersion: row.ticket_type_version, name: row.name, description: row.description, pricePaidCents: row.price_paid_cents, currency: row.currency, validity: validity(row), status: row.status, purchasedAt: row.purchased_at, activatedAt: row.activated_at, expiresAt: row.expires_at, remainingJourneys: row.remaining_journeys ?? row.journeys }; }
 
 async function purchase(passengerId: string, key: string, typeId: string, hash: string): Promise<{ kind: 'ok'; body: unknown; replayed: boolean } | { kind: 'conflict' } | { kind: 'unavailable' }> {
   const previous = await pool.query('SELECT request_hash,response_body FROM ticket_purchases WHERE passenger_id=$1 AND idempotency_key=$2', [passengerId, key]);

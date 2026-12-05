@@ -3,6 +3,7 @@ import { listLines, listTrips } from './network.js';
 import { ticketingRoutes } from './ticketing.js';
 import { operationRoutes } from './operations.js';
 import { networkManagementRoutes } from './network-management.js';
+import { validationRoutes } from './validation.js';
 
 export const app = express();
 
@@ -11,6 +12,7 @@ app.use(express.json({ limit: '16kb' }));
 ticketingRoutes(app);
 operationRoutes(app);
 networkManagementRoutes(app);
+validationRoutes(app);
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok', service: 'core-api' });
 });

@@ -11,6 +11,7 @@ const endpoints = [
   [`${frontendBaseUrl}/health`, 'frontend'],
   [`${frontendBaseUrl}/api/health`, 'core-api'],
   [`${frontendBaseUrl}/notify/health`, 'notification-service'],
+  [`${frontendBaseUrl}/validate/health`, 'validation-service'],
 ];
 
 for (const [url, service] of endpoints) {
