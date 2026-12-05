@@ -100,6 +100,7 @@ try {
     for (const workspace of workspaces) {
       const child = spawn('npm', ['run', 'dev', '--workspace', workspace], {
         stdio: 'inherit',
+        env: workspace === 'backend/core-api' ? { ...process.env, DATABASE_URL: process.env.CORE_DATABASE_URL ?? 'postgresql://metro_core:metro_core_dev@127.0.0.1:55432/metro_core' } : process.env,
         shell: process.platform === 'win32',
         detached: process.platform !== 'win32',
       });

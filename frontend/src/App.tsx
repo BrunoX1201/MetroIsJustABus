@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { departures, disruptions, lines, ticketOptions, type Departure, type Line } from './demoData';
+import { disruptions, ticketOptions, type Departure, type Line } from './demoData';
 
 type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas';
 type ConnectionState = 'a verificar' | 'ligado' | 'indisponível';
@@ -21,6 +21,9 @@ function Occupancy({ level }: { level: Departure['occupancy'] }) {
 }
 
 export default function App() {
+  const [lines, setLines] = useState<Line[]>([]);
+  const [departures, setDepartures] = useState<Departure[]>([]);
+  const [networkError, setNetworkError] = useState('');
   const [view, setView] = useState<View>('inicio');
   const [selectedLine, setSelectedLine] = useState('todas');
   const [query, setQuery] = useState('');
@@ -40,6 +43,20 @@ export default function App() {
       .catch((error: unknown) => {
         if (error instanceof Error && error.name !== 'AbortError') setCoreState('indisponível');
       });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' });
+    Promise.all([
+      fetch('/api/v1/bus-lines', { signal: controller.signal }).then((response) => { if (!response.ok) throw new Error('Rede indisponível'); return response.json(); }),
+      fetch(`/api/v1/trips?date=${date}`, { signal: controller.signal }).then((response) => { if (!response.ok) throw new Error('Horários indisponíveis'); return response.json(); }),
+    ]).then(([network, schedule]) => {
+      const loadedLines: Line[] = network.lines.map((line: { number: string; name: string; color: string; stops: { name: string }[] }) => ({ number: line.number, name: line.name, color: line.color, frequency: 'Consultar horários', stops: line.stops.map((stop) => stop.name) }));
+      setLines(loadedLines);
+      setDepartures(schedule.trips.map((trip: { id: string; lineId: string; passages: { name: string; plannedTime: string }[] }) => ({ id: trip.id, line: loadedLines.find((line) => line.number === trip.lineId.replace('line-', ''))?.number ?? trip.lineId.replace('line-', ''), time: trip.passages[0]?.plannedTime ?? '', destination: trip.passages.at(-1)?.name ?? '', via: trip.passages[1]?.name ?? '', delay: 0, occupancy: 'low' as const })));
+    }).catch((error: unknown) => { if (error instanceof Error && error.name !== 'AbortError') setNetworkError('Não foi possível carregar a rede. Tenta atualizar a página.'); });
     return () => controller.abort();
   }, []);
 
@@ -83,11 +100,12 @@ export default function App() {
     <div className="main-column">
       <header className="topbar"><span className="mobile-brand">metro<span>bus</span></span><span className="location">⌖ &nbsp;Coimbra, Portugal</span><div className="topbar-right"><span className="demo-tag">AMBIENTE DE DEMONSTRAÇÃO</span><span className="avatar" aria-label="Perfil de exemplo">M</span></div></header>
       <main className="content">
-        <div className="page-heading"><div><p className="date-label">{today}</p><h1>{view === 'inicio' ? 'Bom dia, Mariana.' : menu.find((item) => item.id === view)?.title}</h1><p>{view === 'inicio' ? 'Tudo o que precisas para te mover pela cidade.' : 'Explora os dados e interações de demonstração.'}</p></div><span className="live-pill"><i /> Dados de exemplo</span></div>
+        {networkError && <p role="alert" className="empty-state">{networkError}</p>}
+        <div className="page-heading"><div><p className="date-label">{today}</p><h1>{view === 'inicio' ? 'A cidade em movimento.' : menu.find((item) => item.id === view)?.title}</h1><p>{view === 'inicio' ? 'Consulta a rede e escolhe a próxima viagem.' : 'Explora a rede e os horários publicados.'}</p></div><span className="live-pill"><i /> Rede publicada</span></div>
 
         {view === 'inicio' && <>
           <section className="hero" aria-labelledby="hero-title"><div className="hero-copy"><span>A TUA CIDADE, À TUA MANEIRA</span><h2 id="hero-title">A próxima viagem<br />começa aqui<b>.</b></h2><p>Encontra a tua linha, consulta as próximas partidas e segue viagem com tranquilidade.</p><button onClick={() => setView('linhas')}>Ver linhas e horários ↗</button></div><div className="hero-art" aria-hidden="true"><div className="orbit one" /><div className="orbit two" /><div className="art-route" /><i className="art-stop first" /><i className="art-stop second" /><i className="art-stop third" /><span className="art-bus">M</span><span className="art-label">EM MOVIMENTO</span></div></section>
-          <div className="stats-grid"><div className="stat-card"><span className="stat-icon peach">≋</span><div><strong>{lines.length}</strong><span>Linhas na rede</span></div></div><div className="stat-card"><span className="stat-icon lavender">◷</span><div><strong>{departures.length}</strong><span>Partidas de exemplo</span></div></div><div className="stat-card"><span className="stat-icon mint">◉</span><div><strong>{disruptions.length}</strong><span>Alterações de exemplo</span></div></div></div>
+          <div className="stats-grid"><div className="stat-card"><span className="stat-icon peach">≋</span><div><strong>{lines.length}</strong><span>Linhas na rede</span></div></div><div className="stat-card"><span className="stat-icon lavender">◷</span><div><strong>{departures.length}</strong><span>Partidas hoje</span></div></div><div className="stat-card"><span className="stat-icon mint">◉</span><div><strong>{disruptions.length}</strong><span>Alterações de exemplo</span></div></div></div>
         </>}
 
         {(view === 'inicio' || view === 'linhas') && <>
@@ -96,7 +114,7 @@ export default function App() {
             <div className="filter-row"><label className="search-field"><span aria-hidden="true">⌕</span><span className="sr-only">Pesquisar linha ou paragem</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar linha ou paragem..." /></label><div className="filter-chips" aria-label="Filtrar linhas"><button className={selectedLine === 'todas' ? 'chip selected' : 'chip'} onClick={() => setSelectedLine('todas')}>Todas</button>{lines.map((line) => <button key={line.number} className={selectedLine === line.number ? 'chip selected' : 'chip'} onClick={() => setSelectedLine(line.number)}>{line.number}</button>)}</div></div>
             <div className="line-grid">{filteredLines.slice(0, view === 'inicio' ? 3 : undefined).map((line) => <article className="line-card" key={line.number}><div className="line-card-top"><LineBadge line={line} /><button className={favorites.includes(line.number) ? 'favorite on' : 'favorite'} aria-label={`${favorites.includes(line.number) ? 'Remover' : 'Adicionar'} linha ${line.number} ${favorites.includes(line.number) ? 'dos' : 'aos'} favoritos`} aria-pressed={favorites.includes(line.number)} onClick={() => toggle(line.number, favorites, setFavorites)}>☆</button></div><h3>{line.name}</h3><div className="route"><span>{line.stops[0]}</span><i /><span>{line.stops.at(-1)}</span></div><p className="line-meta">{line.stops.length} paragens <span>·</span> {line.frequency}</p>{view === 'linhas' && <div className="stop-list"><small>PARAGENS</small>{line.stops.map((stop, index) => <div key={stop}><i />{stop}<small>{index === 0 ? 'Início' : index === line.stops.length - 1 ? 'Fim' : ''}</small></div>)}</div>}</article>)}{filteredLines.length === 0 && <p className="empty-state">Não há linhas de exemplo que correspondam à pesquisa.</p>}</div>
           </section>
-          <div className="lower-grid"><section className="panel" aria-labelledby="departures-title"><div className="panel-header"><div><span className="eyebrow">PLANEIA A VIAGEM</span><h2 id="departures-title">Próximas partidas</h2></div><small>Horários ilustrativos</small></div><div className="departure-list">{visibleDepartures.map((item) => <div className="departure" key={item.id}><div className="departure-time"><strong>{item.time}</strong><span>{item.delay ? `+${item.delay} min` : 'Pontual'}</span></div><LineBadge line={lines.find((line) => line.number === item.line)!} small /><div className="departure-route"><strong>{item.destination}</strong><span>Via {item.via}</span></div><Occupancy level={item.occupancy} /></div>)}{visibleDepartures.length === 0 && <p className="empty-state">Sem partidas de exemplo para esta linha.</p>}</div></section><section className="panel alert-panel" aria-labelledby="operations-title"><div className="panel-header"><div><span className="eyebrow">ESTADO DA REDE</span><h2 id="operations-title">Avisos de serviço</h2></div><button className="text-link" onClick={() => setView('alertas')}>Ver todos ↗</button></div>{disruptions.map((item) => <article className="mini-alert" key={item.id}><span className={`alert-icon ${item.severity}`}>!</span><div><small>{item.type} · Linha {item.line}</small><h3>{item.title}</h3><p>{item.summary}</p></div></article>)}</section></div>
+          <div className="lower-grid"><section className="panel" aria-labelledby="departures-title"><div className="panel-header"><div><span className="eyebrow">PLANEIA A VIAGEM</span><h2 id="departures-title">Partidas de hoje</h2></div><small>Plano publicado</small></div><div className="departure-list">{visibleDepartures.map((item) => <div className="departure" key={item.id}><div className="departure-time"><strong>{item.time}</strong><span>{item.delay ? `+${item.delay} min` : 'Planeada'}</span></div><LineBadge line={lines.find((line) => line.number === item.line)!} small /><div className="departure-route"><strong>{item.destination}</strong><span>Via {item.via}</span></div><Occupancy level={item.occupancy} /></div>)}{visibleDepartures.length === 0 && <p className="empty-state">Sem partidas publicadas para esta linha hoje.</p>}</div></section><section className="panel alert-panel" aria-labelledby="operations-title"><div className="panel-header"><div><span className="eyebrow">ESTADO DA REDE</span><h2 id="operations-title">Avisos de exemplo</h2></div><button className="text-link" onClick={() => setView('alertas')}>Ver todos ↗</button></div>{disruptions.map((item) => <article className="mini-alert" key={item.id}><span className={`alert-icon ${item.severity}`}>!</span><div><small>{item.type} · Linha {item.line}</small><h3>{item.title}</h3><p>{item.summary}</p></div></article>)}</section></div>
         </>}
 
         {view === 'bilhetes' && <section className="section-block"><div className="section-header"><div><span className="eyebrow">BILHÉTICA</span><h2>Os teus bilhetes</h2><p>Compara modalidades e experimenta adicionar um bilhete à carteira.</p></div></div><div className="ticket-wallet"><div className="wallet-visual"><div className="wallet-top"><span>METROBUS <small>COIMBRA</small></span><span>M</span></div><div><small>CARTEIRA DE DEMONSTRAÇÃO</small><strong>{ownedTickets.length} {ownedTickets.length === 1 ? 'bilhete' : 'bilhetes'}</strong><p>Mariana Ferreira</p></div></div><div className="wallet-copy"><span>▤</span><h3>A mobilidade no teu bolso</h3><p>Esta carteira mostra apenas dados locais de exemplo. A compra e a validação reais ainda não estão disponíveis.</p></div></div><div className="section-header ticket-heading"><div><span className="eyebrow">ESCOLHE O TEU</span><h2>Modalidades disponíveis</h2></div></div><div className="ticket-grid">{ticketOptions.map((ticket) => <article className="ticket-card" key={ticket.id}><span>{ticket.label}</span><h3>{ticket.name}</h3><p>{ticket.description}</p><div className="ticket-footer"><div><strong>{ticket.price}</strong><small>{ticket.validity}</small></div><button onClick={() => addTicket(ticket.id, ticket.name)}>Adicionar ↗</button></div></article>)}</div></section>}

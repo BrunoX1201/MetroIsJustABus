@@ -42,6 +42,7 @@ services:
         SERVICE: core-api
     environment:
       PORT: 3001
+      DATABASE_URL: ${CORE_DATABASE_URL:-postgresql://metro_core:metro_core_dev@postgres:5432/metro_core}
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:
