@@ -17,7 +17,7 @@
 | R-01 | O `tech-stack.md` indicava NestJS, Vitest, Node 22, PostgreSQL 16 e RabbitMQ 3.13. O código usa Express 5, `node:test`, Node 24, `postgres:17` e `rabbitmq:4`. Um agente que seguisse o *steering* geraria código incompatível com o repositório. | IA | **Aceitar** — Equipa (confirmada) | O *steering* foi alinhado com o código (rev. 1.1), com o estado "In use"/"Planned" em cada tecnologia. O `design.md` assume Express. |
 | R-02 | O `product.md` fixava estados de bilhete (active/used up/expired), regra que não está no enunciado e que contradiz Q-02 (em aberto). | IA | **Aceitar** — Equipa (confirmada) | Removida do `product.md`. FD-02 limita-se a `issued`; o ciclo de vida fica para a validação. |
 | R-03 | O `conventions.md` exige o prefixo `/api/v1`, mas o Nginx e o Vite retiram `/api`. Montar `/api/v1` no Express daria `404` através do proxy. | IA | **Aceitar** | As convenções passam a dizer que o cliente usa `/api/v1/…` e o backend monta `/v1/…`. O `design.md` §3 segue isto. |
-| R-04 | A compra exige conta (A-01, S-3), mas FR-18 (contas e login) não está especificado nem implementado. Sem identidade, REQ-TP-02, 07 e 11 não são testáveis. | IA | **Adiar** (proposta FD-04) | Proposta: JWT interino, verificado pelo `core-api` e gerado pelos testes. O frontend (TASK-TP-14) fica bloqueado. A equipa deve confirmar ou especificar primeiro FR-18. |
+| R-04 | A compra exige conta (A-01, S-3), mas FR-18 (contas e login) não está especificado nem implementado. Sem identidade, REQ-TP-02, 07 e 11 não são testáveis. | IA | **Adiar** (proposta FD-04) | Proposta: JWT interino, verificado pelo `core-api` e gerado pelos testes. O frontend (TASK-TP-14) fica bloqueado. Recomendação da revisão independente: aceitar FD-04 como ponte para testar a API com identidades de teste. A equipa decide na TP-01 e o frontend continua dependente de FR-18. |
 | R-05 | No primeiro rascunho do `design.md`, o tipo era validado **antes** de procurar a chave de idempotência. Uma repetição depois de o tipo sair de venda devolveria `422` em vez do resultado original, o que viola REQ-TP-04 e FD-07. | IA (auto-revisão do rascunho) | **Aceitar** | O fluxo foi reordenado: (1) procurar a chave, (2) transação. Acrescentou-se AC-14 para o cobrir. |
 | R-06 | O rascunho do `design.md` respondia `401` a um token válido com outro papel. As convenções definem `403` para esse caso. | IA (auto-revisão) | **Aceitar** | Corrigido em REQ-TP-08, `design.md` §3/§6 e TASK-TP-06. |
 | R-07 | Ambiguidade AMB-1: "*issuing the same ticket*" pode significar deduplicar por conteúdo (impediria comprar dois bilhetes iguais) ou por operação. | IA | **Aceitar** (proposta FD-05) | Deduplicar por conteúdo impediria compras legítimas e não é exigido pelo enunciado. AC-05 torna a escolha verificável. A confirmar pela equipa. |
@@ -32,7 +32,7 @@
 | S-1, S-2; A-01; FR-9 | REQ-TP-01 | `GET /v1/ticket-types`; `ticket_types` | TP-02, TP-04, TP-07 | AC-01: `200` com 3 tipos, preço em cêntimos e EUR |
 | S-3; A-01, A-05; FD-01, FD-06; FR-10 | REQ-TP-02 | `POST /v1/ticket-purchases`; transação §4 | TP-02, TP-08 | AC-02: `201`, bilhete `issued`, 1 aquisição `simulated`; AC-05: 2.ª chave → 2.º bilhete |
 | D-05, NFR-7 | REQ-TP-03 | Cópia em `tickets`; DD-01 | TP-04, TP-12 | AC-11: bilhete mantém v1/200 após o tipo passar a v2/250 |
-| S-5, S-6; D-08; FR-11; FD-05, FD-07, FD-08 | REQ-TP-04 | `UNIQUE (passenger_id, idempotency_key)`; `response_body`; passo (1) | TP-05, TP-08 | AC-03: mesmo `ticket.id` + `Idempotency-Replayed`; AC-07: `400`; AC-13: chave por passageiro; AC-14: repetição após saída de venda |
+| S-5, S-6; D-08; FR-11; FD-05, FD-07, FD-08 | REQ-TP-04 | `UNIQUE (passenger_id, idempotency_key)`; `response_body`; passo (1) | TP-05, TP-08 | AC-03: mesmo corpo JSON + `Idempotency-Replayed`; AC-07: `400`; AC-13: chave por passageiro; AC-14: repetição após saída de venda |
 | D-08 | REQ-TP-05 | Comparação de `request_hash` | TP-08 | AC-04: `409 idempotency-key-reused`, continua 1 bilhete |
 | S-6; NFR-3, NFR-4 | REQ-TP-06 | `INSERT … ON CONFLICT DO NOTHING` + nova leitura | TP-10 | AC-06: 2 pedidos em paralelo → o mesmo `ticket.id`, 1 bilhete |
 | S-3; FR-18 (I) | REQ-TP-07 | `GET /v1/me/tickets[/id]`; DD-02 | TP-09 | AC-10: `P2` vê a lista vazia e `404` no bilhete de `P1` |
@@ -94,3 +94,13 @@ O PL6 (Parte 2) propõe comparar a especificação gerada a partir de uma descri
 | R-16 | `effort_min` vazio na sessão S-20261124-01 de `ai-sessions.csv`. | Copilot | **Aceitar** — Equipa (confirmada) | Valor indicado pelo Bruno (90 min). A IA não estima esforço humano. |
 
 Correções aplicadas com assistência do Claude (Claude Opus 5.5), a pedido do Bruno; as respostas a cada comentário estão nas *threads* do PR #1.
+
+## 7. Revisão independente do PR #1
+
+| # | Finding | Identificado por | Tratamento |
+|---|---|---|---|
+| R-17 | AC-02 exige consultar o bilhete na carteira. O alvo mínimo terminava em TP-08, antes da listagem de TP-09, e deixava a verificação da concorrência para depois. | Codex (IA) | O alvo mínimo inclui a listagem e AC-06. As tarefas indicam em que ponto cada cenário pode passar e ligam a demonstração ao CI. |
+| R-18 | A configuração proposta tinha um segredo obrigatório no Compose, mas omitia `verify-published-images`, que também usa esse ficheiro antes do deploy. | Codex (IA) | O design e TP-13 passam a prever um segredo efémero em cada job que testa a stack. A validação após integração cobre as imagens publicadas e o deploy de desenvolvimento. |
+| R-19 | Os cenários usavam abreviaturas de chaves que, como valores literais, seriam rejeitadas por FD-08. AC-03 só comparava identificadores, embora FD-07 exija o mesmo corpo. | Codex (IA) | Foram acrescentados exemplos de chaves válidas e a comparação do corpo JSON completo. |
+
+A TP-01 continua pendente de decisão humana. A recomendação para FD-05 é manter o âmbito por passageiro. As correções desta secção alteram a especificação e o plano de validação. A execução pertence ao PL7.

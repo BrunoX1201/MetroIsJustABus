@@ -117,13 +117,14 @@ Dados comuns a todos os cenários:
 
 - base de dados com o catálogo FD-03;
 - `P1` e `P2` são passageiros com tokens válidos (FD-04);
-- `T_single` é o tipo "viagem simples" (versão 1, 200 cêntimos, EUR, 1 viagem).
+- `T_single` é o tipo "viagem simples" (versão 1, 200 cêntimos, EUR, 1 viagem);
+- `K1` a `K5` representam chaves válidas e distintas de acordo com FD-08, por exemplo `purchase-k1` a `purchase-k5`. O mesmo símbolo representa sempre o mesmo valor.
 
 | ID | Requisito | Dado / Quando / Então |
 |---|---|---|
 | AC-01 | REQ-TP-01 | **Dado** o catálogo inicial, **quando** um cliente sem token pede `GET /api/v1/ticket-types`, **então** recebe `200` com os 3 tipos à venda, cada um com `priceCents`, `currency = "EUR"`, `validity` e `version`. |
 | AC-02 | REQ-TP-02, 03, 07, 10 | **Dado** `P1` sem bilhetes, **quando** `P1` faz `POST /api/v1/ticket-purchases` com a chave `K1` e `{ticketTypeId: T_single}`, **então** recebe `201` com um bilhete: `status = "issued"`, `ticketTypeVersion = 1`, `pricePaidCents = 200`, `currency = "EUR"`, `validity = {kind: "journeys", journeys: 1}` e `purchasedAt` em UTC. **E** `GET /api/v1/me/tickets` de `P1` devolve exatamente esse bilhete. **E** existe exatamente 1 aquisição registada, com `paymentMethod = "simulated"`. |
-| AC-03 | REQ-TP-04 | **Dado** que AC-02 foi concluído, **quando** `P1` repete o mesmo pedido com `K1` (simula a perda da resposta), **então** recebe `201`, o mesmo `ticket.id` e o mesmo `purchaseId`, com `Idempotency-Replayed: true`. **E** `P1` continua a ter 1 bilhete e 1 aquisição. |
+| AC-03 | REQ-TP-04 | **Dado** que AC-02 foi concluído, **quando** `P1` repete o mesmo pedido com `K1` (simula a perda da resposta), **então** recebe `201`, o mesmo corpo JSON completo da compra original (incluindo `ticket.id` e `purchaseId`), com `Idempotency-Replayed: true`. **E** `P1` continua a ter 1 bilhete e 1 aquisição. |
 | AC-04 | REQ-TP-05 | **Dado** que AC-02 foi concluído, **quando** `P1` envia `K1` com outro `ticketTypeId`, **então** recebe `409` (Problem Details, `type` termina em `idempotency-key-reused`). **E** continua com 1 bilhete. |
 | AC-05 | REQ-TP-02, FD-05 | **Dado** que AC-02 foi concluído, **quando** `P1` compra de novo `T_single` com uma chave nova `K2`, **então** recebe `201` com outro `ticket.id`. **E** `P1` tem 2 bilhetes. |
 | AC-06 | REQ-TP-06 | **Dado** `P1` sem bilhetes, **quando** dois pedidos idênticos com `K3` são enviados ao mesmo tempo, **então** ambos recebem `201` com o mesmo `ticket.id`. **E** `P1` tem exatamente 1 bilhete. |
