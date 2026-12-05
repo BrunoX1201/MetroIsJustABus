@@ -13,6 +13,7 @@ if (process.env.DATABASE_URL && process.env.AUTH_JWT_SECRET) {
   const password = 'ficticio-seguro-123';
   const email = `validacao-${uuidv7()}@example.test`;
   let token = '';
+  let passengerToken = '';
   let ticketId = '';
   let tripId = '';
   let serviceDate = '';
@@ -21,7 +22,7 @@ if (process.env.DATABASE_URL && process.env.AUTH_JWT_SECRET) {
 
   test('FR-12/13/14/16: concorrência no último direito, retry e ocupação sem duplicados', async () => {
     const account = await json(await post('/accounts', { email, password }, undefined, ''));
-    const passengerToken = (await json(await post('/sessions', { email, password }, undefined, ''))).token as string;
+    passengerToken = (await json(await post('/sessions', { email, password }, undefined, ''))).token as string;
     const staffEmail = `operador-${uuidv7()}@example.test`;
     const operator = await json(await post('/accounts', { email: staffEmail, password }, undefined, ''));
     await pool.query("UPDATE accounts SET role='staff' WHERE id=$1", [operator.id]);
@@ -58,5 +59,25 @@ if (process.env.DATABASE_URL && process.env.AUTH_JWT_SECRET) {
     const body = { ticketId, tripId, serviceDate, validatorAt: new Date(Date.now() - 6 * 60_000).toISOString() };
     const result = await json(await post('/validation-attempts', body, uuidv7()));
     assert.equal(result.reason, 'clock_outside_tolerance');
+  });
+  test('Q-05: desvio mantém paragens e direito já ativado', async () => {
+    const types = await json(await fetch(base + '/ticket-types'));
+    const flexible = (types.items as { id: string; code: string }[]).find((item) => item.code === 'day')!;
+    const purchase = await json(await post('/ticket-purchases', { ticketTypeId: flexible.id }, uuidv7(), passengerToken));
+    const flexibleId = (purchase.ticket as { id: string }).id;
+    const body = { ticketId: flexibleId, tripId, serviceDate, validatorAt: new Date().toISOString() };
+    assert.equal((await json(await post('/validation-attempts', body, uuidv7()))).decision, 'accepted');
+    const before = await json(await fetch(`${base}/trips?date=${serviceDate}`));
+    const original = (before.trips as { id: string; passages: { stopId: string; plannedTime: string }[] }[]).find((item) => item.id === tripId)!;
+    const startsAt = new Date(Date.now() - 3_600_000).toISOString();
+    const endsAt = new Date(Date.now() + 86_400_000).toISOString();
+    const diversion = await post('/disruptions', { tripId, type: 'diversion', minutes: 3, description: 'Via alternativa fictícia entre as mesmas paragens', startsAt, endsAt });
+    assert.equal(diversion.status, 201);
+    const after = await json(await fetch(`${base}/trips?date=${serviceDate}`));
+    const affected = (after.trips as { id: string; status: string; passages: { stopId: string; plannedTime: string; predictedTime: string }[] }[]).find((item) => item.id === tripId)!;
+    assert.equal(affected.status, 'diverted');
+    assert.deepEqual(affected.passages.map((passage) => passage.stopId), original.passages.map((passage) => passage.stopId));
+    assert.deepEqual(affected.passages.map((passage) => passage.plannedTime), original.passages.map((passage) => passage.plannedTime));
+    assert.equal((await json(await post('/validation-attempts', { ...body, validatorAt: new Date().toISOString() }, uuidv7()))).decision, 'accepted');
   });
 }

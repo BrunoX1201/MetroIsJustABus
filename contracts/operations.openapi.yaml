@@ -10,8 +10,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         tripId: { type: string }
-        type: { enum: [delay, cancellation] }
-        minutes: { type: integer, minimum: 1 }
+        type: { enum: [delay, cancellation, diversion] }
+        minutes: { type: integer, minimum: 0, description: Diferença estimada; 0 é permitido apenas para desvio }
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         active: { type: boolean }
@@ -39,11 +39,11 @@ paths:
               required: [tripId, type, startsAt, endsAt, description]
               properties:
                 tripId: { type: string }
-                type: { enum: [delay, cancellation] }
-                minutes: { type: integer }
+                type: { enum: [delay, cancellation, diversion] }
+                minutes: { type: integer, minimum: 0 }
                 startsAt: { type: string, format: date-time }
                 endsAt: { type: string, format: date-time }
-                description: { type: string }
+                description: { type: string, description: No desvio, descreve a via alternativa entre as mesmas paragens }
       responses:
         '201': { description: Created with audit and outbox event }
         '403': { description: Staff only }

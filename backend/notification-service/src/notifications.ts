@@ -11,11 +11,16 @@ const disruptionEventSchema = z.strictObject({
   occurredAt: z.iso.datetime({ offset: true }), producer: z.literal('core-api'), correlationId: z.string(),
   payload: z.strictObject({ id: z.uuid(), tripId: z.string(), lineId: z.string(), stopIds: z.array(z.string()), type: z.enum(['delay', 'cancellation']), description: z.string(), minutes: z.number().int().positive().nullable(), active: z.boolean(), version: z.number().int().positive(), startsAt: z.iso.datetime({ offset: true }), endsAt: z.iso.datetime({ offset: true }) }),
 });
+const diversionEventSchema = z.strictObject({
+  eventId: z.uuid(), eventType: z.enum(['disruption.registered', 'disruption.updated', 'disruption.closed']), schemaVersion: z.literal(2),
+  occurredAt: z.iso.datetime({ offset: true }), producer: z.literal('core-api'), correlationId: z.string(),
+  payload: z.strictObject({ id: z.uuid(), tripId: z.string(), lineId: z.string(), stopIds: z.array(z.string()), type: z.literal('diversion'), description: z.string(), minutes: z.number().int().nonnegative(), active: z.boolean(), version: z.number().int().positive(), startsAt: z.iso.datetime({ offset: true }), endsAt: z.iso.datetime({ offset: true }) }),
+});
 const networkEventSchema = z.strictObject({
   eventId: z.uuid(), eventType: z.literal('network.changed'), schemaVersion: z.literal(1), occurredAt: z.iso.datetime({ offset: true }), producer: z.literal('core-api'), correlationId: z.string(),
   payload: z.strictObject({ lineId: z.string(), stopIds: z.array(z.string()), tripIds: z.array(z.string()), description: z.string(), version: z.number().int().positive() }),
 });
-export const eventSchema = z.union([disruptionEventSchema, networkEventSchema]);
+export const eventSchema = z.union([disruptionEventSchema, diversionEventSchema, networkEventSchema]);
 export type DisruptionEvent = z.infer<typeof eventSchema>;
 
 function problem(response: Response, status: number, title: string) { response.status(status).type('application/problem+json').json({ type: `https://metroisjustabus.example/problems/${status}`, title, status }); }
@@ -92,7 +97,7 @@ export async function processEvent(event: DisruptionEvent): Promise<boolean> {
     if (!processed.rowCount) { await client.query('ROLLBACK'); return false; }
     const tripIds = event.eventType === 'network.changed' ? event.payload.tripIds : [event.payload.tripId];
     const subscribers = await client.query(`SELECT DISTINCT s.passenger_id FROM subscriptions s LEFT JOIN notification_preferences p ON p.passenger_id=s.passenger_id WHERE COALESCE(p.enabled,true) AND ((s.target_type='trip' AND s.target_id=ANY($1::text[])) OR (s.target_type='line' AND s.target_id=$2) OR (s.target_type='stop' AND s.target_id=ANY($3::text[])))`, [tripIds, event.payload.lineId, event.payload.stopIds]);
-    const title = event.eventType === 'network.changed' ? 'Rede atualizada' : event.eventType === 'disruption.closed' ? 'Alteração terminada' : event.payload.type === 'delay' ? 'Atraso na viagem' : 'Viagem cancelada';
+    const title = event.eventType === 'network.changed' ? 'Rede atualizada' : event.eventType === 'disruption.closed' ? 'Alteração terminada' : event.payload.type === 'delay' ? 'Atraso na viagem' : event.payload.type === 'diversion' ? 'Desvio na viagem' : 'Viagem cancelada';
     const message = event.eventType === 'network.changed' ? event.payload.description : event.eventType === 'disruption.closed' ? `A viagem ${event.payload.tripId} voltou ao plano.` : event.payload.description;
     for (const subscriber of subscribers.rows) {
       await client.query('INSERT INTO notifications(id,event_id,passenger_id,title,message) VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id,passenger_id) DO NOTHING', [uuidv7(), event.eventId, subscriber.passenger_id, title, message]);

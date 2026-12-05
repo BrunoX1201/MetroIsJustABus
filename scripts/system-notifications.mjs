@@ -77,7 +77,17 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   assert.ok(scheduleNotice, 'Network schedule change notifies its line subscriber');
-  console.log('system: public read during notification outage, recovery delivery, deduplication and schedule notice OK');
+  const diversion = await call('/disruptions', 'POST', { tripId: trip.id, type: 'diversion', minutes: 0, description: 'Desvio fictício pela via paralela, mesmas paragens', startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 86400000).toISOString() }, staffToken);
+  const diversionOutbox = await coreDb.query("SELECT payload FROM outbox_events WHERE payload->'payload'->>'id'=$1 AND event_type='disruption.registered'", [diversion.id]);
+  assert.equal(diversionOutbox.rows[0]?.payload.schemaVersion, 2, 'Diversion uses event schema v2');
+  let diversionNotice;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    diversionNotice = (await call('/me/notifications', 'GET', undefined, passengerToken, '/notify/v1')).items.find((item) => item.title === 'Desvio na viagem');
+    if (diversionNotice) break;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  assert.ok(diversionNotice, 'Diversion notifies subscriber without changing stops');
+  console.log('system: public read during notification outage, recovery delivery, deduplication, schedule and diversion notices OK');
 } finally {
   if (notificationsStopped) compose('start', 'notification-service');
   await coreDb.end();

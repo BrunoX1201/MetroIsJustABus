@@ -5,7 +5,7 @@ Preparação local: stack saudável em `http://127.0.0.1:8080`, `.env` local com
 | Tempo | Ação no website / terminal | Evidência a recolher |
 |---|---|---|
 | 0:00–1:00 | Abrir **Rede e horários**; mudar entre sábado e segunda-feira; mostrar linhas e paragens ordenadas. | Horários 09:12/09:18 no sábado e 08:12/08:18 na segunda, conforme smoke local. |
-| 1:00–2:00 | Escolher a viagem afetada da linha 12 no sábado; mostrar plano, hora prevista e descrição do atraso. | `trip-sat-12`, atraso fictício; o plano original mantém-se visível. |
+| 1:00–2:00 | Escolher a viagem afetada da linha 12 no sábado; mostrar plano, hora prevista e descrição do atraso. Na sessão operacional, apontar o desvio como opção que mantém as mesmas paragens. | `trip-sat-12`, atraso fictício; o plano original mantém-se visível. O desvio tem projeção e evento v2 próprios. |
 | 2:00–3:30 | Entrar como passageiro; abrir **Bilhetes**, comprar um título com pagamento simulado e atualizar a página; mostrar o novo título na carteira e a validade de 90 min após ativação. | ID e versão do bilhete, persistência após refresh. O teste de sistema recuperou uma compra depois de ignorar a primeira resposta. |
 | 3:30–5:00 | Na sessão operacional, copiar o ID e passar no **Validador simulado** para uma viagem de hoje. Repetir com uma operação nova para mostrar direito esgotado; atualizar a carteira. | Primeiro aceite, segunda tentativa recusada, `remainingJourneys=0`; retry com a mesma chave devolve a decisão original no teste PostgreSQL. |
 | 5:00–6:00 | Voltar à consulta pública; mostrar **Validações aceites** na viagem. Mostrar o histórico de validações no ecrã operacional. | Contagem exata sem duplicados; não equivale a passageiros fisicamente presentes. |

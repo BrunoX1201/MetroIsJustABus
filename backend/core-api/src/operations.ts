@@ -6,21 +6,21 @@ import { staff } from './ticketing.js';
 
 const disruptionInput = z.strictObject({
   tripId: z.string().min(1),
-  type: z.enum(['delay', 'cancellation']),
-  minutes: z.number().int().positive().optional().nullable(),
+  type: z.enum(['delay', 'cancellation', 'diversion']),
+  minutes: z.number().int().nonnegative().optional().nullable(),
   description: z.string().min(5).max(500),
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
 }).refine((value) => Date.parse(value.endsAt) > Date.parse(value.startsAt), 'Intervalo inválido')
-  .refine((value) => value.type === 'delay' ? !!value.minutes : value.minutes == null, 'Minutos inválidos');
-const patchInput = z.strictObject({ type: z.enum(['delay', 'cancellation']).optional(), minutes: z.number().int().positive().nullable().optional(), description: z.string().min(5).max(500).optional(), startsAt: z.iso.datetime().optional(), endsAt: z.iso.datetime().optional() });
+  .refine((value) => value.type === 'delay' ? !!value.minutes : value.type === 'diversion' ? value.minutes != null : value.minutes == null, 'Minutos inválidos');
+const patchInput = z.strictObject({ type: z.enum(['delay', 'cancellation', 'diversion']).optional(), minutes: z.number().int().nonnegative().nullable().optional(), description: z.string().min(5).max(500).optional(), startsAt: z.iso.datetime().optional(), endsAt: z.iso.datetime().optional() });
 
 function render(row: Record<string, unknown>) {
   return { id: row.id, tripId: row.trip_id, type: row.type, minutes: row.minutes, description: row.description, startsAt: row.starts_at, endsAt: row.ends_at, active: row.active, version: row.version, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 function error(response: Response, status: number, title: string) { response.status(status).type('application/problem+json').json({ type: `https://metroisjustabus.example/problems/${status}`, title, status }); }
 
-type Change = { tripId: string; type: 'delay' | 'cancellation'; minutes?: number | null; description: string; startsAt: string; endsAt: string };
+type Change = { tripId: string; type: 'delay' | 'cancellation' | 'diversion'; minutes?: number | null; description: string; startsAt: string; endsAt: string };
 async function saveChange(request: Request, response: Response, change: Change, existingId?: string) {
   const actor = await staff(request, response); if (!actor) return;
   const client = await pool.connect();
@@ -33,10 +33,10 @@ async function saveChange(request: Request, response: Response, change: Change, 
     if (existingId) {
       const current = await client.query('SELECT * FROM disruptions WHERE id=$1 FOR UPDATE', [existingId]);
       if (!current.rowCount || !current.rows[0].active) { await client.query('ROLLBACK'); error(response, 404, 'Ocorrência não encontrada'); return; }
-      row = (await client.query(`UPDATE disruptions SET type=$2,minutes=$3,description=$4,starts_at=$5,ends_at=$6,version=version+1,updated_at=now() WHERE id=$1 RETURNING *`, [existingId, change.type, change.type === 'delay' ? change.minutes : null, change.description, change.startsAt, change.endsAt])).rows[0];
+      row = (await client.query(`UPDATE disruptions SET type=$2,minutes=$3,description=$4,starts_at=$5,ends_at=$6,version=version+1,updated_at=now() WHERE id=$1 RETURNING *`, [existingId, change.type, change.type === 'cancellation' ? null : change.minutes, change.description, change.startsAt, change.endsAt])).rows[0];
       action = 'updated';
     } else {
-      row = (await client.query(`INSERT INTO disruptions(id,trip_id,type,minutes,description,starts_at,ends_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [uuidv7(), change.tripId, change.type, change.type === 'delay' ? change.minutes : null, change.description, change.startsAt, change.endsAt, actor.id])).rows[0];
+      row = (await client.query(`INSERT INTO disruptions(id,trip_id,type,minutes,description,starts_at,ends_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [uuidv7(), change.tripId, change.type, change.type === 'cancellation' ? null : change.minutes, change.description, change.startsAt, change.endsAt, actor.id])).rows[0];
       action = 'registered';
     }
     await auditAndEvent(client, actor.id, action, row, request.header('x-request-id') ?? uuidv7());
@@ -50,7 +50,7 @@ async function auditAndEvent(client: import('pg').PoolClient, actorId: string, a
   const eventId = uuidv7();
   const targets = await client.query('SELECT s.line_id, array_agg(p.stop_id ORDER BY p.position) AS stop_ids FROM trips t JOIN schedules s ON s.id=t.schedule_id JOIN trip_passages p ON p.trip_id=t.id WHERE t.id=$1 GROUP BY s.line_id', [row.trip_id]);
   const payload = { id: row.id, tripId: row.trip_id, lineId: targets.rows[0].line_id, stopIds: targets.rows[0].stop_ids, type: row.type, description: row.description, minutes: row.minutes, active: row.active, version: row.version, startsAt: row.starts_at, endsAt: row.ends_at };
-  const envelope = { eventId, eventType: `disruption.${action}`, schemaVersion: 1, occurredAt: new Date().toISOString(), producer: 'core-api', correlationId, payload };
+  const envelope = { eventId, eventType: `disruption.${action}`, schemaVersion: row.type === 'diversion' ? 2 : 1, occurredAt: new Date().toISOString(), producer: 'core-api', correlationId, payload };
   await client.query('INSERT INTO operation_audit(id,actor_id,action,entity_id,entity_version,snapshot) VALUES($1,$2,$3,$4,$5,$6)', [uuidv7(), actorId, `disruption.${action}`, row.id, row.version, row]);
   await client.query('INSERT INTO outbox_events(id,event_type,payload) VALUES($1,$2,$3)', [eventId, envelope.eventType, envelope]);
 }

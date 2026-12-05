@@ -1,11 +1,11 @@
 # Estado da implementação — 2026-12-05
 
-Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08 e DD-01–07 continuam sujeitos a decisão da equipa. Q-02/03/06 foram respondidas em `Documentation/decisions/validation-2026-12-05.md`; Q-05 foi respondida em `Documentation/decisions/diversion-2026-12-05.md` e o desvio está a implementar. A validação, a janela de 90 minutos e a contagem por viagem estão na branch `feat-validation-occupancy`. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
+Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08 e DD-01–07 continuam sujeitos a decisão da equipa. Q-02/03/06 foram respondidas em `Documentation/decisions/validation-2026-12-05.md`; Q-05 foi respondida em `Documentation/decisions/diversion-2026-12-05.md`. A validação, a janela de 90 minutos e a contagem por viagem estão na branch `feat-validation-occupancy`; o desvio está na branch `feat-diversions`. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
 
 | Requisitos | Estado | Falta | Código/configuração | Verificação |
 |---|---|---|---|---|
 | FR-1–3 | Parcial | E2E visual e consulta de viagem individual | `backend/core-api/src/network.ts`, migrações, web | PostgreSQL e HTTP para sábado/segunda |
-| FR-4–8 | Parcial | Desvios (Q-05) e testes UI | Core, contratos, web | Atraso, encerramento, histórico, versões de horário |
+| FR-4–8 | Parcial | Âmbito de perturbação além de viagem e testes UI | Core, contratos, web | Atraso, cancelamento, desvio, encerramento, histórico |
 | FR-9–11 | Parcial | Rever nomes/preços finais e E2E visual | `ticketing.ts`, `catalog.ts`, `006_validation.sql`, web | 8 testes de compra e 1 de catálogo em PostgreSQL |
 | FR-12–17 | Parcial | E2E visual, política de capacidade e saída, relógios/retensão em produção | `validation.ts`, `006_validation.sql`, validation-service, web | Concorrência do último direito, retry, falha do Core e E2E HTTP |
 | FR-18 | Parcial | Refresh, política de sessão e gestão de conta | Core, web | Registo/login e acesso entre contas testados |
@@ -24,9 +24,9 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-1 | P | Completar rede no Core e web | Ordem no PostgreSQL e UI |
 | FR-2 | P | Variantes completas de horários no Core | Sábado/segunda na API e UI |
 | FR-3 | P | Consultar viagem individual na web | Passagens ordenadas |
-| FR-4 | P | Desvios | Plano e efeito simultâneos |
+| FR-4 | P | E2E visual | Plano e efeito simultâneos |
 | FR-5 | P | Edição avançada e E2E visual | Alterar e preservar versão |
-| FR-6 | P | Desvios, Q-05 | Criar cada tipo |
+| FR-6 | P | Outros tipos a definir; E2E visual | Criar atraso, cancelamento e desvio |
 | FR-7 | P | Alvos linha/paragem/período | Atualizar e encerrar |
 | FR-8 | P | E2E UI | Consulta antes/depois |
 | FR-9 | P | Rever nomes e preços para produção; E2E visual | Criação/edição/retirada de venda e snapshot |
@@ -88,4 +88,5 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 - Fluxo de promoção nesta branch: `docker compose -f compose.production.yaml config --quiet` com valores fictícios e `bash -n scripts/deploy-production.sh` passaram; lint, tipos, build e `npm test` passaram. `/version` tem teste HTTP. Não houve instalação nem restore real em produção; runner, segredos, proteção `production` e ensaio de recuperação dependem da equipa. O PR #8 passou `source-checks` e `container-smoke` após a correção do catálogo; o PR #9 tinha `source-checks` verde e `container-smoke` pendente na última consulta.
 - Os PRs #9 e #10 passaram `source-checks` e `container-smoke` no GitHub Actions; publicação/deployment ficaram corretamente ignorados em PRs. O seed local foi repetido com asserções de unicidade e confirmou bilhete utilizável, recusa, subscrição, atraso e aviso fictícios.
 - Verificação de alvos nesta branch: o Core confirma linhas, paragens e viagens ativas em contrato HTTP; notificações só grava a subscrição depois de resposta positiva, com prazo de 3 s. Teste PostgreSQL da rede passou 3/3, a suite HTTP local passou, a stack local reiniciou saudável e `SYSTEM_TEST=true node scripts/system-notifications.mjs` passou, incluindo `422` para alvo inexistente, falha/recuperação do consumidor e reentrega sem duplicado.
+- Desvios nesta branch: OpenAPI e evento `disruption.v2` incluem `diversion`, mantendo `disruption.v1` para eventos antigos; a migração amplia a restrição SQL. A projeção pública mantém as paragens e o plano com diferença estimada; operação e notificações mostram o desvio. Teste PostgreSQL de validação passou 3/3, incluindo título ilimitado já ativado que voltou a ser aceite após desvio. A stack local, `scripts/smoke.mjs`, lint, tipos, build e `npm test` passaram; `SYSTEM_TEST=true node scripts/system-notifications.mjs` confirmou `schemaVersion: 2` no outbox, aviso de desvio, recuperação e reentrega sem duplicado após a separação v1/v2. PRs #11 e #12 passaram `source-checks` e `container-smoke` no GitHub Actions.
 - PRs #3, #4 e #5: `source-checks` e `container-smoke` passaram no GitHub Actions. Publicação e deployment são ignorados em branches de PR por desenho do workflow; não há evidência de deployment de desenvolvimento ou produção para estas alterações.

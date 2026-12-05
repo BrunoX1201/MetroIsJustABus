@@ -19,6 +19,8 @@ export async function migrateNetwork() {
   await pool.query(management);
   const validation = await readFile(fileURLToPath(new URL('../migrations/006_validation.sql', import.meta.url)), 'utf8');
   await pool.query(validation);
+  const diversions = await readFile(fileURLToPath(new URL('../migrations/007_diversions.sql', import.meta.url)), 'utf8');
+  await pool.query(diversions);
 }
 
 export async function closeNetwork() { await pool.end(); }
@@ -43,8 +45,8 @@ export async function listTrips(date: string, lineId?: string) {
   const byTrip = new Map(active.rows.map((row) => [row.trip_id, row]));
   return result.rows.map((trip) => {
     const disruption = byTrip.get(trip.id);
-    const passages = trip.passages.map((passage: { plannedTime: string }) => ({ ...passage, predictedTime: disruption?.type === 'delay' ? delayTime(passage.plannedTime, disruption.minutes) : disruption?.type === 'cancellation' ? null : passage.plannedTime }));
-    return { ...trip, passages, status: disruption?.type === 'delay' ? 'delayed' : disruption?.type === 'cancellation' ? 'cancelled' : 'scheduled', disruption: disruption ? { id: disruption.id, type: disruption.type, minutes: disruption.minutes, description: disruption.description, version: disruption.version } : null };
+    const passages = trip.passages.map((passage: { plannedTime: string }) => ({ ...passage, predictedTime: disruption?.type === 'delay' || disruption?.type === 'diversion' ? delayTime(passage.plannedTime, disruption.minutes) : disruption?.type === 'cancellation' ? null : passage.plannedTime }));
+    return { ...trip, passages, status: disruption?.type === 'delay' ? 'delayed' : disruption?.type === 'diversion' ? 'diverted' : disruption?.type === 'cancellation' ? 'cancelled' : 'scheduled', disruption: disruption ? { id: disruption.id, type: disruption.type, minutes: disruption.minutes, description: disruption.description, version: disruption.version } : null };
   });
 }
 
