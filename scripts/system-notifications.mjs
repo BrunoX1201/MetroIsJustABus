@@ -64,7 +64,18 @@ try {
   assert.equal(inbox.filter((item) => item.eventId === event.payload.eventId).length, 1, 'Redelivery creates no duplicate');
   const mutedInbox = (await call('/me/notifications', 'GET', undefined, mutedToken, '/notify/v1')).items;
   assert.equal(mutedInbox.filter((item) => item.eventId === event.payload.eventId).length, 0, 'Disabled preference suppresses delivery');
-  console.log('system: public read during notification outage, recovery delivery and deduplication OK');
+  const suffix = randomUUID().slice(0, 8);
+  const line = await call('/operations/bus-lines', 'POST', { number: `N${suffix}`, name: 'Percurso fictício de sistema', color: '#315baf', stops: [`Origem ${suffix}`, `Destino ${suffix}`] }, staffToken);
+  await call('/me/subscriptions', 'POST', { targetType: 'line', targetId: line.id }, passengerToken, '/notify/v1');
+  await call(`/operations/schedules/${line.id}/6`, 'PUT', { trips: [{ times: ['09:00', '09:12'] }] }, staffToken);
+  let scheduleNotice;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    scheduleNotice = (await call('/me/notifications', 'GET', undefined, passengerToken, '/notify/v1')).items.find((item) => item.message.includes(`linha N${suffix}`) && item.title === 'Rede atualizada');
+    if (scheduleNotice) break;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  assert.ok(scheduleNotice, 'Network schedule change notifies its line subscriber');
+  console.log('system: public read during notification outage, recovery delivery, deduplication and schedule notice OK');
 } finally {
   if (notificationsStopped) compose('start', 'notification-service');
   await coreDb.end();

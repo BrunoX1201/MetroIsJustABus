@@ -15,6 +15,8 @@ export async function migrateNetwork() {
   await pool.query(operations);
   const seedFix = await readFile(fileURLToPath(new URL('../migrations/004_seed_event_targets.sql', import.meta.url)), 'utf8');
   await pool.query(seedFix);
+  const management = await readFile(fileURLToPath(new URL('../migrations/005_network_management.sql', import.meta.url)), 'utf8');
+  await pool.query(management);
 }
 
 export async function closeNetwork() { await pool.end(); }

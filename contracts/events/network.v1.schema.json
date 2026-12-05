@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metroisjustabus.example/events/network.v1.schema.json",
+  "type": "object",
+  "required": ["eventId", "eventType", "schemaVersion", "occurredAt", "producer", "correlationId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "network.changed" },
+    "schemaVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "producer": { "const": "core-api" },
+    "correlationId": { "type": "string" },
+    "payload": {
+      "type": "object",
+      "required": ["lineId", "stopIds", "tripIds", "description", "version"],
+      "properties": {
+        "lineId": { "type": "string" },
+        "stopIds": { "type": "array", "items": { "type": "string" } },
+        "tripIds": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string" },
+        "version": { "type": "integer" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

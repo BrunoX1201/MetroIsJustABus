@@ -20,6 +20,7 @@ export function startConsumer() {
         await channel.bindQueue('metro.notifications.dead', 'metro.dead', '');
         await channel.assertQueue('metro.notifications', { durable: true, deadLetterExchange: 'metro.dead' });
         await channel.bindQueue('metro.notifications', 'metro.events', 'disruption.*');
+        await channel.bindQueue('metro.notifications', 'metro.events', 'network.*');
         await channel.prefetch(10);
         await channel.consume('metro.notifications', (message) => {
           if (!message) return;

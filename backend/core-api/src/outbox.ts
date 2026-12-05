@@ -17,6 +17,7 @@ export async function publishOutboxOnce() {
       await channel.assertExchange('metro.dead', 'fanout', { durable: true });
       await channel.assertQueue('metro.notifications', { durable: true, deadLetterExchange: 'metro.dead' });
       await channel.bindQueue('metro.notifications', 'metro.events', 'disruption.*');
+      await channel.bindQueue('metro.notifications', 'metro.events', 'network.*');
       for (const event of pending.rows) {
         channel.publish('metro.events', event.event_type, Buffer.from(JSON.stringify(event.payload)), { persistent: true, messageId: event.id, contentType: 'application/json' });
         await channel.waitForConfirms();
