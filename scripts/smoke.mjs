@@ -43,3 +43,9 @@ if (!saturday.ok || !(await saturday.json()).trips.some((trip) => trip.id === 't
   throw new Error('Saturday schedule is unavailable');
 }
 console.log('public network and Saturday schedule OK');
+
+const catalogue = await fetch(`${frontendBaseUrl}/api/v1/ticket-types`, { signal: AbortSignal.timeout(5000) });
+if (!catalogue.ok || !(await catalogue.json()).items.some((item) => item.code === 'single' && item.priceCents === 200)) {
+  throw new Error('Public ticket catalogue is unavailable');
+}
+console.log('public ticket catalogue OK');

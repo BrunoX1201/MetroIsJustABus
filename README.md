@@ -26,6 +26,14 @@ Cada aplicação é um workspace npm com build próprio. O frontend fala com o C
 
 ## Arranque
 
+Cria primeiro um `.env` local com um segredo de assinatura único:
+
+```bash
+printf 'AUTH_JWT_SECRET=%s\n' "$(openssl rand -hex 32)" > .env
+```
+
+Não copies este ficheiro para ambientes partilhados. No deployment, configura `AUTH_JWT_SECRET` como secret do ambiente; o Core recusa arrancar sem ele.
+
 ```bash
 npm ci
 npm run dev
@@ -62,7 +70,7 @@ O workflow [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml) co
 - O smoke test em contentores consulta `/health` no Core, Validação, Notificações e frontend, verifica `/api/health` através do proxy Nginx e confirma que a página inicial responde e contém `MetroIsJustABus`.
 - O último job repete o smoke test com as imagens **descarregadas do GHCR**, comprovando que os artefactos publicados podem ser instalados.
 
-Os health checks atuais confirmam apenas que os processos HTTP respondem. Não verificam ligações reais à base de dados ou ao broker. Ainda não há testes de fluxos de domínio, interações entre backends, falhas ou recuperação. O frontend de demonstração usa dados locais; os seus exemplos de linhas, horários, perturbações, bilhetes e alertas não são testados como funcionalidades de backend.
+Os health checks confirmam apenas os processos HTTP. O smoke também verifica linhas, viagens e catálogo através do proxy. Testes de integração PostgreSQL cobrem a ordem da rede, horários por dia, contas, compra, retries, concorrência e acesso entre contas. Ainda faltam testes de falhas distribuídas e RabbitMQ.
 
 ### Artefactos e gates
 
@@ -97,8 +105,8 @@ O deploy usa `IMAGE_TAG=sha-<commit>` e `COMPOSE_PROJECT_NAME=metro-dev`, pelo q
 
 O PostgreSQL está em `127.0.0.1:55432` e o RabbitMQ em `127.0.0.1:5672`; a interface de gestão do broker está em `http://127.0.0.1:15672` (`metro` / `metro_dev`). Os utilizadores e bases de desenvolvimento são `metro_core`, `metro_validation` e `metro_notifications`, com passwords `<nome>_dev` definidas em `backend/infra/postgres/init.sql`. Estas credenciais destinam-se apenas ao ambiente local.
 
-## Frontend de demonstração
+## Demonstração atual
 
-O frontend apresenta exemplos fictícios de linhas, sequência de paragens, partidas, ocupação e perturbações (FR-1 a FR-4, FR-17), bem como modalidades de bilhete (FR-9/10) e subscrições a linhas (FR-19/20). A pesquisa, os filtros, os favoritos, as subscrições e a carteira de bilhetes funcionam **apenas no estado local da página**; uma atualização do browser repõe os exemplos. Os horários, preços e avisos são ilustrativos e não representam informação real de Coimbra.
+Abre `http://127.0.0.1:5173` com `npm run dev`, ou `http://127.0.0.1:8080` com `docker compose --profile container up -d --no-build --wait` após construir as imagens. Em **Rede e horários**, escolhe uma data e consulta as paragens por ordem. Em **Entrar**, cria uma conta com email fictício e uma palavra-passe de pelo menos 12 caracteres. Em **Bilhetes**, compra um tipo com pagamento simulado e confirma o título na carteira; ao atualizar o browser no mesmo separador, a carteira é recuperada da API. Os dados ficam nos volumes PostgreSQL até serem removidos explicitamente.
 
-Os três backends ainda só expõem `/health`. Não existem contas, compra ou validação real de bilhetes, persistência de domínio, eventos, consumidores RabbitMQ nem notificações enviadas. O indicador `Core API` na interface verifica exclusivamente `/api/health`.
+Os preços e horários são fictícios. Validações, ocupação, perturbações, subscrições e notificações continuam por implementar. O [estado por requisito](Documentation/implementation-status.md) distingue o que está testado do que falta.

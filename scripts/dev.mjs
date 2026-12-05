@@ -1,4 +1,8 @@
 import { spawn } from 'node:child_process';
+import { loadEnvFile } from 'node:process';
+
+try { loadEnvFile('.env'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+if (!process.env.AUTH_JWT_SECRET) throw new Error('AUTH_JWT_SECRET is required. Create a local .env from .env.example.');
 
 const workspaces = [
   'frontend',

@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
+      - name: Configure temporary signing secret
+        run: echo "AUTH_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -43,6 +45,8 @@ jobs:
         run: node scripts/smoke.mjs
       - name: Verify the public network against PostgreSQL
         run: docker compose exec -T core-api node --test backend/core-api/dist/network.integration.test.js
+      - name: Verify accounts and ticket purchase against PostgreSQL
+        run: docker compose exec -T core-api node --test backend/core-api/dist/ticketing.integration.test.js
       - name: Stop the temporary stack
         if: always()
         run: docker compose --profile container down --volumes
@@ -109,6 +113,8 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v6
+      - name: Configure temporary signing secret
+        run: echo "AUTH_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -149,6 +155,7 @@ jobs:
       packages: read
     env:
       IMAGE_TAG: sha-${{ github.sha }}
+      AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
       COMPOSE_PROJECT_NAME: metro-dev
       FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
     steps:

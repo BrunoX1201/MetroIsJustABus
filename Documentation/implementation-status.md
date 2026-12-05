@@ -6,14 +6,14 @@ Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na
 |---|---|---|---|---|
 | FR-1–3 | Parcial | Mais linhas, gestão operacional e testes de UI | `backend/core-api/src/network.ts`, `migrations/001_network.sql`, `frontend/src/App.tsx` | `network.integration.test.ts`; consultas HTTP de sábado e segunda |
 | FR-4–8 | Por fazer | Perturbações, versões, operação autorizada | Core, contratos, web | Testar atraso, encerramento e histórico |
-| FR-9–11 | Por fazer | Catálogo, compra atómica/idempotente, carteira | Core, web, PostgreSQL | AC-01–15 do PR #1 |
+| FR-9–11 | Parcial | Gestão operacional do catálogo e AC restantes | `ticketing.ts`, `002_ticketing.sql`, web | 7 testes PostgreSQL; AC restantes pendentes |
 | FR-12–17 | Por fazer | Validação autoritativa, ocupação | Core, validation-service | Concorrência do último direito, retry e falha do Core |
-| FR-18 | Por fazer | Contas e autenticação | Core, web | Acesso entre contas |
+| FR-18 | Parcial | Refresh, política de sessão e gestão de conta | Core, web | Registo/login e acesso entre contas testados |
 | FR-19–23 | Por fazer | Subscrições, outbox, consumidores, auditoria | Core, notification-service, RabbitMQ | Reentrega e falha do serviço |
 | NFR-1–8 | Por comprovar | Resiliência, segurança, observabilidade, rastreabilidade | Serviços, infra, CI | Ensaios de falha e contratos |
 | SYS-* | Por comprovar | Deployment, testes de sistema, artefactos e evidência | `.github/workflows/pipeline.yml`, Compose, docs | CI e ambientes reais |
 
-O frontend usa agora a API para linhas e partidas de hoje. Os avisos, a carteira e as subscrições visíveis continuam explicitamente ilustrativos; não representam operações persistidas.
+O frontend usa agora a API para linhas, viagens, contas, catálogo, compra e carteira. A interface anterior com avisos e subscrições ilustrativos foi substituída; esses fluxos regressam quando os serviços correspondentes estiverem implementados.
 
 ## Matriz por identificador
 
@@ -29,16 +29,16 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-6 | A | Registo de perturbação no Core | Criar cada tipo |
 | FR-7 | A | Alvos e ciclo de vida no Core | Atualizar e encerrar |
 | FR-8 | A | Projeção na consulta | Consulta antes/depois |
-| FR-9 | A | Catálogo versionado no Core | Tipos e versões |
-| FR-10 | A | Compra e carteira no Core/web | Compra e consulta própria |
-| FR-11 | A | Idempotência no Core | Resposta perdida e 409 |
+| FR-9 | P | Gestão operacional do catálogo | Tipos e versões |
+| FR-10 | P | Aceitação UI/E2E | Compra e consulta própria |
+| FR-11 | P | Retenção e falha da BD | Resposta perdida e 409 |
 | FR-12 | A | Regras no Core/validador | Aceite/recusada |
 | FR-13 | A | Transação de consumo no Core | Registo e direito atómicos |
 | FR-14 | A | Retry no Core/validador | Decisão original |
 | FR-15 | A | Consulta operacional no Core/web | Utilização por bilhete |
 | FR-16 | A | Ocupação no Core | Retry não incrementa |
 | FR-17 | A | Ocupação por perfil na web | Visibilidade aprovada |
-| FR-18 | A | Conta/login no Core/web | Acesso entre contas |
+| FR-18 | P | Refresh e gestão de conta | Acesso entre contas |
 | FR-19 | A | Subscrições no serviço de notificações | Linha/paragem/viagem |
 | FR-20 | A | Preferências no serviço/web | Alterar e cancelar |
 | FR-21 | A | Outbox/consumidor RabbitMQ | Reentrega única |
