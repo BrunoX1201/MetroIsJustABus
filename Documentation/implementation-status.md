@@ -15,6 +15,60 @@ Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na
 
 O frontend usa agora a API para linhas e partidas de hoje. Os avisos, a carteira e as subscrições visíveis continuam explicitamente ilustrativos; não representam operações persistidas.
 
+## Matriz por identificador
+
+Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a última coluna indica o teste necessário antes de a marcar como comprovada. Os caminhos no quadro anterior identificam o código já alterado.
+
+| ID | Estado | Falta / código ou configuração a alterar | Verificação |
+|---|---|---|---|
+| FR-1 | P | Completar rede no Core e web | Ordem no PostgreSQL e UI |
+| FR-2 | P | Variantes completas de horários no Core | Sábado/segunda na API e UI |
+| FR-3 | P | Consultar viagem individual na web | Passagens ordenadas |
+| FR-4 | A | Efeitos operacionais no Core/web | Plano e efeito simultâneos |
+| FR-5 | A | Escrita autorizada de rede/horários | Alterar e preservar versão |
+| FR-6 | A | Registo de perturbação no Core | Criar cada tipo |
+| FR-7 | A | Alvos e ciclo de vida no Core | Atualizar e encerrar |
+| FR-8 | A | Projeção na consulta | Consulta antes/depois |
+| FR-9 | A | Catálogo versionado no Core | Tipos e versões |
+| FR-10 | A | Compra e carteira no Core/web | Compra e consulta própria |
+| FR-11 | A | Idempotência no Core | Resposta perdida e 409 |
+| FR-12 | A | Regras no Core/validador | Aceite/recusada |
+| FR-13 | A | Transação de consumo no Core | Registo e direito atómicos |
+| FR-14 | A | Retry no Core/validador | Decisão original |
+| FR-15 | A | Consulta operacional no Core/web | Utilização por bilhete |
+| FR-16 | A | Ocupação no Core | Retry não incrementa |
+| FR-17 | A | Ocupação por perfil na web | Visibilidade aprovada |
+| FR-18 | A | Conta/login no Core/web | Acesso entre contas |
+| FR-19 | A | Subscrições no serviço de notificações | Linha/paragem/viagem |
+| FR-20 | A | Preferências no serviço/web | Alterar e cancelar |
+| FR-21 | A | Outbox/consumidor RabbitMQ | Reentrega única |
+| FR-22 | A | Papéis e auditoria nos backends | 403 e autoria |
+| FR-23 | A | Histórico no Core/notificações | Reconstruir alteração |
+| NFR-1 | A | Isolamento de notificações | Consulta com falha |
+| NFR-2 | A | Timeout na validação | Falha ≤3,5 s e recuperação |
+| NFR-3 | A | Chaves e deduplicação | Repetir compra/validação/evento |
+| NFR-4 | A | Transações e convergência | Concorrência do último direito |
+| NFR-5 | A | Autorização e segredos | Acessos cruzados e inspeção |
+| NFR-6 | A | Correlação e auditoria | Reconstruir operação |
+| NFR-7 | A | Snapshot de bilhete | Alterar catálogo, validar compra |
+| NFR-8 | A | Métricas/traces/health | Falha identificável |
+| SYS-ARCH-01 | P | Fluxos entre três serviços | E2E entre processos |
+| SYS-COMM-01 | P | Eventos RabbitMQ | Publicação e consumo |
+| SYS-COMM-02 | P | Contratos dos restantes fluxos | Testes de contrato |
+| SYS-COMM-03 | A | Falhas, retry e consistência | Ensaios de recuperação |
+| SYS-TEST-01 | P | E2E e aceitação | Suite de sistema |
+| SYS-TEST-02 | P | Contratos e análise estática | Gates CI |
+| SYS-CI-01 | P | Fluxos reais no pipeline | CI e dev implantado |
+| SYS-CI-02 | A | Gate e produção | SHA promovido |
+| SYS-DEP-01 | P | Dev/prod separados | Validar ambos |
+| SYS-DEP-02 | P | Infra completa versionada | Recriar ambiente |
+| SYS-DEP-03 | A | Segredos e rollback produção | Ensaio de rollback |
+| SYS-OPS-01 | A | Observabilidade | Diagnóstico de falha |
+| SYS-AI-01 | P | Análise final | Registos e relatório |
+| SYS-AI-02 | P | Revisão independente | Evidência de revisão |
+| SYS-MEAS-01 | P | Esforço humano e métricas | CSV e análise |
+| SYS-TRACE-01 | P | Artefacto e deployment | Commit→imagem→versão |
+
 ## Verificação desta sessão
 
 - `npm run lint`, `npm run typecheck`, `npm run build`: passaram.
