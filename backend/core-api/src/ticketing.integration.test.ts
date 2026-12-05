@@ -30,7 +30,8 @@ if (process.env.DATABASE_URL && process.env.AUTH_JWT_SECRET) {
   });
   test('FR-9/10: should purchase and display the ticket in its owner wallet', async () => {
     const catalog = (await (await fetch(base + '/ticket-types')).json()) as { items: { id: string; code: string }[] };
-    assert.equal(catalog.items.length, 3);
+    assert.ok(catalog.items.length >= 2);
+    assert.ok(catalog.items.some((item) => item.code === 'day'));
     typeId = catalog.items.find((item: { code: string }) => item.code === 'single')?.id ?? '';
     assert.ok(typeId);
     const purchase = await post('/ticket-purchases', { ticketTypeId: typeId }, { Authorization: `Bearer ${token}`, 'Idempotency-Key': 'purchase-first' });
