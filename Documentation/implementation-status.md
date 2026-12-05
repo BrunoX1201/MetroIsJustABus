@@ -1,12 +1,12 @@
 # Estado da implementação — 2026-12-05
 
-Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08, DD-01–07 e Q-02/03/05/06 continuam sujeitos a decisão da equipa. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
+Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08, DD-01–07 e Q-05 continuam sujeitos a decisão da equipa. Q-02/03/06 foram respondidas nesta conversa e estão em `Documentation/decisions/validation-2026-12-05.md`; ainda não estão implementadas. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
 
 | Requisitos | Estado | Falta | Código/configuração | Verificação |
 |---|---|---|---|---|
-| FR-1–3 | Parcial | Mais linhas, gestão operacional e testes de UI | `backend/core-api/src/network.ts`, `migrations/001_network.sql`, `frontend/src/App.tsx` | `network.integration.test.ts`; consultas HTTP de sábado e segunda |
-| FR-4–8 | Parcial | Desvios (Q-05), manutenção da rede e testes UI | Core, contratos, web | Atraso, encerramento e histórico testados |
-| FR-9–11 | Parcial | Gestão operacional do catálogo e AC restantes | `ticketing.ts`, `002_ticketing.sql`, web | 7 testes PostgreSQL; AC restantes pendentes |
+| FR-1–3 | Parcial | E2E visual e consulta de viagem individual | `backend/core-api/src/network.ts`, migrações, web | PostgreSQL e HTTP para sábado/segunda |
+| FR-4–8 | Parcial | Desvios (Q-05) e testes UI | Core, contratos, web | Atraso, encerramento, histórico, versões de horário |
+| FR-9–11 | Parcial | Alinhar catálogo com Q-02; gestão operacional e AC restantes | `ticketing.ts`, `002_ticketing.sql`, web | 8 testes PostgreSQL; AC restantes pendentes |
 | FR-12–17 | Por fazer | Validação autoritativa, ocupação | Core, validation-service | Concorrência do último direito, retry e falha do Core |
 | FR-18 | Parcial | Refresh, política de sessão e gestão de conta | Core, web | Registo/login e acesso entre contas testados |
 | FR-19–23 | Parcial | Validação de alvos, política de retenção e auditoria restante | Core, notification-service, RabbitMQ | Reentrega e falha do serviço testadas |
@@ -25,7 +25,7 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-2 | P | Variantes completas de horários no Core | Sábado/segunda na API e UI |
 | FR-3 | P | Consultar viagem individual na web | Passagens ordenadas |
 | FR-4 | P | Desvios | Plano e efeito simultâneos |
-| FR-5 | A | Escrita autorizada de rede/horários | Alterar e preservar versão |
+| FR-5 | P | Edição avançada e E2E visual | Alterar e preservar versão |
 | FR-6 | P | Desvios, Q-05 | Criar cada tipo |
 | FR-7 | P | Alvos linha/paragem/período | Atualizar e encerrar |
 | FR-8 | P | E2E UI | Consulta antes/depois |
@@ -81,4 +81,5 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 - Sem evidência de CI, deployment, falhas distribuídas ou E2E nesta sessão.
 - Fluxo operacional empilhado: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test` e smoke da stack passaram; teste PostgreSQL de atraso, atualização, encerramento, histórico e outbox 2/2 passou. Um erro de tipos no frontend apareceu no primeiro build Docker e foi corrigido antes da repetição bem-sucedida.
 - Fluxo de notificações empilhado: lint, tipos, build, testes HTTP e smoke passaram. `SYSTEM_TEST=true node scripts/system-notifications.mjs` confirmou leitura pública com consumidor parado, entrega após reinício, preferência desativada e reentrega sem duplicado.
+- Fluxo de manutenção da rede empilhado: teste PostgreSQL 3/3 comprovou criação de linha, paragens ordenadas, substituição de horário com versão anterior preservada e auditoria. O teste de sistema confirmou aviso após nova versão do horário. Lint, tipos, build, smoke e testes HTTP passaram localmente.
 - PRs #3, #4 e #5: `source-checks` e `container-smoke` passaram no GitHub Actions. Publicação e deployment são ignorados em branches de PR por desenho do workflow; não há evidência de deployment de desenvolvimento ou produção para estas alterações.

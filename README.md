@@ -113,4 +113,6 @@ Os preços e horários são fictícios. Atrasos e cancelamentos são persistidos
 
 Para demonstrar a operação local, acrescenta `STAFF_EMAIL=operador-demo@example.test` e uma `STAFF_PASSWORD` aleatória com pelo menos 12 caracteres ao `.env`, depois executa `node scripts/seed-local-staff.mjs`. A conta é criada apenas na base local e as credenciais ficam no `.env` ignorado pelo Git. Entra no website com esta conta para registar e encerrar atrasos/cancelamentos e consultar o histórico. O efeito de desvios aguarda Q-05.
 
+Na área **Operação**, também podes criar/alterar linhas e paragens ordenadas, publicar uma nova versão de horário por dia e consultar o histórico. Alterar a sequência de paragens desativa os horários antigos até publicares versões compatíveis. Uma alteração de horário gera um aviso para passageiros que seguem a linha afetada.
+
 Para demonstrar notificações: cria uma conta de passageiro, abre **Avisos**, segue a linha 7; numa sessão de pessoal cria um atraso para uma viagem da linha 7; regressa à caixa de avisos do passageiro. Para repetir o ensaio automático de falha e recuperação num ambiente de teste local descartável, executa `SYSTEM_TEST=true node scripts/system-notifications.mjs`. Este script pára e reinicia temporariamente o contentor de notificações e cria contas fictícias de teste; não o executes num ambiente partilhado.
