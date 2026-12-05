@@ -1,0 +1,74 @@
+openapi: 3.1.0
+info: { title: MetroIsJustABus notification API, version: 1.0.0 }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Subscription:
+      type: object
+      required: [id, targetType, targetId]
+      properties:
+        id: { type: string, format: uuid }
+        targetType: { enum: [line, stop, trip] }
+        targetId: { type: string }
+paths:
+  /v1/me/subscriptions:
+    get:
+      security: [{ bearer: [] }]
+      operationId: mySubscriptions
+      responses:
+        '200': { description: Own subscriptions }
+    post:
+      security: [{ bearer: [] }]
+      operationId: subscribe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetType, targetId]
+              additionalProperties: false
+              properties:
+                targetType: { enum: [line, stop, trip] }
+                targetId: { type: string }
+      responses:
+        '201': { description: Saved subscription }
+  /v1/me/subscriptions/{id}:
+    delete:
+      security: [{ bearer: [] }]
+      operationId: unsubscribe
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Removed own subscription }
+  /v1/me/preferences:
+    get:
+      security: [{ bearer: [] }]
+      operationId: myPreferences
+      responses:
+        '200': { description: Notification preferences }
+    patch:
+      security: [{ bearer: [] }]
+      operationId: updatePreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200': { description: Updated preferences }
+  /v1/me/notifications:
+    get:
+      security: [{ bearer: [] }]
+      operationId: myNotifications
+      responses:
+        '200': { description: Own delivered notifications }

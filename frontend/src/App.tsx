@@ -8,7 +8,9 @@ type Ticket = { id: string; name: string; description: string; pricePaidCents: n
 type Account = { id: string; email: string; role: string };
 type Session = { token: string; account: Account };
 type Disruption = { id: string; tripId: string; type: 'delay' | 'cancellation'; minutes: number | null; description: string; startsAt: string; endsAt: string; active: boolean; version: number };
-type Page = 'rede' | 'bilhetes' | 'conta' | 'operacao';
+type Subscription = { id: string; targetType: 'line' | 'stop' | 'trip'; targetId: string };
+type Notice = { id: string; eventId: string; title: string; message: string; createdAt: string };
+type Page = 'rede' | 'bilhetes' | 'conta' | 'operacao' | 'avisos';
 
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' });
 const euro = (cents: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(cents / 100);
@@ -16,6 +18,12 @@ const validity = (value: TicketType['validity']) => value.kind === 'journeys' ? 
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1${path}`, init);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.title ?? 'Não foi possível concluir o pedido.');
+  return body as T;
+}
+async function notifyApi<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/notify/v1${path}`, init);
   const body = await response.json();
   if (!response.ok) throw new Error(body.title ?? 'Não foi possível concluir o pedido.');
   return body as T;
@@ -29,6 +37,11 @@ export default function App() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [catalog, setCatalog] = useState<TicketType[]>([]);
   const [disruptions, setDisruptions] = useState<Disruption[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [targetType, setTargetType] = useState<'line' | 'stop' | 'trip'>('line');
+  const [targetId, setTargetId] = useState('');
   const [history, setHistory] = useState<{ action: string; version: number; occurredAt: string }[]>([]);
   const [historyId, setHistoryId] = useState('');
   const [incidentTrip, setIncidentTrip] = useState('');
@@ -47,6 +60,15 @@ export default function App() {
     const data = await api<{ items: Ticket[] }>('/me/tickets', { headers: { Authorization: `Bearer ${active.token}` } });
     setTickets(data.items);
   }, []);
+  const loadNotifications = useCallback(async (active: Session) => {
+    const headers = { Authorization: `Bearer ${active.token}` };
+    const [saved, inbox, preferences] = await Promise.all([
+      notifyApi<{ items: Subscription[] }>('/me/subscriptions', { headers }),
+      notifyApi<{ items: Notice[] }>('/me/notifications', { headers }),
+      notifyApi<{ enabled: boolean }>('/me/preferences', { headers }),
+    ]);
+    setSubscriptions(saved.items); setNotices(inbox.items); setNotificationsEnabled(preferences.enabled);
+  }, []);
 
   useEffect(() => {
     api<{ lines: Line[] }>('/bus-lines').then((data) => setLines(data.lines)).catch(() => setMessage('A rede está temporariamente indisponível. Atualiza a página para tentar de novo.'));
@@ -56,6 +78,8 @@ export default function App() {
     api<{ trips: Trip[] }>(`/trips?date=${date}`).then((data) => setTrips(data.trips)).catch(() => setMessage('Não foi possível carregar as viagens deste dia.'));
   }, [date]);
   useEffect(() => { if (session?.account.role === 'passenger') loadWallet(session).catch(() => setMessage('A sessão expirou. Entra novamente para ver a carteira.')); else setTickets([]); }, [session, loadWallet]);
+  useEffect(() => { if (session?.account.role === 'passenger') loadNotifications(session).catch(() => setMessage('Não foi possível carregar as notificações.')); else { setSubscriptions([]); setNotices([]); } }, [session, loadNotifications]);
+  useEffect(() => { if (page !== 'avisos' || session?.account.role !== 'passenger') return; const timer = setInterval(() => { void loadNotifications(session).catch(() => {}); }, 5000); return () => clearInterval(timer); }, [page, session, loadNotifications]);
   useEffect(() => {
     const path = session?.account.role === 'staff' ? `/operations/disruptions?date=${date}` : `/disruptions?date=${date}`;
     const headers: Record<string, string> = session?.account.role === 'staff' ? { Authorization: `Bearer ${session.token}` } : {};
@@ -64,6 +88,8 @@ export default function App() {
 
   const shownLines = lineId === 'todas' ? lines : lines.filter((line) => line.id === lineId);
   const shownTrips = useMemo(() => trips.filter((trip) => lineId === 'todas' || trip.lineId === lineId), [trips, lineId]);
+  const allStops = Array.from(new Map(lines.flatMap((line) => line.stops.map((stop) => [stop.id, stop] as const))).values());
+  const targetOptions = targetType === 'line' ? lines.map((line) => ({ id: line.id, name: `Linha ${line.number} · ${line.name}` })) : targetType === 'stop' ? allStops.map((stop) => ({ id: stop.id, name: stop.name })) : trips.map((trip) => ({ id: trip.id, name: `Viagem ${trip.passages[0]?.plannedTime} · ${trip.passages.at(-1)?.name}` }));
 
   async function submitAccount(event: React.FormEvent) {
     event.preventDefault(); setLoading(true); setMessage('');
@@ -120,11 +146,28 @@ export default function App() {
     try { const result = await api<{ items: { action: string; version: number; occurredAt: string }[] }>(`/operations/audit?entityId=${id}`, { headers: { Authorization: `Bearer ${session.token}` } }); setHistoryId(id); setHistory(result.items); }
     catch (error) { setMessage((error as Error).message); }
   }
+  async function subscribe(event: React.FormEvent) {
+    event.preventDefault(); if (!session) return;
+    setLoading(true); setMessage('');
+    try { await notifyApi('/me/subscriptions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` }, body: JSON.stringify({ targetType, targetId }) }); await loadNotifications(session); setMessage('Subscrição guardada.'); }
+    catch (error) { setMessage((error as Error).message); }
+    finally { setLoading(false); }
+  }
+  async function unsubscribe(id: string) {
+    if (!session) return;
+    try { await fetch(`/notify/v1/me/subscriptions/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.token}` } }).then((response) => { if (!response.ok) throw new Error('Não foi possível remover a subscrição.'); }); await loadNotifications(session); setMessage('Subscrição removida.'); }
+    catch (error) { setMessage((error as Error).message); }
+  }
+  async function setPreference(enabled: boolean) {
+    if (!session) return;
+    try { await notifyApi('/me/preferences', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` }, body: JSON.stringify({ enabled }) }); setNotificationsEnabled(enabled); setMessage(enabled ? 'Avisos ativados.' : 'Avisos pausados.'); }
+    catch (error) { setMessage((error as Error).message); }
+  }
 
   return <div className="app-shell">
     <header className="site-header">
       <button className="wordmark" onClick={() => setPage('rede')} aria-label="Metrobus, abrir a rede"><span className="brand-symbol">m<span>•</span></span><span>metrobus<small>Coimbra fictícia</small></span></button>
-      <nav aria-label="Navegação principal"><button className={page === 'rede' ? 'selected' : ''} onClick={() => setPage('rede')}>Rede e horários</button>{session?.account.role !== 'staff' && <button className={page === 'bilhetes' ? 'selected' : ''} onClick={() => setPage('bilhetes')}>Bilhetes {tickets.length > 0 && <span className="nav-count">{tickets.length}</span>}</button>}{session?.account.role === 'staff' && <button className={page === 'operacao' ? 'selected' : ''} onClick={() => setPage('operacao')}>Operação</button>}<button className={page === 'conta' ? 'selected' : ''} onClick={() => setPage('conta')}>{session ? 'A minha conta' : 'Entrar'}</button></nav>
+      <nav aria-label="Navegação principal"><button className={page === 'rede' ? 'selected' : ''} onClick={() => setPage('rede')}>Rede e horários</button>{session?.account.role !== 'staff' && <button className={page === 'bilhetes' ? 'selected' : ''} onClick={() => setPage('bilhetes')}>Bilhetes {tickets.length > 0 && <span className="nav-count">{tickets.length}</span>}</button>}{session?.account.role === 'passenger' && <button className={page === 'avisos' ? 'selected' : ''} onClick={() => setPage('avisos')}>Avisos {notices.length > 0 && <span className="nav-count">{notices.length}</span>}</button>}{session?.account.role === 'staff' && <button className={page === 'operacao' ? 'selected' : ''} onClick={() => setPage('operacao')}>Operação</button>}<button className={page === 'conta' ? 'selected' : ''} onClick={() => setPage('conta')}>{session ? 'A minha conta' : 'Entrar'}</button></nav>
       <span className="status"><i />Rede ativa</span>
     </header>
 
@@ -142,6 +185,7 @@ export default function App() {
 
       {page === 'operacao' && session?.account.role === 'staff' && <><section className="compact-hero"><p className="section-kicker">Pessoal operacional</p><h1>Estado da rede.</h1><p>Regista atrasos e cancelamentos. Cada alteração mantém histórico e atualiza as consultas públicas.</p></section><section className="section"><div className="section-head"><div><h2>Nova ocorrência</h2><p>Seleciona uma viagem publicada para o dia escolhido.</p></div><div className="filters"><label>Dia <input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label></div></div><form className="operation-form" onSubmit={createIncident}><label>Viagem<select required value={incidentTrip} onChange={(event) => setIncidentTrip(event.target.value)}><option value="">Escolher viagem</option>{trips.map((trip) => <option value={trip.id} key={trip.id}>Linha {lines.find((line) => line.id === trip.lineId)?.number} · {trip.passages[0]?.plannedTime} · {trip.passages.at(-1)?.name}</option>)}</select></label><label>Tipo<select value={incidentType} onChange={(event) => setIncidentType(event.target.value as 'delay' | 'cancellation')}><option value="delay">Atraso</option><option value="cancellation">Cancelamento</option></select></label>{incidentType === 'delay' && <label>Minutos<input type="number" min="1" value={incidentMinutes} onChange={(event) => setIncidentMinutes(Number(event.target.value))} /></label>}<label className="description-field">Descrição<input required minLength={5} maxLength={500} value={incidentDescription} onChange={(event) => setIncidentDescription(event.target.value)} placeholder="Motivo da alteração" /></label><button disabled={loading}>Registar ocorrência</button></form></section><section className="section"><div className="section-head"><div><h2>Ocorrências e histórico</h2></div></div><div className="incident-list">{disruptions.map((incident) => <article key={incident.id}><div><strong>{incident.type === 'delay' ? `Atraso de ${incident.minutes} min` : 'Cancelamento'}{!incident.active && ' · encerrada'}</strong><p>{incident.description}</p><small>Viagem {incident.tripId} · versão {incident.version}</small>{historyId === incident.id && <ol className="audit-list">{history.map((entry) => <li key={entry.version}>{entry.action} · versão {entry.version} · {new Date(entry.occurredAt).toLocaleString('pt-PT')}</li>)}</ol>}</div><div className="incident-actions"><button className="quiet-button" onClick={() => showHistory(incident.id)}>Ver histórico</button>{incident.active && <button disabled={loading} onClick={() => closeIncident(incident.id)}>Encerrar</button>}</div></article>)}{disruptions.length === 0 && <p className="empty">Sem ocorrências para este dia.</p>}</div></section></>}
       {page === 'conta' && <section className="account-layout"><div className="account-intro"><p className="section-kicker">A tua conta</p><h1>A cidade vai contigo.</h1><p>Cria uma conta fictícia para comprar bilhetes e voltar a encontrá-los na tua carteira.</p></div>{session ? <div className="account-panel"><h2>Sessão iniciada</h2><p>{session.account.email}</p><button onClick={() => setPage(session.account.role === 'staff' ? 'operacao' : 'bilhetes')}>{session.account.role === 'staff' ? 'Abrir operação' : 'Ver a carteira'}</button><button className="quiet-button" onClick={logout}>Terminar sessão</button></div> : <form className="account-panel" onSubmit={submitAccount}><h2>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h2><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" /></label><label>Palavra-passe<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><p className="form-help">Mínimo de 12 caracteres. Usa apenas dados fictícios nesta demonstração.</p><button disabled={loading} type="submit">{loading ? 'A processar…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button><button type="button" className="quiet-button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Ainda não tens conta? Criar conta' : 'Já tens conta? Entrar'}</button></form>}</section>}
+      {page === 'avisos' && session?.account.role === 'passenger' && <><section className="compact-hero"><p className="section-kicker">Avisos</p><h1>Acompanha a tua linha.</h1><p>Segue linhas, paragens ou viagens e recebe as alterações relevantes na tua conta.</p></section><section className="section notice-layout"><div><div className="section-head"><div><h2>As tuas subscrições</h2><p>Escolhe aquilo que queres acompanhar.</p></div></div><form className="operation-form notice-form" onSubmit={subscribe}><label>Seguir<select value={targetType} onChange={(event) => { setTargetType(event.target.value as 'line' | 'stop' | 'trip'); setTargetId(''); }}><option value="line">Linha</option><option value="stop">Paragem</option><option value="trip">Viagem</option></select></label><label>Alvo<select required value={targetId} onChange={(event) => setTargetId(event.target.value)}><option value="">Escolher</option>{targetOptions.map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}</select></label><button disabled={loading}>Seguir</button></form><div className="subscription-list">{subscriptions.map((subscription) => <div key={subscription.id}><span>{subscription.targetType === 'line' ? 'Linha' : subscription.targetType === 'stop' ? 'Paragem' : 'Viagem'} · {subscription.targetId}</span><button onClick={() => unsubscribe(subscription.id)}>Remover</button></div>)}{subscriptions.length === 0 && <p className="empty">Ainda não segues linhas, paragens ou viagens.</p>}</div><div className="preference"><div><strong>Receber avisos</strong><p>Pausa ou retoma a criação de novas notificações.</p></div><button role="switch" aria-checked={notificationsEnabled} className={notificationsEnabled ? 'switch on' : 'switch'} onClick={() => setPreference(!notificationsEnabled)}><i /></button></div></div><div><div className="section-head"><div><h2>Caixa de avisos</h2><p>Alterações recebidas da operação.</p></div><button className="quiet-button" onClick={() => loadNotifications(session).catch(() => setMessage('Não foi possível atualizar os avisos.'))}>Atualizar</button></div><div className="notice-list">{notices.map((notice) => <article key={notice.id}><span className="notice-dot"/><div><h3>{notice.title}</h3><p>{notice.message}</p><small>{new Date(notice.createdAt).toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon' })}</small></div></article>)}{notices.length === 0 && <p className="empty">Sem avisos recebidos. Segue uma linha e aguarda uma alteração operacional.</p>}</div></div></section></>}
     </main>
     <footer><span>metrobus · Rede fictícia para demonstração</span><span>Horários e preços ilustrativos · Coimbra</span></footer>
   </div>;

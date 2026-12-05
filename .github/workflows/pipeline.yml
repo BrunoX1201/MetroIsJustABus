@@ -49,6 +49,8 @@ jobs:
         run: docker compose exec -T core-api node --test backend/core-api/dist/ticketing.integration.test.js
       - name: Verify disruptions, audit and outbox against PostgreSQL
         run: docker compose exec -T core-api node --test backend/core-api/dist/operations.integration.test.js
+      - name: Verify notification outage, recovery and redelivery
+        run: SYSTEM_TEST=true node scripts/system-notifications.mjs
       - name: Stop the temporary stack
         if: always()
         run: docker compose --profile container down --volumes

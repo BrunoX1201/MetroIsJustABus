@@ -29,6 +29,7 @@ RUN case "$SERVICE" in core-api|validation-service|notification-service) ;; *) e
 
 COPY --from=build /app/backend/${SERVICE}/dist /app/backend/${SERVICE}/dist
 COPY --from=build /app/backend/core-api/migrations /app/backend/core-api/migrations
+COPY --from=build /app/backend/notification-service/migrations /app/backend/notification-service/migrations
 ENV NODE_ENV=production HOST=0.0.0.0 SERVICE=${SERVICE}
 USER node
 CMD ["sh", "-c", "node backend/${SERVICE}/dist/index.js"]

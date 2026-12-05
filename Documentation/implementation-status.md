@@ -9,7 +9,7 @@ Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na
 | FR-9–11 | Parcial | Gestão operacional do catálogo e AC restantes | `ticketing.ts`, `002_ticketing.sql`, web | 7 testes PostgreSQL; AC restantes pendentes |
 | FR-12–17 | Por fazer | Validação autoritativa, ocupação | Core, validation-service | Concorrência do último direito, retry e falha do Core |
 | FR-18 | Parcial | Refresh, política de sessão e gestão de conta | Core, web | Registo/login e acesso entre contas testados |
-| FR-19–23 | Por fazer | Subscrições, outbox, consumidores, auditoria | Core, notification-service, RabbitMQ | Reentrega e falha do serviço |
+| FR-19–23 | Parcial | Validação de alvos, política de retenção e auditoria restante | Core, notification-service, RabbitMQ | Reentrega e falha do serviço testadas |
 | NFR-1–8 | Por comprovar | Resiliência, segurança, observabilidade, rastreabilidade | Serviços, infra, CI | Ensaios de falha e contratos |
 | SYS-* | Por comprovar | Deployment, testes de sistema, artefactos e evidência | `.github/workflows/pipeline.yml`, Compose, docs | CI e ambientes reais |
 
@@ -39,12 +39,12 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-16 | A | Ocupação no Core | Retry não incrementa |
 | FR-17 | A | Ocupação por perfil na web | Visibilidade aprovada |
 | FR-18 | P | Refresh e gestão de conta | Acesso entre contas |
-| FR-19 | A | Subscrições no serviço de notificações | Linha/paragem/viagem |
-| FR-20 | A | Preferências no serviço/web | Alterar e cancelar |
-| FR-21 | A | Outbox/consumidor RabbitMQ | Reentrega única |
+| FR-19 | P | Verificar existência dos alvos | Linha/paragem/viagem |
+| FR-20 | P | Política detalhada de preferências | Alterar e cancelar |
+| FR-21 | P | Retenção, reconciliação e observabilidade | Reentrega única |
 | FR-22 | P | Papéis nos serviços restantes | 403 e autoria |
 | FR-23 | P | Histórico bilhética/notificações | Reconstruir alteração |
-| NFR-1 | A | Isolamento de notificações | Consulta com falha |
+| NFR-1 | P | Verificação em ambiente dev | Consulta com falha |
 | NFR-2 | A | Timeout na validação | Falha ≤3,5 s e recuperação |
 | NFR-3 | A | Chaves e deduplicação | Repetir compra/validação/evento |
 | NFR-4 | A | Transações e convergência | Concorrência do último direito |
@@ -53,7 +53,7 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | NFR-7 | A | Snapshot de bilhete | Alterar catálogo, validar compra |
 | NFR-8 | A | Métricas/traces/health | Falha identificável |
 | SYS-ARCH-01 | P | Fluxos entre três serviços | E2E entre processos |
-| SYS-COMM-01 | P | Eventos RabbitMQ | Publicação e consumo |
+| SYS-COMM-01 | P | Outros eventos de domínio | Publicação e consumo |
 | SYS-COMM-02 | P | Contratos dos restantes fluxos | Testes de contrato |
 | SYS-COMM-03 | A | Falhas, retry e consistência | Ensaios de recuperação |
 | SYS-TEST-01 | P | E2E e aceitação | Suite de sistema |
@@ -80,3 +80,5 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 - Stack completa: build das quatro imagens e `up --wait` passaram. `node scripts/smoke.mjs` confirmou os quatro serviços, proxy, página e dados públicos. Teste PostgreSQL no contentor Core: 2/2.
 - Sem evidência de CI, deployment, falhas distribuídas ou E2E nesta sessão.
 - Fluxo operacional empilhado: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test` e smoke da stack passaram; teste PostgreSQL de atraso, atualização, encerramento, histórico e outbox 2/2 passou. Um erro de tipos no frontend apareceu no primeiro build Docker e foi corrigido antes da repetição bem-sucedida.
+- Fluxo de notificações empilhado: lint, tipos, build, testes HTTP e smoke passaram. `SYSTEM_TEST=true node scripts/system-notifications.mjs` confirmou leitura pública com consumidor parado, entrega após reinício, preferência desativada e reentrega sem duplicado.
+- PRs #3, #4 e #5: `source-checks` e `container-smoke` passaram no GitHub Actions. Publicação e deployment são ignorados em branches de PR por desenho do workflow; não há evidência de deployment de desenvolvimento ou produção para estas alterações.

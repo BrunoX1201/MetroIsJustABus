@@ -10,6 +10,7 @@ const endpoints = [
   ['http://127.0.0.1:3003/health', 'notification-service'],
   [`${frontendBaseUrl}/health`, 'frontend'],
   [`${frontendBaseUrl}/api/health`, 'core-api'],
+  [`${frontendBaseUrl}/notify/health`, 'notification-service'],
 ];
 
 for (const [url, service] of endpoints) {

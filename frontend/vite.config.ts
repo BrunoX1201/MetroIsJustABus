@@ -12,6 +12,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      '/notify': {
+        target: 'http://127.0.0.1:3003',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/notify/, ''),
+      },
     },
   },
 });
