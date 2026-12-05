@@ -44,6 +44,8 @@ services:
       PORT: 3001
       DATABASE_URL: ${CORE_DATABASE_URL:-postgresql://metro_core:metro_core_dev@postgres:5432/metro_core}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      IMAGE_TAG: ${IMAGE_TAG:-dev}
+      GITHUB_SHA: ${GITHUB_SHA:-}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://metro:metro_dev@rabbitmq:5672}
     ports:
       - "127.0.0.1:3001:3001"

@@ -18,6 +18,9 @@ catalogRoutes(app);
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok', service: 'core-api' });
 });
+app.get('/version', (_request, response) => {
+  response.json({ service: 'core-api', imageTag: process.env.IMAGE_TAG ?? 'local', commit: process.env.GITHUB_SHA ?? null });
+});
 
 app.get('/v1/bus-lines', async (_request, response) => {
   try { response.json({ lines: await listLines() }); }

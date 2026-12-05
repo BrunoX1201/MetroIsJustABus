@@ -27,3 +27,18 @@ test('unknown routes are not presented as healthy', async () => {
   assert.equal(response.status, 404);
 });
 
+test('SYS-TRACE-01: installed image identifies its source commit', async () => {
+  const previousTag = process.env.IMAGE_TAG;
+  const previousSha = process.env.GITHUB_SHA;
+  process.env.IMAGE_TAG = 'sha-0123456789abcdef0123456789abcdef01234567';
+  process.env.GITHUB_SHA = '0123456789abcdef0123456789abcdef01234567';
+  try {
+    const response = await fetch(`${baseUrl}/version`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { service: 'core-api', imageTag: process.env.IMAGE_TAG, commit: process.env.GITHUB_SHA });
+  } finally {
+    if (previousTag === undefined) delete process.env.IMAGE_TAG; else process.env.IMAGE_TAG = previousTag;
+    if (previousSha === undefined) delete process.env.GITHUB_SHA; else process.env.GITHUB_SHA = previousSha;
+  }
+});
+

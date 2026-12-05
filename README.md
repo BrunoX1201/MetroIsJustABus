@@ -62,6 +62,7 @@ O workflow [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml) co
 | `publish-<serviço>` | Só `main`, após os dois checks | Publica uma imagem por aplicação no GHCR |
 | `verify-published-images` | Só `main`, após a publicação | Descarrega as quatro imagens, arranca-as com Compose, repete o smoke test e guarda `release/manifest.json` como artefacto |
 | `deploy-development` | Só `main`, após a verificação, quando `DEV_RUNNER_READY=true` | Atualiza a stack persistente na VM, repete o smoke test e tenta repor a última versão validada se a nova falhar |
+| `deploy-production` | Só `main`, após verificação e desenvolvimento, quando `PROD_RUNNER_READY=true` e com aprovação do ambiente `production` | Promove as mesmas imagens, faz backup das bases, verifica a versão instalada e tenta rollback da imagem se falhar |
 
 ### O que é testado
 
@@ -102,6 +103,8 @@ Preparação necessária na VM:
 O deploy usa `IMAGE_TAG=sha-<commit>` e `COMPOSE_PROJECT_NAME=metro-dev`, pelo que os volumes PostgreSQL e RabbitMQ se mantêm entre execuções. `scripts/deploy-development.sh` guarda a tag da última versão que passou no smoke test no diretório de estado do utilizador do runner. Se a atualização falhar, tenta restaurar essa versão e o job termina com erro. O token de acesso ao GHCR vem do `GITHUB_TOKEN` do job e a sessão Docker é terminada no fim. A password da VM não é guardada no repositório.
 
 **Estado atual:** o runner self-hosted está ativo na VM de desenvolvimento e `DEV_RUNNER_READY=true`. O deployment para desenvolvimento correu com sucesso pela primeira vez a 17/11/2026 (execução `44117131119`, commit `6f49046`).
+
+A promoção para produção está descrita em [Documentation/deployment-production.md](Documentation/deployment-production.md). O runner, os segredos, a proteção do ambiente, o ensaio de restore e a validação do deployment real ainda dependem da equipa. Não há evidência de instalação desta branch em produção.
 
 O PostgreSQL está em `127.0.0.1:55432` e o RabbitMQ em `127.0.0.1:5672`; a interface de gestão do broker está em `http://127.0.0.1:15672` (`metro` / `metro_dev`). Os utilizadores e bases de desenvolvimento são `metro_core`, `metro_validation` e `metro_notifications`, com passwords `<nome>_dev` definidas em `backend/infra/postgres/init.sql`. Estas credenciais destinam-se apenas ao ambiente local.
 

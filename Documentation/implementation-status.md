@@ -11,7 +11,7 @@ Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na
 | FR-18 | Parcial | Refresh, política de sessão e gestão de conta | Core, web | Registo/login e acesso entre contas testados |
 | FR-19–23 | Parcial | Validação de alvos, política de retenção e auditoria restante | Core, notification-service, RabbitMQ | Reentrega e falha do serviço testadas |
 | NFR-1–8 | Por comprovar | Resiliência, segurança, observabilidade, rastreabilidade | Serviços, infra, CI | Ensaios de falha e contratos |
-| SYS-* | Por comprovar | Deployment, testes de sistema, artefactos e evidência | `.github/workflows/pipeline.yml`, Compose, docs | CI e ambientes reais |
+| SYS-* | Por comprovar | Runner/segredos e ensaio real de produção, restore, observabilidade | `.github/workflows/pipeline.yml`, Compose, docs | CI e ambientes reais |
 
 O frontend usa agora a API para linhas, viagens, contas, catálogo, compra e carteira. A interface anterior com avisos e subscrições ilustrativos foi substituída; esses fluxos regressam quando os serviços correspondentes estiverem implementados.
 
@@ -59,15 +59,15 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | SYS-TEST-01 | P | E2E e aceitação | Suite de sistema |
 | SYS-TEST-02 | P | Contratos e análise estática | Gates CI |
 | SYS-CI-01 | P | Fluxos reais no pipeline | CI e dev implantado |
-| SYS-CI-02 | A | Gate e produção | SHA promovido |
+| SYS-CI-02 | P | Proteção do ambiente, runner e produção real | Mesmo SHA promovido e versão instalada |
 | SYS-DEP-01 | P | Dev/prod separados | Validar ambos |
 | SYS-DEP-02 | P | Infra completa versionada | Recriar ambiente |
-| SYS-DEP-03 | A | Segredos e rollback produção | Ensaio de rollback |
+| SYS-DEP-03 | P | Configuração real de segredos e ensaio de restore | Backup, rollback de imagem e recuperação |
 | SYS-OPS-01 | A | Observabilidade | Diagnóstico de falha |
 | SYS-AI-01 | P | Análise final | Registos e relatório |
 | SYS-AI-02 | P | Revisão independente | Evidência de revisão |
 | SYS-MEAS-01 | P | Esforço humano e métricas | CSV e análise |
-| SYS-TRACE-01 | P | Artefacto e deployment | Commit→imagem→versão |
+| SYS-TRACE-01 | P | Evidência do ambiente real | Manifesto, tag e `/api/version` |
 
 ## Verificação desta sessão
 
@@ -85,4 +85,5 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 - Fluxo de validação: `npm run lint`, `npm run typecheck`, `npm run build` e `npm test` passaram, incluindo prazo e recuperação do proxy de validação. `node --import tsx --test backend/core-api/src/validation.integration.test.ts` passou 2/2 contra PostgreSQL local (concorrência no último direito, replay, `409`, recusa fora da tolerância). `SYSTEM_TEST=true node scripts/system-validation.mjs` passou pelos proxies do frontend, incluindo resposta de compra ignorada após commit, carteira, autorização, validação, retry, direito esgotado e ocupação. A primeira execução da integração revelou uma migração 006 não repetível; foi corrigida. Um acesso a JSON tipado como `unknown` foi corrigido e a verificação de tipos passou. A revisão visual no browser permanece indisponível neste ambiente.
 - O CI inicial do PR #8 falhou porque o teste de compra exigia três modalidades à venda, enquanto a modalidade histórica saiu de venda por Q-02. O teste passou a verificar as duas modalidades ativas sem depender da contagem anterior. `source-checks` tinha passado; `container-smoke` aguarda nova execução. A stack local reconstruída passou `scripts/smoke.mjs`, incluindo `/validate/health`.
 - Fluxo de catálogo nesta branch: criação/edição/retirada de venda pelo pessoal com versão otimista e auditoria. A janela de 90 minutos é fixa no contrato. Teste PostgreSQL 1/1 confirma snapshot de compra, conflito de versão, retirada de venda e preservação do direito emitido. Lint, tipos, build e `npm test` passaram localmente.
+- Fluxo de promoção nesta branch: `docker compose -f compose.production.yaml config --quiet` com valores fictícios e `bash -n scripts/deploy-production.sh` passaram; lint, tipos, build e `npm test` passaram. `/version` tem teste HTTP. Não houve instalação nem restore real em produção; runner, segredos, proteção `production` e ensaio de recuperação dependem da equipa. O PR #8 passou `source-checks` e `container-smoke` após a correção do catálogo; o PR #9 tinha `source-checks` verde e `container-smoke` pendente na última consulta.
 - PRs #3, #4 e #5: `source-checks` e `container-smoke` passaram no GitHub Actions. Publicação e deployment são ignorados em branches de PR por desenho do workflow; não há evidência de deployment de desenvolvimento ou produção para estas alterações.

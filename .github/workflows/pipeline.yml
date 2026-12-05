@@ -197,3 +197,41 @@ jobs:
       - name: Remove registry credentials
         if: always()
         run: docker logout ghcr.io
+
+  deploy_production:
+    name: deploy-production
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PROD_RUNNER_READY == 'true'
+    needs: [verify_published, deploy_development]
+    runs-on: [self-hosted, linux, metro-prod]
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE_TAG: sha-${{ github.sha }}
+      AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
+      CORE_DATABASE_URL: ${{ secrets.CORE_DATABASE_URL }}
+      NOTIFICATION_DATABASE_URL: ${{ secrets.NOTIFICATION_DATABASE_URL }}
+      RABBITMQ_URL: ${{ secrets.RABBITMQ_URL }}
+      COMPOSE_PROJECT_NAME: metro-prod
+      PROD_FRONTEND_BIND_ADDRESS: ${{ vars.PROD_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Select the already verified images
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Isolate registry credentials
+        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/metro-docker" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Back up and deploy the verified version
+        run: bash scripts/deploy-production.sh
+      - name: Remove registry credentials
+        if: always()
+        run: docker logout ghcr.io
