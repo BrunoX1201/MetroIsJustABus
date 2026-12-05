@@ -69,7 +69,7 @@ Classificação usada em cada requisito, igual à de `Documentation/Requirements
 | AMB-6 | Pode comprar-se mais do que um bilhete por operação? | FD-01: um bilhete por aquisição (como em `Requirements.md` §9.1). |
 | AMB-7 | Se o preço mudar entre a consulta e a compra, que preço se cobra? | OQ-2, em aberto. Até haver decisão cobra-se o preço vigente no momento da compra (não bloqueia o PL7, porque o catálogo não muda nesta funcionalidade). |
 | AMB-8 | Durante quanto tempo se guardam as chaves de idempotência? | OQ-3 (ligada a Q-07). Até haver decisão guardam-se indefinidamente, junto com o registo da aquisição. |
-| AMB-9 | Como se autentica o passageiro antes de FR-18 existir? | FD-04, proposta interina; OQ-5. |
+| AMB-9 | Como se autentica o passageiro antes de FR-18 existir? | FD-04, decisão interina registada em `review.md` §1; OQ-5. |
 
 ## 5. Pressupostos e decisões
 
@@ -82,7 +82,9 @@ Classificação usada em cada requisito, igual à de `Documentation/Requirements
 - **D-08**: a chave de idempotência fica ligada ao conteúdo do pedido; a mesma chave com dados diferentes é conflito.
 - **Princípios 7 e 12**: idempotência obrigatória; dinheiro em cêntimos inteiros.
 
-### 5.2. Decisões desta funcionalidade (team decisions, a confirmar em `review.md`)
+### 5.2. Decisões desta funcionalidade
+
+O estado de confirmação da equipa está em [`review.md` §1](review.md#decisões-da-tp-01-registadas-em-5-de-dezembro-de-2026).
 
 | ID | Decisão | Justificação |
 |---|---|---|
@@ -153,4 +155,4 @@ Dados comuns a todos os cenários:
 | OQ-2 | Que preço se cobra se o catálogo mudar entre a consulta e a compra? Deve o cliente enviar o preço esperado? | Não (o catálogo não muda nesta funcionalidade). |
 | OQ-3 | Durante quanto tempo se guardam as chaves e aquisições (Q-07)? | Não. |
 | OQ-4 | Há limite de bilhetes por passageiro? O enunciado não o refere, por isso nada se impõe. | Não. |
-| OQ-5 | Formato definitivo da autenticação e emissão de tokens (FR-18). Confirmar se FD-04 se mantém. | Sim: **REQ-TP-11** (frontend) fica bloqueado até haver login. |
+| OQ-5 | Definir o formato definitivo da autenticação e da emissão de tokens quando se especificar FR-18. | Sim: **REQ-TP-11** (frontend) fica bloqueado até haver login. |

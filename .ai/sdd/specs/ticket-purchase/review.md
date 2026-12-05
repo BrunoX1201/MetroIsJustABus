@@ -8,7 +8,7 @@
 - enunciado v1.1 (pp. 7–9);
 - `Documentation/Requirements.md`.
 
-> **Importante para a equipa:** os artefactos e esta revisão foram redigidos com assistência de IA (ver §5). Os findings marcados "IA" foram identificados pelo assistente. As decisões marcadas **"Equipa (confirmada)"** foram tomadas pelo Bruno nesta sessão. As restantes são **propostas** e têm de ser aceites, rejeitadas ou adiadas pela equipa (TASK-TP-01). Acrescentem também os findings que vocês próprios encontrarem ao rever, com "Humano" na coluna "Identificado por".
+> **Importante para a equipa:** os artefactos e esta revisão foram redigidos com assistência de IA (ver §5). Os findings marcados "IA" foram identificados pelo assistente. As decisões marcadas **"Equipa (confirmada)"** foram registadas na sessão original ou na revisão do Copilot. As decisões da TP-01 registadas na revisão de 5 de dezembro constam da tabela abaixo. Acrescentem também os findings que vocês próprios encontrarem ao rever, com "Humano" na coluna "Identificado por".
 
 ## 1. Findings e decisões
 
@@ -17,13 +17,22 @@
 | R-01 | O `tech-stack.md` indicava NestJS, Vitest, Node 22, PostgreSQL 16 e RabbitMQ 3.13. O código usa Express 5, `node:test`, Node 24, `postgres:17` e `rabbitmq:4`. Um agente que seguisse o *steering* geraria código incompatível com o repositório. | IA | **Aceitar** — Equipa (confirmada) | O *steering* foi alinhado com o código (rev. 1.1), com o estado "In use"/"Planned" em cada tecnologia. O `design.md` assume Express. |
 | R-02 | O `product.md` fixava estados de bilhete (active/used up/expired), regra que não está no enunciado e que contradiz Q-02 (em aberto). | IA | **Aceitar** — Equipa (confirmada) | Removida do `product.md`. FD-02 limita-se a `issued`; o ciclo de vida fica para a validação. |
 | R-03 | O `conventions.md` exige o prefixo `/api/v1`, mas o Nginx e o Vite retiram `/api`. Montar `/api/v1` no Express daria `404` através do proxy. | IA | **Aceitar** | As convenções passam a dizer que o cliente usa `/api/v1/…` e o backend monta `/v1/…`. O `design.md` §3 segue isto. |
-| R-04 | A compra exige conta (A-01, S-3), mas FR-18 (contas e login) não está especificado nem implementado. Sem identidade, REQ-TP-02, 07 e 11 não são testáveis. | IA | **Adiar** (proposta FD-04) | Proposta: JWT interino, verificado pelo `core-api` e gerado pelos testes. O frontend (TASK-TP-14) fica bloqueado. Recomendação da revisão independente: aceitar FD-04 como ponte para testar a API com identidades de teste. A equipa decide na TP-01 e o frontend continua dependente de FR-18. |
+| R-04 | A compra exige uma identidade autenticada e FR-18 (contas e login) ainda está por implementar. | IA | **Aceitar FD-04** para o PL7 | O `core-api` verifica JWTs interinos e os testes geram tokens para identidades fictícias. O frontend continua dependente de FR-18. |
 | R-05 | No primeiro rascunho do `design.md`, o tipo era validado **antes** de procurar a chave de idempotência. Uma repetição depois de o tipo sair de venda devolveria `422` em vez do resultado original, o que viola REQ-TP-04 e FD-07. | IA (auto-revisão do rascunho) | **Aceitar** | O fluxo foi reordenado: (1) procurar a chave, (2) transação. Acrescentou-se AC-14 para o cobrir. |
 | R-06 | O rascunho do `design.md` respondia `401` a um token válido com outro papel. As convenções definem `403` para esse caso. | IA (auto-revisão) | **Aceitar** | Corrigido em REQ-TP-08, `design.md` §3/§6 e TASK-TP-06. |
-| R-07 | Ambiguidade AMB-1: "*issuing the same ticket*" pode significar deduplicar por conteúdo (impediria comprar dois bilhetes iguais) ou por operação. | IA | **Aceitar** (proposta FD-05) | Deduplicar por conteúdo impediria compras legítimas e não é exigido pelo enunciado. AC-05 torna a escolha verificável. A confirmar pela equipa. |
+| R-07 | AMB-1 deixa em aberto se a deduplicação se aplica a um pedido repetido ou a todas as compras do mesmo bilhete. | IA | **Aceitar FD-05** | A chave identifica uma operação de um passageiro. Uma chave nova permite-lhe comprar outro bilhete do mesmo tipo. AC-05 e AC-13 verificam este âmbito. |
 | R-08 | "*conditions of use*" (S-2) não tem significado operacional definido. Um critério como "o bilhete respeita as condições de uso" seria impossível de testar. | IA | **Adiar** | Nesta funcionalidade fica apenas texto descritivo; as regras executáveis pertencem a Q-02 e à validação. |
 | R-09 | DD-04 (migrações no arranque) é incompatível com o *blue-green* planeado em produção, porque as duas cores executariam migrações. | IA | **Adiar** | Aceitável em dev/CI. Rever ao especificar o deployment de produção; as migrações devem ser *backward compatible* (convenções). |
 | R-10 | Inicialmente ponderou-se publicar `ticket.purchased` através do *outbox* (princípio 6), mas nenhum requisito desta funcionalidade precisa de um consumidor. | IA | **Rejeitar** a introdução agora (DD-05) | O PL6 pede que não se acrescentem componentes desnecessários. Volta a ser considerado com a ocupação e as notificações. |
+
+### Decisões da TP-01 registadas em 5 de dezembro de 2026
+
+| ID | Decisão | Âmbito |
+|---|---|---|
+| FD-04 | **Aceitar** — Gonçalo Silva | JWT interino para testar a compra e a carteira pela API com identidades de teste. Os testes emitem os tokens. O login e a integração no browser ficam em FR-18 e TP-14. |
+| FD-05 | **Aceitar** — Gonçalo Silva | A chave é única por passageiro. A mesma chave e os mesmos dados devolvem a resposta original. Com dados diferentes, a mesma chave devolve `409`. Uma nova chave permite uma nova compra. |
+
+A TP-01 fica parcialmente concluída. A decisão sobre FD-01 a FD-03, FD-06 a FD-08 e DD-01 a DD-07 fica para a revisão da equipa.
 
 ## 2. Matriz de rastreabilidade
 
@@ -78,7 +87,7 @@ O PL6 (Parte 2) propõe comparar a especificação gerada a partir de uma descri
 | O que a IA produziu | Relatório de coerência do repositório; correções ao *steering*, ao README e aos `Requirements.md`; os rascunhos de `requirements.md`, `design.md`, `tasks.md` e `review.md`. |
 | Verificações executadas pela IA | `npm ci`, `npm run lint`, `typecheck`, `test` (6/6) e `build` no *commit* `6f49046`. `diff` do texto do enunciado v1.0 vs v1.1 (única diferença: a linha sobre os VMs do DEI). Confirmação das páginas citadas em S-1 a S-8 com `pdftotext`. |
 | Correções resultantes da revisão | R-05 e R-06 foram corrigidos depois da auto-revisão do rascunho. |
-| Decisões humanas | Escolha da funcionalidade; alinhar o *steering* com o código (R-01); remover as regras inventadas do `product.md` (R-02). **Pendente:** confirmar FD-01 a FD-08 e DD-01 a DD-07 (TASK-TP-01). |
+| Decisões humanas | Escolha da funcionalidade; alinhar o *steering* com o código (R-01); remover as regras inventadas do `product.md` (R-02). O estado atual da TASK-TP-01 está registado na §1. |
 
 ## 6. Revisão automática do Copilot no PR #1
 
@@ -103,4 +112,4 @@ Correções aplicadas com assistência do Claude (Claude Opus 5.5), a pedido do 
 | R-18 | A configuração proposta tinha um segredo obrigatório no Compose, mas omitia `verify-published-images`, que também usa esse ficheiro antes do deploy. | Codex (IA) | O design e TP-13 passam a prever um segredo efémero em cada job que testa a stack. A validação após integração cobre as imagens publicadas e o deploy de desenvolvimento. |
 | R-19 | Os cenários usavam abreviaturas de chaves que, como valores literais, seriam rejeitadas por FD-08. AC-03 só comparava identificadores, embora FD-07 exija o mesmo corpo. | Codex (IA) | Foram acrescentados exemplos de chaves válidas e a comparação do corpo JSON completo. |
 
-A TP-01 continua pendente de decisão humana. A recomendação para FD-05 é manter o âmbito por passageiro. As correções desta secção alteram a especificação e o plano de validação. A execução pertence ao PL7.
+As decisões sobre FD-04 e FD-05 estão registadas na §1. As correções desta secção atualizam a especificação e o plano de validação para o PL7.
