@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import './styles.css';
 
 type Line = { id: string; number: string; name: string; color: string; stops: { id: string; name: string; position: number }[] };
-type Trip = { id: string; lineId: string; date: string; passages: { stopId: string; name: string; plannedTime: string; position: number }[] };
+type Trip = { id: string; lineId: string; date: string; status: 'scheduled' | 'delayed' | 'cancelled'; disruption: { description: string; minutes: number } | null; passages: { stopId: string; name: string; plannedTime: string; predictedTime: string | null; position: number }[] };
 type TicketType = { id: string; code: string; name: string; description: string; priceCents: number; currency: string; validity: { kind: string; journeys?: number; durationMinutes?: number }; version: number };
 type Ticket = { id: string; name: string; description: string; pricePaidCents: number; currency: string; validity: TicketType['validity']; status: string; purchasedAt: string; ticketTypeVersion: number };
 type Account = { id: string; email: string; role: string };
 type Session = { token: string; account: Account };
-type Page = 'rede' | 'bilhetes' | 'conta';
+type Disruption = { id: string; tripId: string; type: 'delay' | 'cancellation'; minutes: number | null; description: string; startsAt: string; endsAt: string; active: boolean; version: number };
+type Page = 'rede' | 'bilhetes' | 'conta' | 'operacao';
 
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' });
 const euro = (cents: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(cents / 100);
@@ -27,6 +28,13 @@ export default function App() {
   const [lines, setLines] = useState<Line[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [catalog, setCatalog] = useState<TicketType[]>([]);
+  const [disruptions, setDisruptions] = useState<Disruption[]>([]);
+  const [history, setHistory] = useState<{ action: string; version: number; occurredAt: string }[]>([]);
+  const [historyId, setHistoryId] = useState('');
+  const [incidentTrip, setIncidentTrip] = useState('');
+  const [incidentType, setIncidentType] = useState<'delay' | 'cancellation'>('delay');
+  const [incidentMinutes, setIncidentMinutes] = useState(5);
+  const [incidentDescription, setIncidentDescription] = useState('');
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [session, setSession] = useState<Session | null>(() => { try { return JSON.parse(sessionStorage.getItem('metro-session') ?? 'null'); } catch { return null; } });
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -47,7 +55,12 @@ export default function App() {
   useEffect(() => {
     api<{ trips: Trip[] }>(`/trips?date=${date}`).then((data) => setTrips(data.trips)).catch(() => setMessage('Não foi possível carregar as viagens deste dia.'));
   }, [date]);
-  useEffect(() => { if (session) loadWallet(session).catch(() => setMessage('A sessão expirou. Entra novamente para ver a carteira.')); else setTickets([]); }, [session, loadWallet]);
+  useEffect(() => { if (session?.account.role === 'passenger') loadWallet(session).catch(() => setMessage('A sessão expirou. Entra novamente para ver a carteira.')); else setTickets([]); }, [session, loadWallet]);
+  useEffect(() => {
+    const path = session?.account.role === 'staff' ? `/operations/disruptions?date=${date}` : `/disruptions?date=${date}`;
+    const headers: Record<string, string> = session?.account.role === 'staff' ? { Authorization: `Bearer ${session.token}` } : {};
+    api<{ items: Disruption[] }>(path, { headers }).then((data) => setDisruptions(data.items)).catch(() => setMessage('Não foi possível carregar as ocorrências deste dia.'));
+  }, [session, date]);
 
   const shownLines = lineId === 'todas' ? lines : lines.filter((line) => line.id === lineId);
   const shownTrips = useMemo(() => trips.filter((trip) => lineId === 'todas' || trip.lineId === lineId), [trips, lineId]);
@@ -57,7 +70,7 @@ export default function App() {
     try {
       if (mode === 'register') await api('/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
       const active = await api<Session>('/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
-      sessionStorage.setItem('metro-session', JSON.stringify(active)); setSession(active); setPassword(''); setPage('bilhetes');
+      sessionStorage.setItem('metro-session', JSON.stringify(active)); setSession(active); setPassword(''); setPage(active.account.role === 'staff' ? 'operacao' : 'bilhetes');
       setMessage(mode === 'register' ? 'Conta criada. Já podes comprar bilhetes.' : 'Sessão iniciada.');
     } catch (error) { setMessage((error as Error).message); }
     finally { setLoading(false); }
@@ -79,10 +92,39 @@ export default function App() {
 
   function logout() { sessionStorage.removeItem('metro-session'); setSession(null); setPage('rede'); setMessage('Sessão terminada.'); }
 
+  async function refreshOperation() {
+    const incidentPath = session?.account.role === 'staff' ? `/operations/disruptions?date=${date}` : `/disruptions?date=${date}`;
+    const [schedule, incidents] = await Promise.all([api<{ trips: Trip[] }>(`/trips?date=${date}`), api<{ items: Disruption[] }>(incidentPath, { headers: session ? { Authorization: `Bearer ${session.token}` } : {} })]);
+    setTrips(schedule.trips); setDisruptions(incidents.items);
+  }
+  async function createIncident(event: React.FormEvent) {
+    event.preventDefault(); if (!session) return;
+    setLoading(true); setMessage('');
+    const startsAt = new Date(`${date}T00:00:00Z`).toISOString();
+    const endsAt = new Date(Date.parse(startsAt) + 86400000).toISOString();
+    try {
+      await api('/disruptions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` }, body: JSON.stringify({ tripId: incidentTrip, type: incidentType, minutes: incidentType === 'delay' ? incidentMinutes : null, description: incidentDescription, startsAt, endsAt }) });
+      await refreshOperation(); setIncidentDescription(''); setMessage('Ocorrência criada e publicada nas consultas.');
+    } catch (error) { setMessage((error as Error).message); }
+    finally { setLoading(false); }
+  }
+  async function closeIncident(id: string) {
+    if (!session) return;
+    setLoading(true); setMessage('');
+    try { await api(`/disruptions/${id}/close`, { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } }); await refreshOperation(); setMessage('Ocorrência encerrada. O plano original continua disponível.'); }
+    catch (error) { setMessage((error as Error).message); }
+    finally { setLoading(false); }
+  }
+  async function showHistory(id: string) {
+    if (!session) return;
+    try { const result = await api<{ items: { action: string; version: number; occurredAt: string }[] }>(`/operations/audit?entityId=${id}`, { headers: { Authorization: `Bearer ${session.token}` } }); setHistoryId(id); setHistory(result.items); }
+    catch (error) { setMessage((error as Error).message); }
+  }
+
   return <div className="app-shell">
     <header className="site-header">
       <button className="wordmark" onClick={() => setPage('rede')} aria-label="Metrobus, abrir a rede"><span className="brand-symbol">m<span>•</span></span><span>metrobus<small>Coimbra fictícia</small></span></button>
-      <nav aria-label="Navegação principal"><button className={page === 'rede' ? 'selected' : ''} onClick={() => setPage('rede')}>Rede e horários</button><button className={page === 'bilhetes' ? 'selected' : ''} onClick={() => setPage('bilhetes')}>Bilhetes {tickets.length > 0 && <span className="nav-count">{tickets.length}</span>}</button><button className={page === 'conta' ? 'selected' : ''} onClick={() => setPage('conta')}>{session ? 'A minha conta' : 'Entrar'}</button></nav>
+      <nav aria-label="Navegação principal"><button className={page === 'rede' ? 'selected' : ''} onClick={() => setPage('rede')}>Rede e horários</button>{session?.account.role !== 'staff' && <button className={page === 'bilhetes' ? 'selected' : ''} onClick={() => setPage('bilhetes')}>Bilhetes {tickets.length > 0 && <span className="nav-count">{tickets.length}</span>}</button>}{session?.account.role === 'staff' && <button className={page === 'operacao' ? 'selected' : ''} onClick={() => setPage('operacao')}>Operação</button>}<button className={page === 'conta' ? 'selected' : ''} onClick={() => setPage('conta')}>{session ? 'A minha conta' : 'Entrar'}</button></nav>
       <span className="status"><i />Rede ativa</span>
     </header>
 
@@ -91,14 +133,15 @@ export default function App() {
       {page === 'rede' && <>
         <section className="hero"><div className="hero-main"><p className="hero-kicker">A tua cidade, linha a linha</p><h1>Há sempre um caminho pela cidade.</h1><p>Encontra a linha, vê as paragens na ordem certa e consulta a hora planeada de cada viagem.</p><div className="hero-actions"><a href="#horarios">Ver horários <span aria-hidden="true">↗</span></a><button onClick={() => setPage('bilhetes')}>Explorar bilhetes</button></div></div><div className="route-art" aria-hidden="true"><div className="route-line"/><span className="route-stop one"/><span className="route-stop two"/><span className="route-stop three"/><span className="route-bus">m</span><p>SOLUM <span>→</span> PORTAGEM</p></div></section>
         <section className="section" id="horarios"><div className="section-head"><div><p className="section-kicker">Consulta pública</p><h2>Viagens planeadas</h2><p>Seleciona um dia para ver os horários publicados.</p></div><div className="filters"><label>Dia <input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label>Linha <select value={lineId} onChange={(event) => setLineId(event.target.value)}><option value="todas">Todas as linhas</option>{lines.map((line) => <option value={line.id} key={line.id}>Linha {line.number}</option>)}</select></label></div></div>
-          <div className="departure-board"><div className="board-head"><span>Linha</span><span>Partida</span><span>Destino e passagens</span><span>Estado</span></div>{shownTrips.map((trip) => { const line = lines.find((candidate) => candidate.id === trip.lineId); return <article className="trip-row" key={trip.id}><div className="route-number" style={{ background: line?.color ?? '#246bff' }}>{line?.number ?? '—'}</div><strong className="time">{trip.passages[0]?.plannedTime}</strong><div><h3>{trip.passages.at(-1)?.name}</h3><div className="passages">{trip.passages.map((passage) => <span key={passage.stopId}>{passage.name} <b>{passage.plannedTime}</b></span>)}</div></div><span className="planned">Planeada</span></article>; })}{shownTrips.length === 0 && <p className="empty">Não há viagens publicadas para esta seleção. Experimenta outro dia ou linha.</p>}</div>
+          <div className="departure-board"><div className="board-head"><span>Linha</span><span>Partida</span><span>Destino e passagens</span><span>Estado</span></div>{shownTrips.map((trip) => { const line = lines.find((candidate) => candidate.id === trip.lineId); return <article className="trip-row" key={trip.id}><div className="route-number" style={{ background: line?.color ?? '#246bff' }}>{line?.number ?? '—'}</div><div><strong className="time">{trip.passages[0]?.predictedTime ?? '—'}</strong>{trip.status !== 'scheduled' && <small className="original-time">Plano: {trip.passages[0]?.plannedTime}</small>}</div><div><h3>{trip.passages.at(-1)?.name}</h3>{trip.disruption && <p className="trip-notice">{trip.disruption.description}</p>}<div className="passages">{trip.passages.map((passage) => <span key={passage.stopId}>{passage.name} <b>{passage.plannedTime}{passage.predictedTime && passage.predictedTime !== passage.plannedTime ? ` → ${passage.predictedTime}` : ''}</b></span>)}</div></div><span className={`planned ${trip.status}`}>{trip.status === 'delayed' ? `+${trip.disruption?.minutes} min` : trip.status === 'cancelled' ? 'Cancelada' : 'Planeada'}</span></article>; })}{shownTrips.length === 0 && <p className="empty">Não há viagens publicadas para esta seleção. Experimenta outro dia ou linha.</p>}</div>
         </section>
         <section className="section"><div className="section-head"><div><p className="section-kicker">Percursos</p><h2>Linhas e paragens</h2></div></div><div className="line-grid">{shownLines.map((line) => <article className="line-card" key={line.id}><div className="line-card-head"><span className="route-number" style={{ background: line.color }}>{line.number}</span><div><h3>{line.name}</h3><small>{line.stops.length} paragens</small></div></div><ol>{line.stops.map((stop) => <li key={stop.id}>{stop.name}</li>)}</ol></article>)}</div></section>
       </>}
 
       {page === 'bilhetes' && <><section className="compact-hero"><p className="section-kicker">Bilhetes</p><h1>Viaja à tua maneira.</h1><p>Escolhe um bilhete. O pagamento é simulado e a compra fica guardada na tua conta.</p></section><section className="section"><div className="section-head"><div><h2>Bilhetes disponíveis</h2><p>Preços e condições fictícios.</p></div></div><div className="ticket-grid">{catalog.map((item) => <article className="ticket-card" key={item.id}><div className="ticket-icon">✳</div><h3>{item.name}</h3><p>{item.description}</p><div className="ticket-meta"><span>{validity(item.validity)}</span><strong>{euro(item.priceCents)}</strong></div><button disabled={loading} onClick={() => buy(item)}>{loading ? 'A processar…' : 'Comprar bilhete'}</button></article>)}</div></section><section className="section wallet"><div className="section-head"><div><p className="section-kicker">A tua conta</p><h2>Carteira</h2></div>{session && <button className="quiet-button" onClick={() => loadWallet(session).catch(() => setMessage('Não foi possível atualizar a carteira.'))}>Atualizar carteira</button>}</div>{!session ? <div className="empty"><p>Entra para ver os bilhetes comprados.</p><button onClick={() => setPage('conta')}>Entrar ou criar conta</button></div> : tickets.length ? <div className="wallet-grid">{tickets.map((ticket) => <article className="wallet-ticket" key={ticket.id}><div className="wallet-ticket-top"><span>metrobus</span><span>Emitido</span></div><h3>{ticket.name}</h3><p>{validity(ticket.validity)} · {ticket.description}</p><div className="wallet-ticket-bottom"><span>Comprado em {new Date(ticket.purchasedAt).toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon' })}</span><strong>{euro(ticket.pricePaidCents)}</strong></div><small>ID {ticket.id}</small></article>)}</div> : <div className="empty">Ainda não tens bilhetes. Escolhe uma modalidade acima para começar.</div>}</section></>}
 
-      {page === 'conta' && <section className="account-layout"><div className="account-intro"><p className="section-kicker">A tua conta</p><h1>A cidade vai contigo.</h1><p>Cria uma conta fictícia para comprar bilhetes e voltar a encontrá-los na tua carteira.</p></div>{session ? <div className="account-panel"><h2>Sessão iniciada</h2><p>{session.account.email}</p><button onClick={() => setPage('bilhetes')}>Ver a carteira</button><button className="quiet-button" onClick={logout}>Terminar sessão</button></div> : <form className="account-panel" onSubmit={submitAccount}><h2>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h2><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" /></label><label>Palavra-passe<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><p className="form-help">Mínimo de 12 caracteres. Usa apenas dados fictícios nesta demonstração.</p><button disabled={loading} type="submit">{loading ? 'A processar…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button><button type="button" className="quiet-button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Ainda não tens conta? Criar conta' : 'Já tens conta? Entrar'}</button></form>}</section>}
+      {page === 'operacao' && session?.account.role === 'staff' && <><section className="compact-hero"><p className="section-kicker">Pessoal operacional</p><h1>Estado da rede.</h1><p>Regista atrasos e cancelamentos. Cada alteração mantém histórico e atualiza as consultas públicas.</p></section><section className="section"><div className="section-head"><div><h2>Nova ocorrência</h2><p>Seleciona uma viagem publicada para o dia escolhido.</p></div><div className="filters"><label>Dia <input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label></div></div><form className="operation-form" onSubmit={createIncident}><label>Viagem<select required value={incidentTrip} onChange={(event) => setIncidentTrip(event.target.value)}><option value="">Escolher viagem</option>{trips.map((trip) => <option value={trip.id} key={trip.id}>Linha {lines.find((line) => line.id === trip.lineId)?.number} · {trip.passages[0]?.plannedTime} · {trip.passages.at(-1)?.name}</option>)}</select></label><label>Tipo<select value={incidentType} onChange={(event) => setIncidentType(event.target.value as 'delay' | 'cancellation')}><option value="delay">Atraso</option><option value="cancellation">Cancelamento</option></select></label>{incidentType === 'delay' && <label>Minutos<input type="number" min="1" value={incidentMinutes} onChange={(event) => setIncidentMinutes(Number(event.target.value))} /></label>}<label className="description-field">Descrição<input required minLength={5} maxLength={500} value={incidentDescription} onChange={(event) => setIncidentDescription(event.target.value)} placeholder="Motivo da alteração" /></label><button disabled={loading}>Registar ocorrência</button></form></section><section className="section"><div className="section-head"><div><h2>Ocorrências e histórico</h2></div></div><div className="incident-list">{disruptions.map((incident) => <article key={incident.id}><div><strong>{incident.type === 'delay' ? `Atraso de ${incident.minutes} min` : 'Cancelamento'}{!incident.active && ' · encerrada'}</strong><p>{incident.description}</p><small>Viagem {incident.tripId} · versão {incident.version}</small>{historyId === incident.id && <ol className="audit-list">{history.map((entry) => <li key={entry.version}>{entry.action} · versão {entry.version} · {new Date(entry.occurredAt).toLocaleString('pt-PT')}</li>)}</ol>}</div><div className="incident-actions"><button className="quiet-button" onClick={() => showHistory(incident.id)}>Ver histórico</button>{incident.active && <button disabled={loading} onClick={() => closeIncident(incident.id)}>Encerrar</button>}</div></article>)}{disruptions.length === 0 && <p className="empty">Sem ocorrências para este dia.</p>}</div></section></>}
+      {page === 'conta' && <section className="account-layout"><div className="account-intro"><p className="section-kicker">A tua conta</p><h1>A cidade vai contigo.</h1><p>Cria uma conta fictícia para comprar bilhetes e voltar a encontrá-los na tua carteira.</p></div>{session ? <div className="account-panel"><h2>Sessão iniciada</h2><p>{session.account.email}</p><button onClick={() => setPage(session.account.role === 'staff' ? 'operacao' : 'bilhetes')}>{session.account.role === 'staff' ? 'Abrir operação' : 'Ver a carteira'}</button><button className="quiet-button" onClick={logout}>Terminar sessão</button></div> : <form className="account-panel" onSubmit={submitAccount}><h2>{mode === 'login' ? 'Entrar' : 'Criar conta'}</h2><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" /></label><label>Palavra-passe<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><p className="form-help">Mínimo de 12 caracteres. Usa apenas dados fictícios nesta demonstração.</p><button disabled={loading} type="submit">{loading ? 'A processar…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button><button type="button" className="quiet-button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Ainda não tens conta? Criar conta' : 'Já tens conta? Entrar'}</button></form>}</section>}
     </main>
     <footer><span>metrobus · Rede fictícia para demonstração</span><span>Horários e preços ilustrativos · Coimbra</span></footer>
   </div>;

@@ -1,0 +1,93 @@
+openapi: 3.1.0
+info: { title: MetroIsJustABus operations, version: 1.0.0 }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Disruption:
+      type: object
+      required: [id, tripId, type, startsAt, endsAt, active, version, description]
+      properties:
+        id: { type: string, format: uuid }
+        tripId: { type: string }
+        type: { enum: [delay, cancellation] }
+        minutes: { type: integer, minimum: 1 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        active: { type: boolean }
+        version: { type: integer }
+        description: { type: string }
+paths:
+  /v1/disruptions:
+    get:
+      operationId: listDisruptions
+      parameters:
+        - in: query
+          name: date
+          schema: { type: string, format: date }
+      responses:
+        '200': { description: Public active disruptions }
+    post:
+      operationId: createDisruption
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tripId, type, startsAt, endsAt, description]
+              properties:
+                tripId: { type: string }
+                type: { enum: [delay, cancellation] }
+                minutes: { type: integer }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+                description: { type: string }
+      responses:
+        '201': { description: Created with audit and outbox event }
+        '403': { description: Staff only }
+  /v1/disruptions/{id}:
+    patch:
+      operationId: updateDisruption
+      security: [{ bearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated, preserving history }
+        '404': { description: Not found }
+  /v1/disruptions/{id}/close:
+    post:
+      operationId: closeDisruption
+      security: [{ bearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Closed, preserving history }
+  /v1/operations/audit:
+    get:
+      operationId: operationalAudit
+      security: [{ bearer: [] }]
+      parameters:
+        - in: query
+          name: entityId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ordered history for the selected operational entity }
+  /v1/operations/disruptions:
+    get:
+      operationId: staffDisruptions
+      security: [{ bearer: [] }]
+      parameters:
+        - in: query
+          name: date
+          schema: { type: string, format: date }
+      responses:
+        '200': { description: Active and closed disruptions for staff }

@@ -1,0 +1,1 @@
+UPDATE outbox_events SET payload = jsonb_set(payload, '{payload}', (payload->'payload') || jsonb_build_object('lineId','line-12','stopIds',jsonb_build_array('universidade','republica','baixa','estacao'),'description','Trânsito condicionado na Baixa (ocorrência fictícia)')) WHERE id='019d0000-0000-7000-8000-000000000103' AND NOT (payload->'payload' ? 'lineId');

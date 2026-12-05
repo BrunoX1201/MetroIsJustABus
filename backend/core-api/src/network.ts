@@ -11,6 +11,10 @@ export async function migrateNetwork() {
   await pool.query(sql);
   const ticketing = await readFile(fileURLToPath(new URL('../migrations/002_ticketing.sql', import.meta.url)), 'utf8');
   await pool.query(ticketing);
+  const operations = await readFile(fileURLToPath(new URL('../migrations/003_operations.sql', import.meta.url)), 'utf8');
+  await pool.query(operations);
+  const seedFix = await readFile(fileURLToPath(new URL('../migrations/004_seed_event_targets.sql', import.meta.url)), 'utf8');
+  await pool.query(seedFix);
 }
 
 export async function closeNetwork() { await pool.end(); }
@@ -31,5 +35,17 @@ export async function listTrips(date: string, lineId?: string) {
     LEFT JOIN trip_passages p ON p.trip_id=t.id LEFT JOIN stops st ON st.id=p.stop_id
     WHERE s.active AND s.service_day=$2 AND ($3::text IS NULL OR s.line_id=$3)
     GROUP BY t.id,s.line_id,s.service_day,t.departure ORDER BY t.departure`, [date, day, lineId ?? null]);
-  return result.rows;
+  const active = await pool.query(`SELECT DISTINCT ON (trip_id) id,trip_id,type,minutes,description,version FROM disruptions WHERE active AND starts_at < ($1::date + interval '1 day') AND ends_at > $1::date ORDER BY trip_id,updated_at DESC`, [date]);
+  const byTrip = new Map(active.rows.map((row) => [row.trip_id, row]));
+  return result.rows.map((trip) => {
+    const disruption = byTrip.get(trip.id);
+    const passages = trip.passages.map((passage: { plannedTime: string }) => ({ ...passage, predictedTime: disruption?.type === 'delay' ? delayTime(passage.plannedTime, disruption.minutes) : disruption?.type === 'cancellation' ? null : passage.plannedTime }));
+    return { ...trip, passages, status: disruption?.type === 'delay' ? 'delayed' : disruption?.type === 'cancellation' ? 'cancelled' : 'scheduled', disruption: disruption ? { id: disruption.id, type: disruption.type, minutes: disruption.minutes, description: disruption.description, version: disruption.version } : null };
+  });
+}
+
+function delayTime(time: string, minutes: number) {
+  const [hours, mins] = time.split(':').map(Number);
+  const total = (hours * 60 + mins + minutes) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }

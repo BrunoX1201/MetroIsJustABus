@@ -5,7 +5,7 @@ Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na
 | Requisitos | Estado | Falta | Código/configuração | Verificação |
 |---|---|---|---|---|
 | FR-1–3 | Parcial | Mais linhas, gestão operacional e testes de UI | `backend/core-api/src/network.ts`, `migrations/001_network.sql`, `frontend/src/App.tsx` | `network.integration.test.ts`; consultas HTTP de sábado e segunda |
-| FR-4–8 | Por fazer | Perturbações, versões, operação autorizada | Core, contratos, web | Testar atraso, encerramento e histórico |
+| FR-4–8 | Parcial | Desvios (Q-05), manutenção da rede e testes UI | Core, contratos, web | Atraso, encerramento e histórico testados |
 | FR-9–11 | Parcial | Gestão operacional do catálogo e AC restantes | `ticketing.ts`, `002_ticketing.sql`, web | 7 testes PostgreSQL; AC restantes pendentes |
 | FR-12–17 | Por fazer | Validação autoritativa, ocupação | Core, validation-service | Concorrência do último direito, retry e falha do Core |
 | FR-18 | Parcial | Refresh, política de sessão e gestão de conta | Core, web | Registo/login e acesso entre contas testados |
@@ -24,11 +24,11 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-1 | P | Completar rede no Core e web | Ordem no PostgreSQL e UI |
 | FR-2 | P | Variantes completas de horários no Core | Sábado/segunda na API e UI |
 | FR-3 | P | Consultar viagem individual na web | Passagens ordenadas |
-| FR-4 | A | Efeitos operacionais no Core/web | Plano e efeito simultâneos |
+| FR-4 | P | Desvios | Plano e efeito simultâneos |
 | FR-5 | A | Escrita autorizada de rede/horários | Alterar e preservar versão |
-| FR-6 | A | Registo de perturbação no Core | Criar cada tipo |
-| FR-7 | A | Alvos e ciclo de vida no Core | Atualizar e encerrar |
-| FR-8 | A | Projeção na consulta | Consulta antes/depois |
+| FR-6 | P | Desvios, Q-05 | Criar cada tipo |
+| FR-7 | P | Alvos linha/paragem/período | Atualizar e encerrar |
+| FR-8 | P | E2E UI | Consulta antes/depois |
 | FR-9 | P | Gestão operacional do catálogo | Tipos e versões |
 | FR-10 | P | Aceitação UI/E2E | Compra e consulta própria |
 | FR-11 | P | Retenção e falha da BD | Resposta perdida e 409 |
@@ -42,8 +42,8 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-19 | A | Subscrições no serviço de notificações | Linha/paragem/viagem |
 | FR-20 | A | Preferências no serviço/web | Alterar e cancelar |
 | FR-21 | A | Outbox/consumidor RabbitMQ | Reentrega única |
-| FR-22 | A | Papéis e auditoria nos backends | 403 e autoria |
-| FR-23 | A | Histórico no Core/notificações | Reconstruir alteração |
+| FR-22 | P | Papéis nos serviços restantes | 403 e autoria |
+| FR-23 | P | Histórico bilhética/notificações | Reconstruir alteração |
 | NFR-1 | A | Isolamento de notificações | Consulta com falha |
 | NFR-2 | A | Timeout na validação | Falha ≤3,5 s e recuperação |
 | NFR-3 | A | Chaves e deduplicação | Repetir compra/validação/evento |
@@ -79,3 +79,4 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 - `docker compose --profile container build core-api`: passou. O `npm ci` da fase de build reportou 10 vulnerabilidades em dependências de desenvolvimento; não foram triadas nesta sessão.
 - Stack completa: build das quatro imagens e `up --wait` passaram. `node scripts/smoke.mjs` confirmou os quatro serviços, proxy, página e dados públicos. Teste PostgreSQL no contentor Core: 2/2.
 - Sem evidência de CI, deployment, falhas distribuídas ou E2E nesta sessão.
+- Fluxo operacional empilhado: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test` e smoke da stack passaram; teste PostgreSQL de atraso, atualização, encerramento, histórico e outbox 2/2 passou. Um erro de tipos no frontend apareceu no primeiro build Docker e foi corrigido antes da repetição bem-sucedida.

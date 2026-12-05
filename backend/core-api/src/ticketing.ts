@@ -48,6 +48,12 @@ async function passenger(request: Request, response: Response): Promise<Identity
   if (user.role !== 'passenger') { problem(response, 403, 'forbidden', 'Acesso reservado a passageiros'); return null; }
   return user;
 }
+export async function staff(request: Request, response: Response): Promise<Identity | null> {
+  const user = await identity(request);
+  if (!user) { problem(response, 401, 'unauthenticated', 'Autenticação necessária'); return null; }
+  if (user.role !== 'staff') { problem(response, 403, 'forbidden', 'Acesso reservado ao pessoal'); return null; }
+  return user;
+}
 export function ticketingRoutes(app: import('express').Express) {
   app.post('/v1/accounts', async (request, response) => {
     const parsed = credentials.safeParse(request.body);

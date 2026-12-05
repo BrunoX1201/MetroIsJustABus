@@ -65,19 +65,22 @@ components:
               position: { type: integer }
     Trip:
       type: object
-      required: [id, lineId, date, serviceDay, passages]
+      required: [id, lineId, date, serviceDay, passages, status]
       properties:
         id: { type: string }
         lineId: { type: string }
         date: { type: string, format: date }
         serviceDay: { type: integer, minimum: 0, maximum: 6 }
+        status: { enum: [scheduled, delayed, cancelled] }
+        disruption: { type: [object, 'null'] }
         passages:
           type: array
           items:
             type: object
-            required: [stopId, name, plannedTime, position]
+            required: [stopId, name, plannedTime, predictedTime, position]
             properties:
               stopId: { type: string }
               name: { type: string }
               plannedTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+              predictedTime: { type: [string, 'null'] }
               position: { type: integer }
