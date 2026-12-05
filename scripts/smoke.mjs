@@ -31,3 +31,15 @@ if (!frontend.ok || !(await frontend.text()).includes('MetroIsJustABus')) {
   throw new Error('The frontend page is unavailable');
 }
 console.log('frontend page OK');
+
+const network = await fetch(`${frontendBaseUrl}/api/v1/bus-lines`, { signal: AbortSignal.timeout(5000) });
+if (!network.ok) throw new Error(`Network returned HTTP ${network.status}`);
+const lines = (await network.json()).lines;
+if (!Array.isArray(lines) || !lines.some((line) => line.number === '7' && line.stops[0]?.name === 'Solum')) {
+  throw new Error('Public network data is missing or unordered');
+}
+const saturday = await fetch(`${frontendBaseUrl}/api/v1/trips?date=2026-12-05`, { signal: AbortSignal.timeout(5000) });
+if (!saturday.ok || !(await saturday.json()).trips.some((trip) => trip.id === 'trip-sat-7')) {
+  throw new Error('Saturday schedule is unavailable');
+}
+console.log('public network and Saturday schedule OK');

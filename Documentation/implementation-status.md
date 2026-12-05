@@ -23,4 +23,5 @@ O frontend usa agora a API para linhas e partidas de hoje. Os avisos, a carteira
 - Core local: migração executada; `GET /v1/bus-lines` devolveu duas linhas com paragens ordenadas; `GET /v1/trips?date=2026-12-05` devolveu partidas às 09:12/09:18 e `date=2026-12-07` às 08:12/08:18.
 - `node --import tsx --test backend/core-api/src/network.integration.test.ts` com `DATABASE_URL` local: 2/2 passaram.
 - `docker compose --profile container build core-api`: passou. O `npm ci` da fase de build reportou 10 vulnerabilidades em dependências de desenvolvimento; não foram triadas nesta sessão.
+- Stack completa: build das quatro imagens e `up --wait` passaram. `node scripts/smoke.mjs` confirmou os quatro serviços, proxy, página e dados públicos. Teste PostgreSQL no contentor Core: 2/2.
 - Sem evidência de CI, deployment, falhas distribuídas ou E2E nesta sessão.
