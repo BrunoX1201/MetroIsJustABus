@@ -24,9 +24,15 @@ assert.equal(staff.account.role, 'staff');
 const catalog = await request('/api/v1/ticket-types');
 const single = catalog.items.find((item) => item.code === 'single');
 assert.ok(single);
-const purchase = await request('/api/v1/ticket-purchases', 'POST', { ticketTypeId: single.id }, passenger.token, 'local-demo-single-01');
-const wallet = await request('/api/v1/me/tickets', 'GET', undefined, passenger.token);
-assert.equal(wallet.items.filter((item) => item.id === purchase.ticket.id).length, 1);
+let usableTicket;
+for (let index = 1; index <= 100; index += 1) {
+  const purchase = await request('/api/v1/ticket-purchases', 'POST', { ticketTypeId: single.id }, passenger.token, `local-demo-single-${String(index).padStart(2, '0')}`);
+  const wallet = await request('/api/v1/me/tickets', 'GET', undefined, passenger.token);
+  assert.equal(wallet.items.filter((item) => item.id === purchase.ticket.id).length, 1);
+  const ticket = wallet.items.find((item) => item.id === purchase.ticket.id);
+  if (ticket.remainingJourneys !== 0 && (!ticket.expiresAt || new Date(ticket.expiresAt) > new Date())) { usableTicket = ticket; break; }
+}
+assert.ok(usableTicket, 'Não foi possível preparar um bilhete utilizável');
 await request('/notify/v1/me/subscriptions', 'POST', { targetType: 'line', targetId: 'line-12' }, passenger.token);
 const subscriptions = await request('/notify/v1/me/subscriptions', 'GET', undefined, passenger.token);
 assert.equal(subscriptions.items.filter((item) => item.targetType === 'line' && item.targetId === 'line-12').length, 1);
