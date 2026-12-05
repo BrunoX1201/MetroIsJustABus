@@ -46,6 +46,16 @@ export function notificationRoutes(app: Express) {
     const id = await passenger(request, response); if (!id) return;
     const parsed = subscriptionInput.safeParse(request.body);
     if (!parsed.success) { problem(response, 400, 'Subscrição inválida'); return; }
+    const origin = process.env.CORE_API_URL;
+    if (!origin) { problem(response, 503, 'Core não configurado'); return; }
+    try {
+      const target = await fetch(`${origin}/v1/network-targets/${parsed.data.targetType}/${parsed.data.targetId}`, {
+        headers: { 'X-Request-Id': request.header('X-Request-Id') ?? uuidv7() },
+        signal: AbortSignal.timeout(Number(process.env.CORE_REQUEST_TIMEOUT_MS ?? 3000))
+      });
+      if (target.status === 404) { problem(response, 422, 'Alvo inexistente ou inativo'); return; }
+      if (!target.ok) { problem(response, 503, 'Não foi possível confirmar o alvo no Core'); return; }
+    } catch { problem(response, 503, 'Core temporariamente indisponível'); return; }
     try {
       const result = await pool.query(`INSERT INTO subscriptions(id,passenger_id,target_type,target_id) VALUES($1,$2,$3,$4) ON CONFLICT(passenger_id,target_type,target_id) DO UPDATE SET target_id=EXCLUDED.target_id RETURNING id,target_type AS "targetType",target_id AS "targetId",created_at AS "createdAt"`, [uuidv7(), id, parsed.data.targetType, parsed.data.targetId]);
       response.status(201).json(result.rows[0]);

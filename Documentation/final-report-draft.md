@@ -4,7 +4,7 @@
 
 ## Âmbito e decisões
 
-O âmbito vem do enunciado v1.1 e de `Requirements.md`. FD-04 (JWT interino) e FD-05 (idempotência por passageiro) foram aceites no `review.md` do PR #1. Q-02, Q-03 e Q-06 foram decididas nesta conversa e estão transcritas em `decisions/validation-2026-12-05.md`: 90 min após primeira validação para todos, simples 1 viagem, modalidades diária/mensal anteriores ilimitadas nessa janela, contagem exata a todos e tolerância de 5 min na hora do validador. O catálogo novo oferece simples e Livre 90; títulos históricos conservam o snapshot. FD-01–03, FD-06–08, DD-01–07, Q-05, Q-07, Q-08 e Q-12 continuam a exigir decisão ou dados da equipa. A [matriz por ID](implementation-status.md) discrimina o que está parcial.
+O âmbito vem do enunciado v1.1 e de `Requirements.md`. FD-04 (JWT interino) e FD-05 (idempotência por passageiro) foram aceites no `review.md` do PR #1. Q-02, Q-03 e Q-06 foram decididas nesta conversa e estão transcritas em `decisions/validation-2026-12-05.md`: 90 min após primeira validação para todos, simples 1 viagem, modalidades diária/mensal anteriores ilimitadas nessa janela, contagem exata a todos e tolerância de 5 min na hora do validador. Q-05 foi decidida em `decisions/diversion-2026-12-05.md`: mesmas paragens e bilhetes validados mantidos. O catálogo novo oferece simples e Livre 90; títulos históricos conservam o snapshot. FD-01–03, FD-06–08, DD-01–07, Q-07, Q-08 e Q-12 continuam a exigir decisão ou dados da equipa. A [matriz por ID](implementation-status.md) discrimina o que está parcial.
 
 ## Arquitetura e rastreabilidade
 

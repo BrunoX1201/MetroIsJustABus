@@ -1,6 +1,6 @@
 # Estado da implementação — 2026-12-05
 
-Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08, DD-01–07 e Q-05 continuam sujeitos a decisão da equipa. Q-02/03/06 foram respondidas nesta conversa e estão em `Documentation/decisions/validation-2026-12-05.md`; a validação, a janela de 90 minutos e a contagem por viagem foram implementadas na branch `feat-validation-occupancy`. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
+Fonte de âmbito: enunciado v1.1 e `Requirements.md`. O PR #1 foi incorporado na branch de trabalho; FD-04 e FD-05 estão aceites. FD-01–03, FD-06–08 e DD-01–07 continuam sujeitos a decisão da equipa. Q-02/03/06 foram respondidas em `Documentation/decisions/validation-2026-12-05.md`; Q-05 foi respondida em `Documentation/decisions/diversion-2026-12-05.md` e o desvio está a implementar. A validação, a janela de 90 minutos e a contagem por viagem estão na branch `feat-validation-occupancy`. A migração no arranque é provisória para desenvolvimento; produção precisa de um job único de migração compatível com rollback.
 
 | Requisitos | Estado | Falta | Código/configuração | Verificação |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 | FR-16 | P | Capacidade e saída física em Q-03 residual | Retry não incrementa contagem por viagem |
 | FR-17 | P | E2E visual | Contagem exata pública e operacional |
 | FR-18 | P | Refresh e gestão de conta | Acesso entre contas |
-| FR-19 | P | Verificar existência dos alvos | Linha/paragem/viagem |
+| FR-19 | P | E2E e concorrência entre atualização da rede e subscrição | Alvo confirmado pelo Core, 422/503 |
 | FR-20 | P | Política detalhada de preferências | Alterar e cancelar |
 | FR-21 | P | Retenção, reconciliação e observabilidade | Reentrega única |
 | FR-22 | P | Papéis nos serviços restantes | 403 e autoria |
@@ -87,4 +87,5 @@ Nesta matriz, **P** significa parcial e **A** por fazer. Para cada linha, a últ
 - Fluxo de catálogo nesta branch: criação/edição/retirada de venda pelo pessoal com versão otimista e auditoria. A janela de 90 minutos é fixa no contrato. Teste PostgreSQL 1/1 confirma snapshot de compra, conflito de versão, retirada de venda e preservação do direito emitido. Lint, tipos, build e `npm test` passaram localmente.
 - Fluxo de promoção nesta branch: `docker compose -f compose.production.yaml config --quiet` com valores fictícios e `bash -n scripts/deploy-production.sh` passaram; lint, tipos, build e `npm test` passaram. `/version` tem teste HTTP. Não houve instalação nem restore real em produção; runner, segredos, proteção `production` e ensaio de recuperação dependem da equipa. O PR #8 passou `source-checks` e `container-smoke` após a correção do catálogo; o PR #9 tinha `source-checks` verde e `container-smoke` pendente na última consulta.
 - Os PRs #9 e #10 passaram `source-checks` e `container-smoke` no GitHub Actions; publicação/deployment ficaram corretamente ignorados em PRs. O seed local foi repetido com asserções de unicidade e confirmou bilhete utilizável, recusa, subscrição, atraso e aviso fictícios.
+- Verificação de alvos nesta branch: o Core confirma linhas, paragens e viagens ativas em contrato HTTP; notificações só grava a subscrição depois de resposta positiva, com prazo de 3 s. Teste PostgreSQL da rede passou 3/3, a suite HTTP local passou, a stack local reiniciou saudável e `SYSTEM_TEST=true node scripts/system-notifications.mjs` passou, incluindo `422` para alvo inexistente, falha/recuperação do consumidor e reentrega sem duplicado.
 - PRs #3, #4 e #5: `source-checks` e `container-smoke` passaram no GitHub Actions. Publicação e deployment são ignorados em branches de PR por desenho do workflow; não há evidência de deployment de desenvolvimento ou produção para estas alterações.

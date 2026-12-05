@@ -1,5 +1,5 @@
 import express from 'express';
-import { listLines, listTrips } from './network.js';
+import { listLines, listTrips, pool } from './network.js';
 import { ticketingRoutes } from './ticketing.js';
 import { operationRoutes } from './operations.js';
 import { networkManagementRoutes } from './network-management.js';
@@ -25,6 +25,22 @@ app.get('/version', (_request, response) => {
 app.get('/v1/bus-lines', async (_request, response) => {
   try { response.json({ lines: await listLines() }); }
   catch { response.status(503).json({ title: 'Rede temporariamente indisponível' }); }
+});
+app.get('/v1/network-targets/:targetType/:targetId', async (request, response) => {
+  const { targetType, targetId } = request.params;
+  if (!['line', 'stop', 'trip'].includes(targetType) || !/^[A-Za-z0-9_-]{1,100}$/.test(targetId)) {
+    response.status(400).json({ title: 'Alvo inválido' }); return;
+  }
+  const queries: Record<string, string> = {
+    line: 'SELECT 1 FROM bus_lines WHERE id=$1',
+    stop: 'SELECT 1 FROM stops st WHERE st.id=$1 AND EXISTS(SELECT 1 FROM line_stops ls WHERE ls.stop_id=st.id)',
+    trip: 'SELECT 1 FROM trips t JOIN schedules s ON s.id=t.schedule_id WHERE t.id=$1 AND s.active'
+  };
+  try {
+    const result = await pool.query(queries[targetType], [targetId]);
+    if (!result.rowCount) { response.status(404).json({ title: 'Alvo não encontrado' }); return; }
+    response.json({ targetType, targetId, exists: true });
+  } catch { response.status(503).json({ title: 'Rede temporariamente indisponível' }); }
 });
 
 app.get('/v1/trips', async (request, response) => {

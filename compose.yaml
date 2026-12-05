@@ -95,6 +95,8 @@ services:
       PORT: 3003
       NOTIFICATION_DATABASE_URL: ${NOTIFICATION_DATABASE_URL:-postgresql://metro_notifications:metro_notifications_dev@postgres:5432/metro_notifications}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      CORE_API_URL: http://core-api:3001
+      CORE_REQUEST_TIMEOUT_MS: 3000
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://metro:metro_dev@rabbitmq:5672}
     ports:
       - "127.0.0.1:3003:3003"

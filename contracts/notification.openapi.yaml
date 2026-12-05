@@ -34,6 +34,8 @@ paths:
                 targetId: { type: string }
       responses:
         '201': { description: Saved subscription }
+        '422': { description: Target does not exist in the active Core network }
+        '503': { description: Core could not confirm target within three seconds }
   /v1/me/subscriptions/{id}:
     delete:
       security: [{ bearer: [] }]

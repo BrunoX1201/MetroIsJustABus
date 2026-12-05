@@ -33,6 +33,8 @@ try {
   const trip = trips.find((candidate) => candidate.lineId === 'line-7');
   assert.ok(trip, 'Line 7 has a trip today');
   await call('/me/subscriptions', 'POST', { targetType: 'line', targetId: 'line-7' }, passengerToken, '/notify/v1');
+  const invalidTarget = await fetch(base + '/notify/v1/me/subscriptions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${passengerToken}` }, body: JSON.stringify({ targetType: 'line', targetId: 'inexistente' }) });
+  assert.equal(invalidTarget.status, 422, 'Missing Core target cannot be subscribed');
   await call('/me/subscriptions', 'POST', { targetType: 'stop', targetId: 'solum' }, mutedToken, '/notify/v1');
   await call('/me/preferences', 'PATCH', { enabled: false }, mutedToken, '/notify/v1');
   compose('stop', 'notification-service'); notificationsStopped = true;

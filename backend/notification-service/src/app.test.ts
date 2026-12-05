@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Server } from 'node:http';
+import { SignJWT } from 'jose';
 import { app } from './app.js';
 
 let server: Server;
@@ -25,4 +26,21 @@ test('health returns the notification service identity', async () => {
 test('unknown routes are not presented as healthy', async () => {
   const response = await fetch(`${baseUrl}/missing`);
   assert.equal(response.status, 404);
+});
+
+test('FR-19/NFR-2: subscrição não é gravada quando o Core está indisponível', async () => {
+  const previousSecret = process.env.AUTH_JWT_SECRET;
+  const previousOrigin = process.env.CORE_API_URL;
+  process.env.AUTH_JWT_SECRET = 'test-secret-with-more-than-thirty-two-characters';
+  process.env.CORE_API_URL = 'http://127.0.0.1:1';
+  try {
+    const token = await new SignJWT({ role: 'passenger' }).setProtectedHeader({ alg: 'HS256' }).setSubject('019d0000-0000-7000-8000-000000000001').setIssuedAt().setExpirationTime('5m').sign(new TextEncoder().encode(process.env.AUTH_JWT_SECRET));
+    const started = Date.now();
+    const result = await fetch(`${baseUrl}/v1/me/subscriptions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ targetType: 'line', targetId: 'line-12' }) });
+    assert.equal(result.status, 503);
+    assert.ok(Date.now() - started < 3500);
+  } finally {
+    if (previousSecret === undefined) delete process.env.AUTH_JWT_SECRET; else process.env.AUTH_JWT_SECRET = previousSecret;
+    if (previousOrigin === undefined) delete process.env.CORE_API_URL; else process.env.CORE_API_URL = previousOrigin;
+  }
 });

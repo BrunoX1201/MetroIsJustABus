@@ -3,6 +3,23 @@ info:
   title: MetroIsJustABus Core API
   version: 1.0.0
 paths:
+  /v1/network-targets/{targetType}/{targetId}:
+    get:
+      operationId: checkNetworkTarget
+      description: Consulta autoritativa usada pelo serviço de notificações antes de criar uma subscrição.
+      parameters:
+        - in: path
+          name: targetType
+          required: true
+          schema: { type: string, enum: [line, stop, trip] }
+        - in: path
+          name: targetId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Alvo ativo existente }
+        '404': { description: Alvo inexistente ou inativo }
+        '400': { description: Tipo ou ID inválido }
   /v1/bus-lines:
     get:
       operationId: listBusLines
