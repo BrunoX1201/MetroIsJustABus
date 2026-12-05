@@ -4,6 +4,7 @@ import { ticketingRoutes } from './ticketing.js';
 import { operationRoutes } from './operations.js';
 import { networkManagementRoutes } from './network-management.js';
 import { validationRoutes } from './validation.js';
+import { catalogRoutes } from './catalog.js';
 
 export const app = express();
 
@@ -13,6 +14,7 @@ ticketingRoutes(app);
 operationRoutes(app);
 networkManagementRoutes(app);
 validationRoutes(app);
+catalogRoutes(app);
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok', service: 'core-api' });
 });

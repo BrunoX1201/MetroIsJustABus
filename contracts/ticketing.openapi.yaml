@@ -6,6 +6,41 @@ components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
+    TicketTypeWrite:
+      type: object
+      required: [code, name, description, priceCents, validity, onSale]
+      additionalProperties: false
+      properties:
+        code: { type: string, pattern: '^[a-z0-9-]+$' }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, minLength: 5, maxLength: 500 }
+        priceCents: { type: integer, minimum: 0 }
+        validity:
+          type: object
+          required: [kind, durationMinutes]
+          properties:
+            kind: { type: string, enum: [journeys, duration] }
+            journeys: { type: integer, minimum: 1 }
+            durationMinutes: { const: 90 }
+        onSale: { type: boolean }
+    TicketTypeUpdate:
+      type: object
+      required: [code, name, description, priceCents, validity, onSale, expectedVersion]
+      additionalProperties: false
+      properties:
+        code: { type: string, pattern: '^[a-z0-9-]+$' }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, minLength: 5, maxLength: 500 }
+        priceCents: { type: integer, minimum: 0 }
+        validity:
+          type: object
+          required: [kind, durationMinutes]
+          properties:
+            kind: { type: string, enum: [journeys, duration] }
+            journeys: { type: integer, minimum: 1 }
+            durationMinutes: { const: 90 }
+        onSale: { type: boolean }
+        expectedVersion: { type: integer, minimum: 1 }
     TicketType:
       type: object
       required: [id, code, name, description, priceCents, currency, validity, version]
@@ -78,6 +113,42 @@ paths:
                 type: object
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/TicketType' } }
+  /v1/operations/ticket-types:
+    get:
+      operationId: listOperationalTicketTypes
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Catálogo completo, incluindo tipos fora de venda }
+        '403': { description: Acesso reservado ao pessoal }
+    post:
+      operationId: createTicketType
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketTypeWrite' }
+      responses:
+        '201': { description: Tipo criado e auditado }
+        '409': { description: Código já existe }
+  /v1/operations/ticket-types/{ticketTypeId}:
+    put:
+      operationId: updateTicketType
+      security: [{ bearer: [] }]
+      parameters:
+        - in: path
+          name: ticketTypeId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketTypeUpdate' }
+      responses:
+        '200': { description: Nova versão; direitos emitidos não são alterados }
+        '404': { description: Tipo inexistente }
+        '409': { description: Versão obsoleta ou código repetido }
   /v1/ticket-purchases:
     post:
       operationId: purchaseTicket
