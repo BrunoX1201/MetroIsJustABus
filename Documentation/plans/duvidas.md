@@ -62,7 +62,7 @@ A OQ-5 de `ticket-purchase` (formato definitivo do login) fica resolvida pela sp
 
 **Recomendação:** A. Coincide com os nomes e preços já escritos em `ticket-purchase` (FD-03) e com a demo; com B, os nomes "diário" e "mensal" deixam de fazer sentido.
 **Bloqueia:** `ticket-purchase` (estados do bilhete), `ticket-validation` (regras de aceitação).
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-02 — Que hora conta numa validação
 **Origem:** Q-06 · D-Q06 · sugestão Codex
@@ -76,7 +76,7 @@ A OQ-5 de `ticket-purchase` (formato definitivo do login) fica resolvida pela sp
 Em ambas, o validador envia uma `Idempotency-Key` por tentativa, e repetir com a mesma chave devolve a decisão original (FR-14, NFR-2).
 **Recomendação:** A, por ser mais simples e não precisar de mais um motivo de recusa. B só compensa se quiserem demonstrar validadores com relógio desfasado.
 **Bloqueia:** `ticket-validation`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-03 — Perturbações sobrepostas e desvios
 **Origem:** Q-05 · D-Q05 · sugestão Codex
@@ -89,7 +89,7 @@ Em ambas, o validador envia uma `Idempotency-Key` por tentativa, e repetir com a
 
 **Recomendação:** B: é a mais simples para desvios e não muda nada nos bilhetes.
 **Bloqueia:** `disruptions` (vista efetiva das viagens, FR-4/FR-8).
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-04 — Ocupação
 **Origem:** Q-03 · D-Q03 · sugestão Codex
@@ -103,7 +103,7 @@ Em ambas, o validador envia uma `Idempotency-Key` por tentativa, e repetir com a
 Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transação que regista a validação, por isso um retry nunca conta duas vezes.
 **Recomendação:** A, porque o FR-17 diz "ao pessoal e, **quando apropriado**, aos passageiros" e um nível responde a isso. B é mais simples, se preferirem.
 **Bloqueia:** `occupancy-usage`; o contador em si é escrito por `ticket-validation`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-05 — NFR-2 contra o princípio 10 do steering
 **Origem:** E-3 (análise §2)
@@ -116,7 +116,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 
 **Recomendação:** A (já é a regra em `AGENTS.md`).
 **Bloqueia:** `ticket-validation`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-06 — Divisão em funcionalidades e donos
 **Origem:** `.ai/sdd/INDEX.md` (tabela "Funcionalidades") e `2026-12-05-plano-equipa.md` ("Funcionalidades e donos")
@@ -131,7 +131,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 | Miguel | `disruptions` + `notifications` |
 
 **Recomendação:** aceitar; quem quiser trocar diz com quem.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ---
 
@@ -143,7 +143,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta (D-Q01):** a compra exige conta (pressuposto A-01); o pagamento é simulado e sempre aprovado, sem recolher dados financeiros (A-05). O próprio Q-01 sugere confirmar com o docente se houver expectativa diferente.
 **Recomendação:** aceitar; já é o que a spec de `ticket-purchase` assume.
 **Bloqueia:** `ticket-purchase`, `accounts-access`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-08 — Canal e entrega das notificações
 **Origem:** Q-04 · D-Q04
@@ -151,7 +151,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta (D-Q04):** uma **caixa de notificações na web**, guardada no notification-service (`GET /notifications`). Preferências: ligar/desligar por subscrição; sem *quiet hours* nem urgência. Entregue = notificação gravada; reentregar o mesmo evento não cria outra. Email (ex.: Mailpit) só como extra.
 **Recomendação:** aceitar: demonstra-se sem serviços externos.
 **Bloqueia:** `notifications`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-09 — Quem é notificado e por que alterações
 **Origem:** Q-11 · D-Q11
@@ -159,7 +159,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta (D-Q11):** só **perturbações** geram notificações (eventos `disruption.registered`, `disruption.updated`, `disruption.ended`). Recebe quem subscreveu a viagem, a linha ou uma paragem afetada. Várias subscrições do mesmo passageiro para a mesma perturbação dão **uma** notificação. Sem notificações de horários, ocupação ou bilhetes.
 **Recomendação:** aceitar. Notificar também mudanças de horário fica como extra, se `staff-management` acabar cedo.
 **Bloqueia:** `notifications`, e o conteúdo do evento em `disruptions`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-10 — Perfis de utilizador e auditoria
 **Origem:** Q-09 · D-Q09
@@ -167,7 +167,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta (D-Q09):** só dois papéis, `passenger` e `staff` (o *steering* fala em `operator`/`admin`, mas não há requisito para os distinguir). Cada operação de pessoal grava `actor_id`, `action`, `entity`, `entity_id`, `at` (UTC) e o estado novo em JSON numa tabela `audit_log` no Core.
 **Recomendação:** aceitar.
 **Bloqueia:** `accounts-access`, `staff-management`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-11 — Feriados e mudança de hora
 **Origem:** Q-10 · D-Q10
@@ -175,7 +175,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta (D-Q10):** 3 variantes: `weekday`, `saturday`, `sunday`; **sem feriados**. Horas guardadas como hora local de Lisboa; os instantes das viagens são calculados com o fuso `Europe/Lisbon` e guardados em UTC.
 **Recomendação:** aceitar.
 **Bloqueia:** `network-consultation`.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-12 — Retenção de dados
 **Origem:** Q-07 · D-Q07 · OQ-3 de `ticket-purchase`
@@ -183,7 +183,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta (D-Q07):** durante o projeto **não se apaga nada**: aquisições, validações (aceites e recusadas), chaves de idempotência e perturbações ficam como histórico; as perturbações terminam, não são apagadas. Dados pessoais mínimos: email e *hash* da password.
 **Recomendação:** aceitar (os dados são fictícios).
 **Bloqueia:** nada em concreto; simplifica FR-15, FR-22 e FR-23.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-13 — Metas de desempenho
 **Origem:** Q-08 · Q-12 · D-Q08
@@ -191,7 +191,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta (D-Q08):** **sem metas numéricas** além do prazo de 3 s do NFR-2. Como evidência extra, um teste de carga curto (k6: 20 utilizadores virtuais durante 1 min, na consulta de horários), reportado sem meta de aprovação.
 **Recomendação:** aceitar; o teste de carga só se sobrar tempo.
 **Bloqueia:** nada no MVP.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-14 — Decisões pendentes da spec de compra (TASK-TP-01)
 **Origem:** `.ai/sdd/specs/ticket-purchase/review.md` §1. FD-04 e FD-05 já foram aceites; faltam as seguintes.
@@ -213,18 +213,18 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 | DD-07 | Validação de pedidos com `zod`. | `design.md` §6 |
 
 **Recomendação:** aceitar todas; FD-02 e FD-03 ficam de acordo com o que se decidir em DV-01. Basta responder *"DV-14: ok"* ou indicar o ID de que discordam.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-15 — Preço se o catálogo mudar a meio da compra
 **Origem:** OQ-2 de `ticket-purchase` (`requirements.md` §9)
 **Pergunta:** se o preço mudar entre a consulta e a compra, que preço se cobra? O cliente deve enviar o preço que viu?
 **Proposta:** cobrar o preço em vigor no momento da compra; o cliente não envia preço. Só importa quando existir gestão do catálogo (`staff-management`, Could).
 **Recomendação:** aceitar.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
 
 ### DV-16 — Limite de bilhetes por passageiro
 **Origem:** OQ-4 de `ticket-purchase` (`requirements.md` §9)
 **Pergunta:** há limite de bilhetes por passageiro?
 **Proposta:** não; o enunciado não o refere.
 **Recomendação:** aceitar.
-**Decisão:** _por decidir_
+**Decisão:** _por decidir — comenta nesta linha a tua opinião (PR "Decisões das dúvidas")_
