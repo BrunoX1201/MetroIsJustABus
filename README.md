@@ -15,7 +15,7 @@ O enunciado em vigor é a [versão 1.1](Automated_Software_Development_Project_C
 | `backend/infra/` | Inicialização dos recursos de desenvolvimento local |
 | `.ai/` | Contexto para agentes: *steering* do projeto e especificações SDD por funcionalidade |
 | `Documentation/evidence/` | Evidência do uso de IA e do pipeline (registo de sessões, exportação de execuções de CI) |
-| `CLAUDE.md` | Instruções de entrada para agentes de IA |
+| `AGENTS.md` | Instruções de entrada para agentes de IA (Codex, Claude Code, etc.); o `CLAUDE.md` importa-o |
 
 Cada aplicação é um workspace npm com build próprio. O frontend fala com o Core por HTTP; o proxy de desenvolvimento envia `/api/*` para `http://127.0.0.1:3001/*`. Os serviços não partilham bases de dados. O PostgreSQL local contém três bases e três utilizadores separados. RabbitMQ está disponível para os eventos previstos na arquitetura.
 
