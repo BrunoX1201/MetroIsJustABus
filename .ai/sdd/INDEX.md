@@ -7,7 +7,7 @@ Painel das funcionalidades especificadas em `.ai/sdd/specs/`. **Não é fonte de
 - **Uma pasta por funcionalidade, não por requisito.** Cada funcionalidade agrupa os FR/NFR de `Documentation/Requirements.md` que se implementam e testam juntos. Cada FR tem **exatamente um** dono principal nesta tabela. Os NFR transversais (NFR-3, NFR-6) aplicam-se a todas, mas têm uma funcionalidade onde são demonstrados.
 - Cada pasta tem **cinco ficheiros**: `requirements.md`, `design.md`, `tasks.md`, `review.md` (PL6) e `validation.md` (PL7). Os modelos estão em `.ai/sdd/templates/`.
 - O cabeçalho de cada ficheiro diz que **requisitos do projeto cobre** (`**Requisitos do projeto cobertos:** FR-…`). Tem de coincidir com esta tabela.
-- Os IDs internos usam a sigla da funcionalidade: `REQ-<SIG>-nn`, `TASK-<SIG>-nn`. Os `AC-nn`, `FD-nn`, `DD-nn` e `OQ-n` são locais à pasta.
+- Os IDs internos usam a sigla da funcionalidade: `REQ-{SIGLA}-nn`, `TASK-{SIGLA}-nn`. Os `AC-nn`, `FD-nn`, `DD-nn` e `OQ-n` são locais à pasta.
 - Ordem de trabalho: `requirements` → `design` → `tasks` → `review` → (aprovação humana) → testes vermelhos → implementação → `validation`. **Sem código antes de `tasks.md` revisto.**
 
 ## Funcionalidades
@@ -44,16 +44,6 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `staff-management` | — | — | — | — | — |
 | `observability` | — | — | — | — | — |
 
-## Código de referência nas branches `feat-*`
+## Trabalho anterior
 
-As branches `feat-*` (PRs #3–#13, fechados sem merge a 06/12) têm uma implementação gerada com Codex. Ver `Documentation/plans/2026-12-05-plano-equipa.md`, secção "Trabalho já existente". Se a equipa decidir reutilizá-la, cada funcionalidade pode consultar a branch correspondente **depois** de ter a spec revista:
-
-| Pasta | Branch de referência |
-|---|---|
-| `network-consultation` | `feat-product-flows` |
-| `accounts-access`, `ticket-purchase` | `feat-ticket-purchase` |
-| `disruptions` | `feat-operations`, `feat-diversions` |
-| `notifications` | `feat-notifications`, `feat-subscription-targets` |
-| `ticket-validation`, `occupancy-usage` | `feat-validation-occupancy` |
-| `staff-management` | `feat-network-management`, `feat-ticket-catalog` |
-| plataforma, `observability` | `feat-release-promotion`, `feat-demo-evidence` |
+As branches `feat-*` (PRs #3–#13) foram uma tentativa sem planeamento e foram fechadas sem merge a 06/12. As specs **não partem desse código**. As respostas dadas nessa conversa às questões em aberto estão guardadas como sugestões em `Documentation/plans/2026-12-05-analise-requisitos.md`, secção 4.1.

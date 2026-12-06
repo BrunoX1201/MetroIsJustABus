@@ -79,8 +79,6 @@ Verificação: `npm run dev` arranca sem segredos; o job de produção falha de 
 
 ### Fase 3 — Blue-green na VM de produção (Seg 7 – Ter 8/12)
 
-> **Atalho possível (revisto a 06/12):** a branch `feat-release-promotion` (PR #10, fechado sem merge) já tem `compose.production.yaml`, `scripts/deploy-production.sh` (backup `pg_dump`, `up --wait`, smoke, rollback para a imagem anterior) e um job `deploy-production` com `environment: production`. Não é blue-green: a troca recria os contentores. Se a equipa escolher a opção A do plano da equipa, comece por essa versão (mais rápida de pôr a funcionar), cumpra as fases 4–5 e só depois evolua para blue-green, se houver tempo. A estratégia de deployment fica justificada no relatório em qualquer dos casos.
-
 **Ficheiros:**
 - Criar: `deploy/prod/infra.compose.yaml` — projeto `metro-prod-infra`: `postgres`, `rabbitmq`, `edge` (nginx, porta 80), `prometheus`, `grafana`; rede com nome fixo `metro-prod`; volumes nomeados para dados.
 - Criar: `deploy/prod/app.compose.yaml` — projeto `metro-prod-${COLOR}`: `core-api`, `validation-service`, `notification-service`, `frontend`; **sem portas no host**; ligados à rede externa `metro-prod`; `container_name: metro-${COLOR}-<serviço>`.

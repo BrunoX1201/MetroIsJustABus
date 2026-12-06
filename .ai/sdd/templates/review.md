@@ -1,4 +1,4 @@
-# Revisão da especificação — <Nome da funcionalidade> (`<pasta>`)
+# Revisão da especificação — <Nome da funcionalidade> (`{FUNCIONALIDADE}`)
 
 **Requisitos do projeto cobertos:** FR-x, NFR-z · **Data:** AAAA-MM-DD (PL6, Parte 5)
 **Artefactos revistos:** `requirements.md`, `design.md`, `tasks.md` desta pasta; `.ai/steering/*.md`; enunciado v1.1 (pp. ...); `Documentation/Requirements.md`.
@@ -17,12 +17,12 @@ Pedido ao assistente: requisitos sem fonte nem decisão; requisitos ambíguos ou
 ## 2. Matriz de rastreabilidade
 | Fonte no enunciado ou decisão documentada | Requisito | Elemento de design | Tarefa | Critério de aceitação (resultado observável) |
 |---|---|---|---|---|
-| S-1; FR-x | REQ-<SIG>-01 | ... | TASK-<SIG>-03 | AC-01: ... |
+| S-1; FR-x | REQ-{SIGLA}-01 | ... | TASK-{SIGLA}-03 | AC-01: ... |
 
 Verificação: cada requisito tem fonte ou decisão; é coberto pelo design; tem pelo menos uma tarefa de implementação e uma de validação. Exceções explícitas: ...
 
-## 3. Desafio de testabilidade — REQ-<SIG>-xx
-Pedido ao assistente: *"Deriva três cenários de teste de aceitação para REQ-<SIG>-xx sem introduzir regras de negócio novas. Se não for possível determinar o resultado esperado, assinala-o."*
+## 3. Desafio de testabilidade — REQ-{SIGLA}-xx
+Pedido ao assistente: *"Deriva três cenários de teste de aceitação para REQ-{SIGLA}-xx sem introduzir regras de negócio novas. Se não for possível determinar o resultado esperado, assinala-o."*
 
 | # | Cenário | Resultado esperado | Determinável? |
 |---|---|---|---|

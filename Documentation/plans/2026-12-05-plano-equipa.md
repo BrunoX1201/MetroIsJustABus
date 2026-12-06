@@ -1,6 +1,6 @@
 # Plano da equipa até à entrega final (11/12/2026)
 
-> **Para agentes:** o trabalho está organizado por **funcionalidade** (`.ai/sdd/INDEX.md`). Cada funcionalidade tem uma pasta `.ai/sdd/specs/<pasta>/` com `requirements.md`, `design.md`, `tasks.md`, `review.md` e `validation.md`, e só se implementa depois de `tasks.md` revisto. Ver `2026-12-05-fluxo-spec-agente.md`. Para executar as tarefas de uma spec, use superpowers:executing-plans ou superpowers:subagent-driven-development.
+> **Para agentes:** o trabalho está organizado por **funcionalidade** (`.ai/sdd/INDEX.md`). Cada funcionalidade tem uma pasta `.ai/sdd/specs/{FUNCIONALIDADE}/` com `requirements.md`, `design.md`, `tasks.md`, `review.md` e `validation.md`, e só se implementa depois de `tasks.md` revisto. Ver `2026-12-05-fluxo-spec-agente.md`. Para executar as tarefas de uma spec, use superpowers:executing-plans ou superpowers:subagent-driven-development.
 
 **Revisto a 2026-12-06:** passou de "uma spec curta por tarefa" para "uma pasta SDD completa por funcionalidade", como exigem o PL6 e o PL7. As tarefas que estavam aqui são agora o ponto de partida do `tasks.md` de cada funcionalidade.
 
@@ -14,30 +14,14 @@
 
 **Tempo disponível:** dom 6/12 a sex 11/12 — 6 dias, com 9 funcionalidades. Cada pessoa tem duas (o Gonçalo tem uma mais a plataforma). Trabalha-se por prioridade (Must → Should → Could) e cada funcionalidade entrega primeiro o seu alvo mínimo.
 
-## Decisão a tomar primeiro: o trabalho já existente
+## Trabalho anterior nas branches `feat-*`
 
-Ontem (05/12), o Gonçalo gerou com Codex uma implementação de quase todo o sistema numa pilha de 11 branches `feat-*` (PRs #3–#13). Hoje às 12h29 os PRs foram **fechados sem merge e sem comentário**; as branches continuam no GitHub. Segundo `Documentation/implementation-status.md` dessa pilha, todos os FR estão "parciais". Contém:
+A 05/12, o Gonçalo tentou implementar o sistema sozinho com Codex, sem planeamento, numa pilha de branches `feat-*` (PRs #3–#13). A equipa não ficou satisfeita com o resultado e fechou os PRs sem merge a 06/12. **Este plano não parte desse código:** cada funcionalidade começa pela sua spec.
 
-- migrações e código no Core (rede, contas, bilhética, validação, perturbações, outbox);
-- consumidor de notificações;
-- contratos OpenAPI e JSON Schema em `contracts/`;
-- `compose.production.yaml` e `scripts/deploy-production.sh` (recriação com backup `pg_dump` e rollback de imagem, sem blue-green);
-- scripts de teste de sistema;
-- registo dos prompts usados.
+Desse trabalho aproveita-se apenas:
 
-**Não tem specs SDD por funcionalidade**: é o que as práticas pedem e o que este plano organiza.
-
-Algumas decisões funcionais tomadas nessa conversa contradizem as propostas D-Qxx da análise (ex.: janela de 90 minutos para todos os bilhetes, contagem exata de ocupação para todos, hora do validador com 5 min de tolerância). Ver `2026-12-05-analise-requisitos.md`, secção 4.1.
-
-**A equipa tem de escolher uma opção na reunião de hoje:**
-
-| Opção | O que significa | Recomendação |
-|---|---|---|
-| **A. Spec primeiro, branch como referência** | Cada funcionalidade escreve a sua pasta SDD a partir dos requisitos. Na implementação, o agente pode consultar o código da branch correspondente (tabela no fim de `.ai/sdd/INDEX.md`), mas os testes vêm dos AC da spec. O código entra em `main` em PRs pequenos e revistos. | **Recomendada.** Cumpre o PL6/PL7 (spec → testes → implementação → validação), poupa tempo de implementação e dá evidência honesta no relatório: "reaproveitámos uma geração anterior, verificada contra a spec". |
-| B. Ignorar as branches | Tudo de raiz a partir das specs. | Mais limpo, mas é provável que não acabe a tempo. |
-| C. Reabrir a pilha e fazer merge | Rápido. | Não recomendada: sem specs por funcionalidade, com decisões não aprovadas, e PRs grandes impossíveis de rever a sério. |
-
-O resto do plano funciona com A ou B.
+- as respostas a algumas questões em aberto, guardadas como **sugestões** na secção 4.1 da análise, para a equipa comparar com as D-Qxx;
+- a experiência, para o relatório: a tentativa "tudo de uma vez, sem spec" é um caso real para a análise crítica do uso de IA (o que correu mal e porque se passou a SDD).
 
 ## Restrições globais
 
@@ -106,7 +90,7 @@ Não há *circuit breaker*: o primeiro pedido depois de o Core recuperar tem de 
 
 | Dia | Specs (PL6) | Implementação (PL7) | Plataforma (Gonçalo) | Marco no fim do dia |
 |---|---|---|---|---|
-| **Dom 6/12** | Reunião de 45 min: opção A/B/C para as branches `feat-*`; aceitar a análise (D-Q01..D-Q11, comparando com as respostas da secção 4.1); confirmar donos; fixar os 4 contratos. Depois, cada um faz a Parte 1 e o `requirements.md` da 1.ª funcionalidade. | Bruno: decide as FD/DD pendentes de `ticket-purchase` com o seu revisor. | `@metro/shared` + CI com PostgreSQL (P-F1, P-F2); verificar a VM de produção (fase 0). | `requirements.md` da 1.ª funcionalidade em PR; contratos em `backend/contracts/`. |
+| **Dom 6/12** | Reunião de 45 min: aceitar a análise (D-Q01..D-Q11, comparando com as sugestões da secção 4.1); confirmar donos; fixar os 4 contratos. Depois, cada um faz a Parte 1 e o `requirements.md` da 1.ª funcionalidade. | Bruno: decide as FD/DD pendentes de `ticket-purchase` com o seu revisor. | `@metro/shared` + CI com PostgreSQL (P-F1, P-F2); verificar a VM de produção (fase 0). | `requirements.md` da 1.ª funcionalidade em PR; contratos em `backend/contracts/`. |
 | **Seg 7/12** | Manhã: `design`, `tasks` e `review` da 1.ª funcionalidade; PRs de spec aprovados até às 13h. As fundações `accounts-access` e `network-consultation` têm prioridade de revisão. | Tarde: testes vermelhos + 1.ª tarefa de implementação. Fundações (auth partilhada, plataforma do Core, *seed*) em `main` até ao fim do dia. | Preparar a VM de produção (fases 1–2). | Pipeline verde com testes de integração; fundações em `main`. |
 | **Ter 8/12** | Manhã: spec completa (4 ficheiros) da 2.ª funcionalidade, aprovada até às 14h. Bruno: `ticket-purchase` já tem spec, por isso só precisa de `validation.md`. | Acabar o alvo mínimo da 1.ª funcionalidade (`validation.md` preenchido); começar a 2.ª. | Primeiro deploy automático para produção (fase 3). | Fluxos "Consulta", "Compra", "Registo de perturbação" e "Validação" da 9.1 a funcionar em dev. |
 | **Qua 9/12** | Atualizar `review.md`/`validation.md` com o que mudou. | 2.ª funcionalidade: alvo mínimo e testes de falha (NFR-1, NFR-2). Ensaio de integração completo em dev à noite. | Testes de sistema em dev; observabilidade. | **Congelamento às 23h.** Os 5 fluxos da 9.1 em dev. Daqui em diante, só correções. |
@@ -115,7 +99,7 @@ Não há *circuit breaker*: o primeiro pedido depois de o Core recuperar tem de 
 
 ## Ponto de partida do `tasks.md` de cada funcionalidade
 
-As tarefas abaixo são o **ponto de partida** para o prompt B. O `tasks.md` de cada pasta refina-as com IDs `TASK-<SIG>-nn`, AC e condições de conclusão. Para cada funcionalidade estão indicados o alvo mínimo e os testes de aceitação da 9.1 que lhe pertencem.
+As tarefas abaixo são o **ponto de partida** para o prompt B. O `tasks.md` de cada pasta refina-as com IDs `TASK-{SIGLA}-nn` (sigla na coluna "Sigla" de `.ai/sdd/INDEX.md`), AC e condições de conclusão. Para cada funcionalidade estão indicados o alvo mínimo e os testes de aceitação da 9.1 que lhe pertencem.
 
 ### Plataforma — Gonçalo (fora do SDD; plano de deployment)
 
@@ -125,7 +109,7 @@ As tarefas abaixo são o **ponto de partida** para o prompt B. O `tasks.md` de c
 | P-F2 | CI: `services: postgres` e `rabbitmq` no job `source-checks`; `TEST_DATABASE_URL` e `TEST_AMQP_URL`; `npm test` corre `test/integration/**`. | Um teste de integração de exemplo que faz `SELECT 1` passa no CI. |
 | P-F3 | VM de produção (plano de deployment, fases 1–2): bootstrap, Docker, runner `metro-prod`, *environment* `production` com aprovação. | Runner `metro-prod` online; `docker run hello-world` corre na VM. |
 | P-1 | Configuração por ambiente: segredos de `secrets`/`.env` não versionado. Corrigir o problema do `${VAR:?}` no Compose: validar no arranque do serviço, não no Compose. | `npm run dev` funciona sem segredos definidos; o deploy falha se faltar um segredo de produção. |
-| P-2 | Produção (fase 3): `deploy-production`. Se a opção A for aceite, partir de `scripts/deploy-production.sh` da branch `feat-release-promotion` (recriação + backup + rollback de imagem) e evoluir para blue-green se houver tempo. | Dois deploys seguidos funcionam; um deploy com smoke falhado não fica ativo. |
+| P-2 | Produção (fase 3): `deploy-production` com blue-green (plano de deployment). Se faltar tempo ou RAM, recriação com backup e rollback de imagem. | Dois deploys seguidos funcionam; um deploy com smoke falhado não fica ativo. |
 | P-3 | Rollback manual: workflow `rollback-production` (`workflow_dispatch`). | O workflow repõe a versão anterior; tempo registado como evidência. |
 | P-4 | Testes de sistema em dev: job `system-tests` no runner `metro-dev`, depois de `deploy-development`, a correr `scripts/e2e/*.mjs`. O job de produção depende dele. | Pipeline em `main`: dev → system-tests → aprovação → produção. |
 | P-5 | Nginx: `location /api/notifications/` → notification-service; SHA do build no rodapé da web (prova para o vídeo). | `curl /api/notifications/health` via proxy responde; o rodapé mostra o SHA. |
@@ -246,7 +230,7 @@ Cenários a gravar. Cada um indica a funcionalidade e o dono que o prepara.
 | Análise de problema e requisitos (inclui correções e decisões D-Qxx) | David + Miguel |
 | Desenho: domínio, dados, arquitetura, interfaces, decisões | David (domínio/dados), João (síncrona), Miguel (assíncrona) |
 | Rastreabilidade (requisito → spec → tarefa → teste → commit → deploy): usa as matrizes dos `review.md` e as tabelas dos `validation.md` | Bruno |
-| Processo com IA e agentes (inclui o fluxo SDD e a decisão sobre as branches `feat-*`) | Bruno + todos (cada um descreve as suas sessões) |
+| Processo com IA e agentes (inclui o fluxo SDD e a tentativa sem planeamento das branches `feat-*` como contraste) | Bruno + todos (cada um descreve as suas sessões) |
 | Testes e verificação | João |
 | CI/CDE/CD; deployment e operação | Gonçalo |
 | Evidência, métricas e análise crítica | Gonçalo (CI) + Bruno (sessões de IA) |
@@ -256,10 +240,10 @@ Cenários a gravar. Cada um indica a funcionalidade e o dono que o prepara.
 
 | Risco | Mitigação |
 |---|---|
-| Cinco ficheiros por funcionalidade consomem tempo de implementação | A IA redige; o humano revê e decide (é isso que é avaliado). Spec da 1.ª funcionalidade no domingo/segunda de manhã; da 2.ª na terça de manhã. Com a opção A, a implementação é mais rápida. |
+| Cinco ficheiros por funcionalidade consomem tempo de implementação | A IA redige; o humano revê e decide (é isso que é avaliado). Spec da 1.ª funcionalidade no domingo/segunda de manhã; da 2.ª na terça de manhã. |
 | Uma fundação atrasa e bloqueia outros | Contratos fixados no Dia 0; cada um testa contra *stubs*/seed até a fundação entrar. Fundações têm prioridade de revisão. |
 | Conflitos em `app.ts`/`index.ts` do Core | Cada módulo exporta um `Router`; `app.ts` só faz `app.use('/v1', router)`, uma linha por módulo. |
-| Decisões diferentes entre a análise e as branches `feat-*` | Escolher na reunião de domingo (secção 4.1 da análise) e registar no `review.md` da funcionalidade que as usa. |
+| Decisões diferentes entre a análise e as branches `feat-*` | Escolher na reunião de domingo entre a proposta e a sugestão (secção 4.1 da análise) e registar no `review.md` da funcionalidade que as usa. |
 | A VM de produção não aguenta duas cores + monitorização | Verificar RAM no Dia 0. Se faltar, usar a recriação com rollback de imagem (P-2) em vez de blue-green. |
 | O agente inventa regras | Spec com AC explícitos; revisão em sessão separada (prompt C); princípio 22; revisão humana do PR. |
 | Falta de tempo | Respeitar Must → Should → Could. Às 23h de quarta, o que não estiver pronto fica fora e é registado em `validation.md`. |

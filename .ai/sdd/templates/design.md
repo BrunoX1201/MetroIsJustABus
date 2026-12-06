@@ -1,4 +1,4 @@
-# Design preliminar — <Nome da funcionalidade> (`<pasta>`)
+# Design preliminar — <Nome da funcionalidade> (`{FUNCIONALIDADE}`)
 
 **Requisitos do projeto cobertos:** FR-x, NFR-z · **Estado:** preliminar (PL6) · AAAA-MM-DD
 Deriva de `requirements.md` desta pasta e de `.ai/steering/`. Decisões novas de desenho: **DD-xx**; decisões funcionais **FD-xx** estão em `requirements.md` §5.2.
@@ -6,7 +6,7 @@ Deriva de `requirements.md` desta pasta e de `.ai/steering/`. Decisões novas de
 ## 1. Mapeamento requisito → design
 | Requisito | Elemento de design (secção) |
 |---|---|
-| REQ-<SIG>-01 | §3 `GET /v1/...`; §2 tabela `...` |
+| REQ-{SIGLA}-01 | §3 `GET /v1/...`; §2 tabela `...` |
 
 Cada elemento de design serve um requisito ou uma decisão justificada (checkpoint do PL6, Parte 3).
 

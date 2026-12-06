@@ -1,4 +1,4 @@
-# Validação — <Nome da funcionalidade> (`<pasta>`)
+# Validação — <Nome da funcionalidade> (`{FUNCIONALIDADE}`)
 
 **Requisitos do projeto cobertos:** FR-x, NFR-z · **Data:** AAAA-MM-DD (PL7)
 
@@ -7,7 +7,7 @@ Cenário(s) completo(s) selecionado(s): <IDs e descrição curta>. Tarefas concl
 
 | Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
 |---|---|---|---|---|
-| REQ-<SIG>-01 / AC-01 | TASK-<SIG>-04 | `backend/.../x.service.ts` | `should ... when ... (AC-01)` | Pass / Fail / Blocked / Not run |
+| REQ-{SIGLA}-01 / AC-01 | TASK-{SIGLA}-04 | `backend/.../x.service.ts` | `should ... when ... (AC-01)` | Pass / Fail / Blocked / Not run |
 
 ## Evidência de execução
 Diretório de trabalho e pré-requisitos: <ex.: raiz do repositório; `docker compose up -d postgres`; `TEST_DATABASE_URL=...`>
