@@ -20,8 +20,9 @@
 /Documentation/         @davidmgregorio @JoaoFGSantos @MiguelDMP @BrunoX1201 @gcsilva10
 /Deliverable/           @davidmgregorio @JoaoFGSantos @MiguelDMP @BrunoX1201 @gcsilva10
 
-# SDD specs, steering files and AI context (.ai/steering, .ai/sdd/specs, CLAUDE.md) - role: Bruno, Miguel.
+# SDD specs, steering files and AI context (.ai/steering, .ai/sdd/specs, AGENTS.md, CLAUDE.md) - role: Bruno, Miguel.
 /.ai/                   @BrunoX1201 @MiguelDMP @davidmgregorio @gcsilva10 @JoaoFGSantos
+/AGENTS.md              @BrunoX1201 @MiguelDMP @davidmgregorio @gcsilva10 @JoaoFGSantos
 /CLAUDE.md              @BrunoX1201 @MiguelDMP @davidmgregorio @gcsilva10 @JoaoFGSantos
 
 # Backend services (Express + TypeScript): core-api, validation-service, notification-service
