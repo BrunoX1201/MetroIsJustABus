@@ -1,4 +1,4 @@
-# Tarefas — <Nome da funcionalidade> (`{FUNCIONALIDADE}`)
+# Tarefas — <Nome da funcionalidade> (`<funcionalidade>`)
 
 **Requisitos do projeto cobertos:** FR-x, NFR-z · **Estado:** PL6, AAAA-MM-DD
 Referências: `requirements.md` (REQ, AC, FD, OQ) e `design.md` (DD) desta pasta.
@@ -14,21 +14,21 @@ Regras para quem executa (humano ou agente):
 ## Cobertura
 | Requisito | Tarefas de implementação | Tarefas de validação |
 |---|---|---|
-| REQ-{SIGLA}-01 | TASK-{SIGLA}-03 | TASK-{SIGLA}-02 |
+| REQ-<sigla>-01 | TASK-<sigla>-03 | TASK-<sigla>-02 |
 
 ## Ordem e dependências
 ```
-TASK-{SIGLA}-01 ─► TASK-{SIGLA}-02 ─► TASK-{SIGLA}-03
+TASK-<sigla>-01 ─► TASK-<sigla>-02 ─► TASK-<sigla>-03
 ```
 
 ## Lista
 | ID | Tarefa | Requisitos / AC | Área | Depende de | Concluída quando… |
 |---|---|---|---|---|---|
-| TASK-{SIGLA}-01 | **Confirmar decisões (humano):** FD/DD revistas e registadas em `review.md`. | Todos | `.ai/sdd/specs/{FUNCIONALIDADE}/` | — | Cada FD/DD tem decisão humana em `review.md`. |
-| TASK-{SIGLA}-02 | **Contrato** (OpenAPI / JSON Schema). | ... | `backend/contracts/` | 01 | Contrato revisto por um humano contra `requirements.md`. |
-| TASK-{SIGLA}-03 | **Testes de aceitação primeiro (vermelho).** Um `test()` por AC, nome `should … when …` com o ID do AC. | AC-01… | `backend/<serviço>/test/...` | 02 | Testes revistos e executados; falham por asserção, não por erro de ambiente; saída em `validation.md`. |
-| TASK-{SIGLA}-04 | **Implementação** ... | ... | ... | 03 | AC-xx passam. |
-| TASK-{SIGLA}-nn | **Evidência:** `validation.md` completo. | Todos | esta pasta | Contínua | Todos os "Pass" correspondem a comandos executados. |
+| TASK-<sigla>-01 | **Confirmar decisões (humano):** FD/DD revistas e registadas em `review.md`. | Todos | `.ai/sdd/specs/<funcionalidade>/` | — | Cada FD/DD tem decisão humana em `review.md`. |
+| TASK-<sigla>-02 | **Contrato** (OpenAPI / JSON Schema). | ... | `backend/contracts/` | 01 | Contrato revisto por um humano contra `requirements.md`. |
+| TASK-<sigla>-03 | **Testes de aceitação primeiro (vermelho).** Um `test()` por AC, nome `should … when …` com o ID do AC. | AC-01… | `backend/<serviço>/test/...` | 02 | Testes revistos e executados; falham por asserção, não por erro de ambiente; saída em `validation.md`. |
+| TASK-<sigla>-04 | **Implementação** ... | ... | ... | 03 | AC-xx passam. |
+| TASK-<sigla>-nn | **Evidência:** `validation.md` completo. | Todos | esta pasta | Contínua | Todos os "Pass" correspondem a comandos executados. |
 
 ## Tarefas bloqueadas ou condicionadas
-- TASK-...: bloqueada por OQ-x / outra funcionalidade (`{FUNCIONALIDADE}`), até ...
+- TASK-...: bloqueada por OQ-x / outra funcionalidade (`<funcionalidade>`), até ...

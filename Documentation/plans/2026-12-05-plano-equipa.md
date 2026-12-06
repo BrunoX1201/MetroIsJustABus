@@ -99,7 +99,7 @@ Não há *circuit breaker*: o primeiro pedido depois de o Core recuperar tem de 
 
 ## Ponto de partida do `tasks.md` de cada funcionalidade
 
-As tarefas abaixo são o **ponto de partida** para o prompt B. O `tasks.md` de cada pasta refina-as com IDs `TASK-{SIGLA}-nn` (sigla na coluna "Sigla" de `.ai/sdd/INDEX.md`), AC e condições de conclusão. Para cada funcionalidade estão indicados o alvo mínimo e os testes de aceitação da 9.1 que lhe pertencem.
+As tarefas abaixo são o **ponto de partida** para o prompt 2 do guia (o agente lê esta secção). O `tasks.md` de cada pasta refina-as com IDs `TASK-<sigla>-nn` (sigla na coluna "Sigla" de `.ai/sdd/INDEX.md`), AC e condições de conclusão. Para cada funcionalidade estão indicados o alvo mínimo e os testes de aceitação da 9.1 que lhe pertencem.
 
 ### Plataforma — Gonçalo (fora do SDD; plano de deployment)
 
@@ -245,5 +245,5 @@ Cenários a gravar. Cada um indica a funcionalidade e o dono que o prepara.
 | Conflitos em `app.ts`/`index.ts` do Core | Cada módulo exporta um `Router`; `app.ts` só faz `app.use('/v1', router)`, uma linha por módulo. |
 | Decisões diferentes entre a análise e as branches `feat-*` | Escolher na reunião de domingo entre a proposta e a sugestão (secção 4.1 da análise) e registar no `review.md` da funcionalidade que as usa. |
 | A VM de produção não aguenta duas cores + monitorização | Verificar RAM no Dia 0. Se faltar, usar a recriação com rollback de imagem (P-2) em vez de blue-green. |
-| O agente inventa regras | Spec com AC explícitos; revisão em sessão separada (prompt C); princípio 22; revisão humana do PR. |
+| O agente inventa regras | Spec com AC explícitos; revisão em sessão separada (prompt 3); princípio 22; revisão humana do PR. |
 | Falta de tempo | Respeitar Must → Should → Could. Às 23h de quarta, o que não estiver pronto fica fora e é registado em `validation.md`. |

@@ -21,7 +21,7 @@ Uma tecnologia marcada como **Planned** em `tech-stack.md` ainda não existe. N�
 ## Como se trabalha: SDD por funcionalidade
 
 - Uma pasta por **funcionalidade** (não por requisito), com cinco ficheiros: `requirements.md`, `design.md`, `tasks.md`, `review.md` (PL6) e `validation.md` (PL7). Os modelos estão em `.ai/sdd/templates/` e o exemplo completo em `.ai/sdd/specs/ticket-purchase/`.
-- **Sem código antes de `tasks.md` revisto por um humano.** Implementa uma tarefa (`TASK-<SIGLA>-nn`) de cada vez.
+- **Sem código antes de `tasks.md` revisto por um humano.** Implementa uma tarefa (`TASK-<sigla>-nn`) de cada vez.
 - Testes primeiro: escreve os testes dos AC, corre-os e mostra que falham por asserção antes de implementar. Regista comandos e resultados reais em `validation.md`.
 - O guia passo a passo e os prompts estão em `Documentation/plans/2026-12-05-fluxo-spec-agente.md`.
 
