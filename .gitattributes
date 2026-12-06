@@ -1,0 +1,14 @@
+# Normalize text files to LF in the repository and in every checkout.
+# The team works on Windows, but CI and the deployment VMs run Linux:
+# shell scripts with CRLF line endings fail there.
+* text=auto eol=lf
+
+# Binary files: never convert or diff as text.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
