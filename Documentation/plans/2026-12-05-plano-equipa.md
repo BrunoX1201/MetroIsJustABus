@@ -63,7 +63,7 @@ A divisão é **vertical**: cada pessoa é dona de funcionalidades completas (sp
 
 ## Dependências entre funcionalidades e como são evitadas
 
-Só há dependências reais em **4 interfaces**. Todas são fixadas no Dia 0 como contrato (ficheiro em `backend/contracts/`). A partir daí, cada funcionalidade trabalha contra o contrato e não contra o código da outra. Cada `design.md` cita o contrato que usa.
+Só há dependências reais em **4 interfaces**. Todas são fixadas no Dia 0 como contrato (ficheiro em `backend/contracts/`; formato, conteúdo mínimo, pontos por resolver e revisores em `backend/contracts/README.md`). A partir daí, cada funcionalidade trabalha contra o contrato e não contra o código da outra. Cada `design.md` cita o contrato que usa.
 
 | Interface | Produz (pasta) | Consome | Contrato (Dia 0) |
 |---|---|---|---|

@@ -42,7 +42,10 @@ São **6 prompts, um por etapa**, em `Documentation/plans/2026-12-05-fluxo-spec-
 | 5 | Implementar a próxima tarefa | PL7, Partes 3–4 | código + testes verdes | repetir uma vez por tarefa |
 | 6 | Evidência e PR | PL7, Parte 5 | `validation.md` final, linha em `ai-sessions.csv`, texto do PR | a mesma do 5 |
 
-Há ainda um **prompt ADR**, fora das 6 etapas, para registar decisões de arquitetura em `Documentation/adr/`. Nesse troca-se `{ADR}` pelo número do ADR, não `{FUNCIONALIDADE}`.
+Há ainda dois prompts fora das 6 etapas:
+
+- **Prompt C (contrato do Dia 0):** só para as 4 funcionalidades que produzem um contrato de que outras dependem (`backend/contracts/README.md`). Corre-se entre o 1 e o 2, e troca-se `{FUNCIONALIDADE}` como nos outros.
+- **Prompt ADR:** para registar decisões de arquitetura em `Documentation/adr/`. Nesse troca-se `{ADR}` pelo número do ADR, não `{FUNCIONALIDADE}`.
 
 ## Passos
 
@@ -50,6 +53,7 @@ Há ainda um **prompt ADR**, fora das 6 etapas, para registar decisões de arqui
 
 1. **Branch:** `git switch main && git pull && git switch -c docs/{FUNCIONALIDADE}-spec` (ex.: `docs/ticket-validation-spec`).
 2. **Prompt 1.** O agente faz a análise da Parte 1 (descrição/*user story*, fontes, fronteiras, dependências, ambiguidades) e **mostra-ta antes de escrever**. Corrige o que estiver mal ou responde "ok". Depois, ele escreve `requirements.md`.
+   - **Se a tua funcionalidade produz um contrato do Dia 0** (`accounts-access`, `network-consultation`, `ticket-purchase`, `disruptions`): antes do prompt 2, corre o **prompt C** num branch `docs/contract-<nome>` e abre logo esse PR pequeno, para os outros não esperarem pela tua spec inteira.
 3. **Prompt 2.** O agente escreve `design.md` e `tasks.md`.
 4. **Prompt 3, em sessão nova.** O agente revê a spec e escreve `review.md` com a coluna "Decisão" por preencher. **Tu** decides cada finding (aceitar/rejeitar/adiar) e escreves a justificação numa frase; o agente aplica as correções que aceitaste.
 5. **Commit e PR** (`docs(spec): {FUNCIONALIDADE} requirements, design, tasks and review`). O revisor confirma as decisões FD/DD em `review.md` e aprova. Atualiza o estado em `.ai/sdd/INDEX.md`.
@@ -96,6 +100,35 @@ No fim, lista as questões em aberto e as FD que a equipa tem de confirmar.
 ```
 
 **Tu confirmas:** a descrição do passo 1 é a funcionalidade que queres? Cada requisito tem fonte (S-x, FR ou DV-nn)? Algum parece inventado? Cada AC tem um resultado que um teste consegue verificar?
+
+### Prompt C — Contrato do Dia 0 (só para quem produz um; entre o 1 e o 2)
+
+Só para as 4 funcionalidades que produzem um contrato do Dia 0 (tabela em `backend/contracts/README.md`): `accounts-access`, `network-consultation`, `ticket-purchase` e `disruptions`. Troca-se `{FUNCIONALIDADE}`, como nos outros. Branch: `docs/contract-<nome>`. Pode continuar a sessão do prompt 1.
+
+```
+Funcionalidade: {FUNCIONALIDADE}
+
+Vais escrever o contrato do Dia 0 que esta funcionalidade produz, segundo backend/contracts/README.md.
+
+1. Lê a linha desta funcionalidade na tabela "Os 4 contratos do Dia 0" e a secção "Conteúdo mínimo" desse
+   contrato. Se esta funcionalidade não produzir nenhum, diz-mo e PÁRA.
+2. Se a coluna "Depende de" tiver um DV-nn ainda "por decidir" em Documentation/plans/duvidas.md, ou um ADR
+   "por escrever" em Documentation/adr/README.md, PÁRA e diz qual.
+3. Lê as fontes: Documentation/Requirements.md (os FR/NFR desta funcionalidade e a §9.1),
+   .ai/steering/conventions.md, Documentation/plans/2026-12-05-plano-equipa.md ("Dependências entre
+   funcionalidades"), duvidas.md, .ai/sdd/specs/{FUNCIONALIDADE}/requirements.md se já existir, e as specs
+   dos consumidores, se existirem.
+4. Antes de escrever, mostra-me: o esboço do contrato (estruturas, nomes, IDs fixos ou exemplos), a tua
+   proposta para cada ponto "por resolver" do README, e as contradições entre fontes, com ficheiro e linha.
+   Não inventes regras de negócio: o que as fontes não decidirem fica marcado "POR DECIDIR".
+   ESPERA pela minha confirmação.
+5. Depois de eu confirmar, escreve o(s) ficheiro(s) indicados na tabela, com pelo menos um exemplo completo e
+   válido. Não escrevas código, migrações nem testes.
+6. Atualiza o "Estado" na tabela do README, acrescenta uma linha a Documentation/evidence/ai-sessions.csv com
+   effort_min vazio, e diz-me quem tem de rever o PR (coluna "Consome"). Não faças commit.
+```
+
+**Tu confirmas:** os nomes, tipos e IDs são os que vais mesmo usar na migração ou no código; cada ponto "por resolver" ficou decidido no contrato ou levado ao grupo; os consumidores têm o que precisam (pergunta-lhes antes de abrir o PR). Depois: commit `docs(contracts): <nome>`, PR revisto por quem consome, e só então o prompt 2.
 
 ### Prompt 2 — `design.md` e `tasks.md` (PL6, Partes 3–4)
 

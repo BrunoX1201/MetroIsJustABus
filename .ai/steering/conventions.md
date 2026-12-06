@@ -15,7 +15,7 @@ backend/
   core-api/             # main domain (network, tickets, validation decision)
   validation-service/   # entry point for validators, calls core-api
   notification-service/ # subscriptions, preferences, delivery
-  contracts/            # (planned) OpenAPI and event schemas, source of truth
+  contracts/            # OpenAPI, event schemas and shared-data contracts, source of truth (see README.md)
   infra/postgres/       # local database bootstrap
 scripts/                # dev runner, smoke test, release manifest, deploy
 .github/workflows/      # CI/CD pipeline

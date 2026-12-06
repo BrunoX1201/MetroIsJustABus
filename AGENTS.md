@@ -73,7 +73,7 @@ docker compose --profile container down
 - Não tomes decisões de arquitetura sem ADR (princípio 21). Se uma tarefa depender de um ADR que ainda está "por escrever" na tabela de `Documentation/adr/README.md`, pára e diz qual.
 - Não alteres testes nem critérios de aceitação para os pôr a passar sem justificação registada e aprovação humana (princípio 20).
 - Reporta resultados de comandos só se os executaste; o que não correu diz-se que não correu.
-- Contratos primeiro: nenhuma interface entre serviços muda sem mudar antes o OpenAPI ou o JSON Schema do evento (princípio 4).
+- Contratos primeiro: nenhuma interface entre serviços muda sem mudar antes o OpenAPI ou o JSON Schema do evento (princípio 4). Os contratos vivem em `backend/contracts/` (formato e contratos do Dia 0 no `README.md` dessa pasta); se o código divergir do contrato, pára e diz qual.
 - Operações repetíveis (compra, validação, registo de perturbação, entrega de notificação) exigem `Idempotency-Key`; um retry nunca duplica efeitos.
 - **Exceção ao princípio 10 (NFR-2):** na chamada validation-service → Core há **uma** tentativa com prazo de 3 s, sem *retry* automático com outra chave e sem *circuit breaker*. Quem repete é o cliente de validação, com a mesma chave.
 - Dinheiro em cêntimos inteiros + `currency`; datas em UTC, ISO 8601 com `Z`; IDs UUID v7; erros em Problem Details (RFC 9457).

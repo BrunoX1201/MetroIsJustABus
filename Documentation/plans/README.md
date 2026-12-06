@@ -11,6 +11,8 @@ Ler por esta ordem:
 5. [`2026-12-05-fluxo-spec-agente.md`](2026-12-05-fluxo-spec-agente.md): como cada pessoa passa de uma funcionalidade aos 5 ficheiros da spec (PL6: `requirements`, `design`, `tasks`, `review`; PL7: `validation`), a um agente e a PRs, com os prompts.
 6. [`2026-12-05-plano-deployment.md`](2026-12-05-plano-deployment.md): duas VMs (dev fixa e produção com blue-green), fases e verificações.
 
+Contratos entre funcionalidades e serviços (os 4 do Dia 0 e os OpenAPI): [`../../backend/contracts/README.md`](../../backend/contracts/README.md).
+
 Decisões de arquitetura (ADR): [`../adr/README.md`](../adr/README.md), com o modelo, as regras e a lista dos ADRs em falta.
 
 Modelos dos ficheiros de spec: [`../../.ai/sdd/templates/`](../../.ai/sdd/templates/). Exemplo completo (PL6): [`../../.ai/sdd/specs/ticket-purchase/`](../../.ai/sdd/specs/ticket-purchase/).
