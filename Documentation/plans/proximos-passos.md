@@ -1,15 +1,15 @@
 # Próximos passos: do PR dos planos ao início do trabalho
 
-Plano curto do que falta antes de cada pessoa começar a sua primeira funcionalidade, e dos primeiros passos depois disso. As decisões fazem-se **por chat**, sem reunião (ver `duvidas.md`). O calendário completo está em `2026-12-05-plano-equipa.md`.
+Plano curto do que falta antes de cada pessoa começar a sua primeira funcionalidade, e dos primeiros passos depois disso. As decisões fazem-se sem reunião, por **comentários no GitHub** (ver "Como responder" em `duvidas.md`). O calendário completo está em `2026-12-05-plano-equipa.md`.
 
 ## 1. Antes de começar (domingo 6/12)
 
 | # | O quê | Quem | Pronto quando | Depende de |
 |---|---|---|---|---|
-| 1 | Push do branch `docs/plans-sdd-features` e PR para `main` com os planos, o `INDEX.md`, os modelos e o `AGENTS.md`. | Miguel | PR aberto, aprovado por outro membro e com merge. | — |
-| 2 | Enviar `duvidas.md` para o grupo e pedir respostas: parte A até dom 23h, parte B até seg 12h. | Miguel | Mensagem enviada com o link para o ficheiro. | 1 (ou enviar já o link do branch) |
-| 3 | Cada pessoa responde no chat com o ID e a opção (*"DV-01: A"*). Quem concordar com a recomendação basta escrever *"ok"*. | Todos | Uma resposta de cada um a DV-01..DV-06. | 2 |
-| 4 | Registar as decisões finais em `duvidas.md` (campo **Decisão**) e fazer PR. | Miguel | Parte A decidida em `main`. | 3 |
+| 1 | PR #14 com os planos, o `INDEX.md`, os modelos, o `AGENTS.md` e `duvidas.md` (ainda sem decisões). Alguém aprova e faz-se merge, para os guias ficarem em `main`. | Miguel abre; outro membro aprova | PR #14 com merge. | — |
+| 2 | PR "Decisões das dúvidas", só para discutir: altera a linha **Decisão** de cada dúvida, para haver uma linha onde comentar. Enviar o link ao grupo. | Miguel | PR aberto e link enviado. | — |
+| 3 | Cada pessoa comenta no PR a sua opinião sobre cada dúvida (ou 👍 num comentário com que concorde), até **dom 23h**. Primeiro a parte A. | Todos | Pelo menos uma opinião de cada um em DV-01..DV-06. | 2 |
+| 4 | Seg de manhã: escrever as decisões finais em `duvidas.md` no mesmo PR, resolver as conversas, pedir aprovação e fazer merge. | Miguel | Decisões em `main` até às 10h. | 3 |
 | 5 | Plataforma: `backend/shared` (`@metro/shared`) e CI com PostgreSQL e RabbitMQ (tarefas P-F1 e P-F2 do plano da equipa). | Gonçalo | Um backend importa `@metro/shared`; um teste de integração `SELECT 1` passa no CI. | — |
 | 6 | Verificar a VM de produção: existe? RAM livre? Docker? Se não existir, pedi-la ao DEI Helpdesk. Fase 0 do plano de deployment. | Gonçalo | RAM registada no plano de deployment; decisão entre blue-green e recriação com rollback. | — |
 | 7 | Contratos do Dia 0 em `backend/contracts/`. | Bruno: token e tabela `tickets` · David: modelo de rede e *seed* · Miguel: evento de perturbação | Os 4 contratos em `main`, revistos por quem os consome (tabela "Dependências" do plano da equipa). | 4 (a tabela `tickets` depende de DV-01; o evento depende de DV-03 e DV-09) |
@@ -28,7 +28,7 @@ Cada pessoa abre a sua **primeira funcionalidade** com o guia `2026-12-05-fluxo-
 | David | Contrato do modelo de rede e *seed* | `network-consultation` | Spec aprovada até às 13h; plataforma do Core e *seed* em `main` ao fim do dia |
 | Bruno | Registar a DV-14 no `review.md` de `ticket-purchase` (TASK-TP-01) | `accounts-access` | Spec aprovada até às 13h; auth partilhada (`requireRole`, `signTestToken`) em `main` ao fim do dia |
 | João | ADR do NFR-2 | `ticket-validation` | Spec aprovada até às 13h; testes vermelhos à tarde (prompt 4) |
-| Miguel | Fechar `duvidas.md` e o contrato do evento | `disruptions` | Spec aprovada até às 13h; testes vermelhos à tarde (prompt 4) |
+| Miguel | Registar as decisões e fazer merge do PR das dúvidas até às 10h; contrato do evento | `disruptions` | Spec aprovada até às 13h; testes vermelhos à tarde (prompt 4) |
 
 Na segunda à tarde, cada um passa ao **prompt 4** (testes primeiro) e ao **prompt 5** (uma tarefa de cada vez). As fundações (`accounts-access`, `network-consultation` e a plataforma) têm prioridade de revisão, porque os outros dependem delas.
 
@@ -37,5 +37,6 @@ Na segunda à tarde, cada um passa ao **prompt 4** (testes primeiro) e ao **prom
 | Risco | O que fazer |
 |---|---|
 | Ninguém responde às dúvidas a tempo | Fica a recomendação (regra do prazo em `duvidas.md`). Avisar no grupo às 21h. |
+| As specs começam antes de as decisões estarem em `main` | O prompt 1 só escreve depois de o humano confirmar a análise; até às 10h, cada um pode fazer só o passo 1 (análise) e esperar pelo merge das decisões. |
 | A plataforma (passo 5) atrasa | `accounts-access` e `network-consultation` escrevem a spec na mesma (só documentação) e começam o código em cima de `main` assim que entrar. |
 | A VM de produção não existe | Pedir hoje ao DEI Helpdesk; entretanto o pipeline vai até `deploy-development`. |

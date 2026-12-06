@@ -1,6 +1,6 @@
 # Planos para a entrega final (11/12/2026)
 
-**Para começar já:** [`proximos-passos.md`](proximos-passos.md) (o que falta antes de começar e os primeiros passos) e [`duvidas.md`](duvidas.md) (todas as questões em aberto, para responder por chat).
+**Para começar já:** [`proximos-passos.md`](proximos-passos.md) (o que falta antes de começar e os primeiros passos) e [`duvidas.md`](duvidas.md) (todas as questões em aberto; opiniões por comentários no GitHub).
 
 Ler por esta ordem:
 

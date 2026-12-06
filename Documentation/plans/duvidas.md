@@ -10,12 +10,17 @@ Todas as questões em aberto num só sítio. Cada dúvida tem um ID próprio (`D
 | `E-3` | Mesmo ficheiro, §2 |
 | `FD-nn`, `DD-nn`, `OQ-n` (TP) | `.ai/sdd/specs/ticket-purchase/requirements.md` §5.2 e §9, `design.md` §6 |
 
-## Como responder (por chat)
+## Como responder (comentários no GitHub)
 
-1. Cada pessoa responde no grupo com o ID e a opção, por exemplo: *"DV-01: B, porque…"*. Basta uma linha por dúvida; quem concordar com a recomendação pode responder só *"DV-01: ok"*.
-2. **Prazo:** dúvidas da parte A até **domingo 6/12 às 23h**; as da parte B até **segunda 7/12 às 12h**. Quem não responder até ao prazo concorda com a recomendação.
-3. **Desempate:** se não houver maioria, decide o dono da funcionalidade mais afetada (coluna "Desempata").
-4. Uma pessoa (sugestão: Miguel) escreve a decisão final em **Decisão** neste ficheiro e faz PR. As specs passam a citar `DV-nn`.
+As opiniões dão-se como **comentários no pull request "Decisões das dúvidas"** (link no grupo), para cada dúvida ter a sua conversa e todos poderem responder uns aos outros.
+
+1. No PR, abre o separador **Files changed**. Se o `duvidas.md` aparecer formatado, carrega no ícone `<>` (*Display the source diff*) para ver as linhas.
+2. Cada dúvida tem uma linha **Decisão** alterada no PR. Passa o rato por cima dessa linha, carrega no **+** azul e escreve a tua opinião, por exemplo: *"A, porque…"*.
+3. Carrega em **Add single comment**, e não em *Start a review*: com *Start a review* o comentário fica pendente e só os outros o veem quando submeteres a revisão.
+4. Para responder a alguém, usa **Reply** na mesma conversa. Para só concordar, basta reagir com 👍 ao comentário.
+5. **Prazo:** todas as dúvidas até **domingo 6/12 às 23h**; comecem pela parte A (DV-01 a DV-06), que bloqueia o início. Quem não comentar até ao prazo concorda com a recomendação.
+6. **Desempate:** se não houver maioria, decide o dono da funcionalidade mais afetada (coluna "Desempata").
+7. Segunda de manhã, uma pessoa (sugestão: Miguel) escreve a decisão final no campo **Decisão** de cada dúvida, no mesmo PR, e marca cada conversa como **Resolve conversation**. O ruleset de `main` só deixa fazer merge com todas as conversas resolvidas e com uma aprovação dada depois do último push. As specs passam a citar `DV-nn`.
 
 ## Resumo
 
@@ -42,7 +47,7 @@ A OQ-5 de `ticket-purchase` (formato definitivo do login) fica resolvida pela sp
 
 ---
 
-## Parte A — bloqueiam o início (até dom 6/12, 23h)
+## Parte A — bloqueiam o início (responder primeiro)
 
 `Requirements.md` §9.3 exige Q-02, Q-03, Q-05 e Q-06 fechadas antes da lógica de bilhética, ocupação, perturbações e validação.
 
@@ -130,7 +135,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 
 ---
 
-## Parte B — antes da spec da funcionalidade afetada (até seg 7/12, 12h)
+## Parte B — antes da spec da funcionalidade afetada
 
 ### DV-07 — Conta obrigatória e pagamento
 **Origem:** Q-01 · D-Q01
