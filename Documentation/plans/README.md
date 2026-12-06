@@ -1,5 +1,7 @@
 # Planos para a entrega final (11/12/2026)
 
+**Para começar já:** [`proximos-passos.md`](proximos-passos.md) (o que falta antes de começar e os primeiros passos) e [`duvidas.md`](duvidas.md) (todas as questões em aberto, para responder por chat).
+
 Ler por esta ordem:
 
 1. [`../Requirements.md`](../Requirements.md): requisitos entregues na M1, fonte dos IDs FR/NFR. O `Requirements.pdf` é o mesmo documento.

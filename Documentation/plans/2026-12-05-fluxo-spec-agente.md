@@ -70,8 +70,8 @@ Copia o bloco, troca `{FUNCIONALIDADE}` pelo nome da pasta e cola no agente.
 Funcionalidade: {FUNCIONALIDADE}
 
 Lê AGENTS.md, .ai/steering/*.md, .ai/sdd/INDEX.md (linha desta funcionalidade: sigla, requisitos do projeto,
-dependências), Documentation/Requirements.md (secções 4, 5, 7, 8 e 9), Documentation/plans/2026-12-05-analise-requisitos.md
-(decisões propostas D-Qxx e sugestões da secção 4.1), a secção desta funcionalidade em
+dependências), Documentation/Requirements.md (secções 4, 5, 7, 8 e 9), Documentation/plans/duvidas.md
+(decisões da equipa; uma dúvida ainda "por decidir" trata-se como questão em aberto, não se inventa resposta), a secção desta funcionalidade em
 Documentation/plans/2026-12-05-plano-equipa.md e o enunciado Automated_Software_Development_Project_Complete.v1.1.pdf.
 
 PASSO 1 — Análise (PL6, Parte 1). Ainda não escrevas ficheiros. Mostra-me, em poucas linhas cada:
@@ -87,13 +87,13 @@ PASSO 2 — Só depois da minha confirmação, escreve .ai/sdd/specs/{FUNCIONALI
 .ai/sdd/templates/requirements.md e o estilo de .ai/sdd/specs/ticket-purchase/requirements.md. Usa a sigla do
 INDEX nos IDs (REQ-<sigla>-01, …).
 Regras: classifica cada requisito (E/I/A/D/FD); não inventes regras de negócio — o que o enunciado, os requisitos
-e as D-Qxx não decidem vai para "Questões em aberto" ou para uma FD marcada como proposta; cada AC tem de ser
+e as decisões de duvidas.md não decidem vai para "Questões em aberto" ou para uma FD marcada como proposta; cada AC tem de ser
 verificável por um teste automático com resultado observável (código HTTP, corpo, contagem na BD, evento);
 inclui os testes de aceitação da secção 9.1 para este fluxo e pelo menos um cenário de falha. Não escrevas código.
 No fim, lista as questões em aberto e as FD que a equipa tem de confirmar.
 ```
 
-**Tu confirmas:** a descrição do passo 1 é a funcionalidade que queres? Cada requisito tem fonte (S-x, FR ou D-Qxx)? Algum parece inventado? Cada AC tem um resultado que um teste consegue verificar?
+**Tu confirmas:** a descrição do passo 1 é a funcionalidade que queres? Cada requisito tem fonte (S-x, FR ou DV-nn)? Algum parece inventado? Cada AC tem um resultado que um teste consegue verificar?
 
 ### Prompt 2 — `design.md` e `tasks.md` (PL6, Partes 3–4)
 
@@ -125,7 +125,7 @@ Funcionalidade: {FUNCIONALIDADE}
 
 És revisor independente da especificação em .ai/sdd/specs/{FUNCIONALIDADE}/ (requirements.md, design.md,
 tasks.md). Compara-a com o enunciado Automated_Software_Development_Project_Complete.v1.1.pdf,
-Documentation/Requirements.md, Documentation/plans/2026-12-05-analise-requisitos.md e .ai/steering/*.md.
+Documentation/Requirements.md, Documentation/plans/duvidas.md (decisões da equipa) e .ai/steering/*.md.
 
 1. Procura: requisitos sem fonte no enunciado nem decisão justificada; requisitos ambíguos, incompletos ou não
    testáveis; cenários de aceitação e falhas em falta; inconsistências entre requisitos, design e tarefas;
@@ -215,6 +215,7 @@ Funcionalidade: {FUNCIONALIDADE}
 |---|---|---|
 | `FR-n`, `NFR-n` | Requisito funcional / não funcional **do projeto** | `Documentation/Requirements.md` |
 | `D-Qnn` | Decisão proposta para uma questão em aberto do projeto | `Documentation/plans/2026-12-05-analise-requisitos.md` §4 |
+| `DV-nn` | Dúvida em aberto e a decisão da equipa (junta Q-nn, D-Qnn e as pendentes das specs) | `Documentation/plans/duvidas.md` |
 | sigla | 2–3 letras da funcionalidade que prefixam os seus IDs, para não haver dois `REQ-01` iguais em pastas diferentes (ex.: `VAL`) | `.ai/sdd/INDEX.md`, coluna "Sigla" |
 | `S-n` | Passagem citada do enunciado | `requirements.md` §2 da pasta |
 | `REQ-<sigla>-nn` | Requisito da funcionalidade (deriva de FR/NFR) | `requirements.md` §6 |

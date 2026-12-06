@@ -1,0 +1,225 @@
+# Dúvidas por decidir
+
+Todas as questões em aberto num só sítio. Cada dúvida tem um ID próprio (`DV-nn`) e indica **de onde vem**: o ID original e o ficheiro.
+
+| Origem | Ficheiro |
+|---|---|
+| `Q-nn` | `Documentation/Requirements.md`, §7.2 (questões em aberto da M1) |
+| `D-Qnn` | `Documentation/plans/2026-12-05-analise-requisitos.md`, §4 (resposta proposta) |
+| Sugestão Codex | Mesmo ficheiro, §4.1 (resposta dada na tentativa das branches `feat-*`) |
+| `E-3` | Mesmo ficheiro, §2 |
+| `FD-nn`, `DD-nn`, `OQ-n` (TP) | `.ai/sdd/specs/ticket-purchase/requirements.md` §5.2 e §9, `design.md` §6 |
+
+## Como responder (por chat)
+
+1. Cada pessoa responde no grupo com o ID e a opção, por exemplo: *"DV-01: B, porque…"*. Basta uma linha por dúvida; quem concordar com a recomendação pode responder só *"DV-01: ok"*.
+2. **Prazo:** dúvidas da parte A até **domingo 6/12 às 23h**; as da parte B até **segunda 7/12 às 12h**. Quem não responder até ao prazo concorda com a recomendação.
+3. **Desempate:** se não houver maioria, decide o dono da funcionalidade mais afetada (coluna "Desempata").
+4. Uma pessoa (sugestão: Miguel) escreve a decisão final em **Decisão** neste ficheiro e faz PR. As specs passam a citar `DV-nn`.
+
+## Resumo
+
+| ID | Pergunta | Origem | Bloqueia | Desempata | Parte |
+|---|---|---|---|---|---|
+| DV-01 | Tipos de bilhete e quando começam/acabam | Q-02, D-Q02, Codex, TP OQ-1 | `ticket-purchase`, `ticket-validation` | João | A |
+| DV-02 | Que hora conta numa validação | Q-06, D-Q06, Codex | `ticket-validation` | João | A |
+| DV-03 | Perturbações sobrepostas e desvios | Q-05, D-Q05, Codex | `disruptions` | Miguel | A |
+| DV-04 | Como se calcula e mostra a ocupação | Q-03, D-Q03, Codex | `occupancy-usage`, `ticket-validation` | João | A |
+| DV-05 | NFR-2 contra o princípio 10 (retries/circuit breaker) | E-3 | `ticket-validation` | João | A |
+| DV-06 | Divisão em 9 funcionalidades e donos | `.ai/sdd/INDEX.md` | todas | — (maioria) | A |
+| DV-07 | Conta obrigatória e pagamento simulado | Q-01, D-Q01 | `ticket-purchase`, `accounts-access` | Bruno | B |
+| DV-08 | Canal e entrega das notificações | Q-04, D-Q04 | `notifications` | Miguel | B |
+| DV-09 | Quem é notificado e por que alterações | Q-11, D-Q11 | `notifications`, `disruptions` | Miguel | B |
+| DV-10 | Perfis de utilizador e detalhe da auditoria | Q-09, D-Q09 | `accounts-access`, `staff-management` | Bruno | B |
+| DV-11 | Feriados e mudança de hora | Q-10, D-Q10 | `network-consultation` | David | B |
+| DV-12 | Retenção de dados | Q-07, D-Q07, TP OQ-3 | todas (histórico) | David | B |
+| DV-13 | Metas de desempenho e teste de carga | Q-08, Q-12, D-Q08 | `observability` | Gonçalo | B |
+| DV-14 | Decisões pendentes da spec de compra | TP FD-01..03, FD-06..08, DD-01..07 | `ticket-purchase` | Bruno | B |
+| DV-15 | Preço se o catálogo mudar a meio da compra | TP OQ-2 | `ticket-purchase` | Bruno | B |
+| DV-16 | Limite de bilhetes por passageiro | TP OQ-4 | `ticket-purchase` | Bruno | B |
+
+A OQ-5 de `ticket-purchase` (formato definitivo do login) fica resolvida pela spec de `accounts-access` e pelo contrato do token do Dia 0; não precisa de voto.
+
+---
+
+## Parte A — bloqueiam o início (até dom 6/12, 23h)
+
+`Requirements.md` §9.3 exige Q-02, Q-03, Q-05 e Q-06 fechadas antes da lógica de bilhética, ocupação, perturbações e validação.
+
+### DV-01 — Tipos de bilhete e o seu ciclo de vida
+**Origem:** Q-02 (`Requirements.md` §7.2) · D-Q02 (análise §4) · sugestão Codex (análise §4.1) · OQ-1 de `ticket-purchase`
+**Pergunta:** que tipos de bilhete existem, quando é que um bilhete começa a valer, quando deixa de valer e quantas viagens dá?
+
+| Opção | Descrição |
+|---|---|
+| **A** (proposta D-Q02) | 3 tipos: **viagem simples** (1 viagem), **passe diário** (24 h a partir da 1.ª validação, viagens ilimitadas), **passe mensal** (30 dias a partir da 1.ª validação). Estados `issued` → `active` → `exhausted`/`expired`. Sem transbordos, validação à saída, reembolsos nem transferências. O mesmo bilhete não é aceite duas vezes na mesma viagem (anti-passback). |
+| **B** (sugestão Codex) | Todos os tipos valem **1h30** a partir da 1.ª validação; o simples dá 1 viagem, os outros viagens ilimitadas nessa janela. |
+
+**Recomendação:** A. Coincide com os nomes e preços já escritos em `ticket-purchase` (FD-03) e com a demo; com B, os nomes "diário" e "mensal" deixam de fazer sentido.
+**Bloqueia:** `ticket-purchase` (estados do bilhete), `ticket-validation` (regras de aceitação).
+**Decisão:** _por decidir_
+
+### DV-02 — Que hora conta numa validação
+**Origem:** Q-06 · D-Q06 · sugestão Codex
+**Pergunta:** quando o validador envia uma validação, que instante decide se o bilhete é válido?
+
+| Opção | Descrição |
+|---|---|
+| **A** (proposta D-Q06) | Conta a **hora do servidor do Core**; a hora do validador fica só registada. Sem tolerância. |
+| **B** (sugestão Codex) | Conta a **hora do validador**, se estiver a menos de **5 min** da hora de receção no Core; fora disso, recusa sem consumir o bilhete. |
+
+Em ambas, o validador envia uma `Idempotency-Key` por tentativa, e repetir com a mesma chave devolve a decisão original (FR-14, NFR-2).
+**Recomendação:** A, por ser mais simples e não precisar de mais um motivo de recusa. B só compensa se quiserem demonstrar validadores com relógio desfasado.
+**Bloqueia:** `ticket-validation`.
+**Decisão:** _por decidir_
+
+### DV-03 — Perturbações sobrepostas e desvios
+**Origem:** Q-05 · D-Q05 · sugestão Codex
+**Pergunta:** se uma viagem tem várias perturbações ao mesmo tempo, qual aparece ao passageiro? E o que guarda um desvio?
+
+| Opção | Descrição |
+|---|---|
+| **A** (proposta D-Q05) | Precedência **cancelamento > desvio/encerramento > atraso**; atrasos sobrepostos → conta o maior. Sem cancelamentos parciais (a viagem inteira). O desvio guarda a lista de paragens substituídas. |
+| **B** (A + sugestão Codex para desvios) | A mesma precedência, mas o desvio **mantém as mesmas paragens**, com uma descrição e uma diferença estimada em minutos; bilhetes já validados continuam válidos. |
+
+**Recomendação:** B: é a mais simples para desvios e não muda nada nos bilhetes.
+**Bloqueia:** `disruptions` (vista efetiva das viagens, FR-4/FR-8).
+**Decisão:** _por decidir_
+
+### DV-04 — Ocupação
+**Origem:** Q-03 · D-Q03 · sugestão Codex
+**Pergunta:** como se calcula a ocupação de uma viagem e o que vê o passageiro?
+
+| Opção | Descrição |
+|---|---|
+| **A** (proposta D-Q03) | Ocupação = n.º de validações aceites na viagem, contra uma capacidade fixa. O pessoal vê números; o passageiro vê um nível: **baixa** (< 50%), **média** (50–85%), **alta** (> 85%). |
+| **B** (sugestão Codex) | Mesmo cálculo, mas **todos veem a contagem exata**. |
+
+Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transação que regista a validação, por isso um retry nunca conta duas vezes.
+**Recomendação:** A, porque o FR-17 diz "ao pessoal e, **quando apropriado**, aos passageiros" e um nível responde a isso. B é mais simples, se preferirem.
+**Bloqueia:** `occupancy-usage`; o contador em si é escrito por `ticket-validation`.
+**Decisão:** _por decidir_
+
+### DV-05 — NFR-2 contra o princípio 10 do steering
+**Origem:** E-3 (análise §2)
+**Pergunta:** o princípio 10 (`.ai/steering/principles.md`) manda usar *retries* com *backoff* e *circuit breaker* em chamadas síncronas. O NFR-2 (entregue na M1) diz que o validation-service **não repete** a chamada ao Core e que o **primeiro pedido depois de o Core recuperar** tem de ser aceite, o que um *circuit breaker* aberto impediria. Qual prevalece?
+
+| Opção | Descrição |
+|---|---|
+| **A** | Prevalece o NFR-2: uma tentativa, prazo de 3 s, sem *circuit breaker*; quem repete é o cliente de validação, com a mesma chave. Regista-se um ADR curto e acrescenta-se ao princípio 10 "salvo onde um NFR defina outra política". |
+| **B** | Mudar o NFR-2. Não recomendado: é o documento entregue. |
+
+**Recomendação:** A (já é a regra em `AGENTS.md`).
+**Bloqueia:** `ticket-validation`.
+**Decisão:** _por decidir_
+
+### DV-06 — Divisão em funcionalidades e donos
+**Origem:** `.ai/sdd/INDEX.md` (tabela "Funcionalidades") e `2026-12-05-plano-equipa.md` ("Funcionalidades e donos")
+**Pergunta:** aceitam as 9 funcionalidades e os donos sugeridos?
+
+| Pessoa | Funcionalidades sugeridas |
+|---|---|
+| Gonçalo | plataforma (CI, VMs, produção) + `observability` |
+| David | `network-consultation` + `staff-management` |
+| Bruno | `accounts-access` + `ticket-purchase` |
+| João | `ticket-validation` + `occupancy-usage` |
+| Miguel | `disruptions` + `notifications` |
+
+**Recomendação:** aceitar; quem quiser trocar diz com quem.
+**Decisão:** _por decidir_
+
+---
+
+## Parte B — antes da spec da funcionalidade afetada (até seg 7/12, 12h)
+
+### DV-07 — Conta obrigatória e pagamento
+**Origem:** Q-01 · D-Q01
+**Pergunta:** comprar exige conta? O pagamento é real?
+**Proposta (D-Q01):** a compra exige conta (pressuposto A-01); o pagamento é simulado e sempre aprovado, sem recolher dados financeiros (A-05). O próprio Q-01 sugere confirmar com o docente se houver expectativa diferente.
+**Recomendação:** aceitar; já é o que a spec de `ticket-purchase` assume.
+**Bloqueia:** `ticket-purchase`, `accounts-access`.
+**Decisão:** _por decidir_
+
+### DV-08 — Canal e entrega das notificações
+**Origem:** Q-04 · D-Q04
+**Pergunta:** por onde chegam as notificações e o que conta como "entregue"?
+**Proposta (D-Q04):** uma **caixa de notificações na web**, guardada no notification-service (`GET /notifications`). Preferências: ligar/desligar por subscrição; sem *quiet hours* nem urgência. Entregue = notificação gravada; reentregar o mesmo evento não cria outra. Email (ex.: Mailpit) só como extra.
+**Recomendação:** aceitar: demonstra-se sem serviços externos.
+**Bloqueia:** `notifications`.
+**Decisão:** _por decidir_
+
+### DV-09 — Quem é notificado e por que alterações
+**Origem:** Q-11 · D-Q11
+**Pergunta:** que alterações geram notificações e quem as recebe?
+**Proposta (D-Q11):** só **perturbações** geram notificações (eventos `disruption.registered`, `disruption.updated`, `disruption.ended`). Recebe quem subscreveu a viagem, a linha ou uma paragem afetada. Várias subscrições do mesmo passageiro para a mesma perturbação dão **uma** notificação. Sem notificações de horários, ocupação ou bilhetes.
+**Recomendação:** aceitar. Notificar também mudanças de horário fica como extra, se `staff-management` acabar cedo.
+**Bloqueia:** `notifications`, e o conteúdo do evento em `disruptions`.
+**Decisão:** _por decidir_
+
+### DV-10 — Perfis de utilizador e auditoria
+**Origem:** Q-09 · D-Q09
+**Pergunta:** há subperfis de pessoal? O que fica registado na auditoria?
+**Proposta (D-Q09):** só dois papéis, `passenger` e `staff` (o *steering* fala em `operator`/`admin`, mas não há requisito para os distinguir). Cada operação de pessoal grava `actor_id`, `action`, `entity`, `entity_id`, `at` (UTC) e o estado novo em JSON numa tabela `audit_log` no Core.
+**Recomendação:** aceitar.
+**Bloqueia:** `accounts-access`, `staff-management`.
+**Decisão:** _por decidir_
+
+### DV-11 — Feriados e mudança de hora
+**Origem:** Q-10 · D-Q10
+**Pergunta:** os horários têm variantes para feriados? Como se tratam as mudanças de hora?
+**Proposta (D-Q10):** 3 variantes: `weekday`, `saturday`, `sunday`; **sem feriados**. Horas guardadas como hora local de Lisboa; os instantes das viagens são calculados com o fuso `Europe/Lisbon` e guardados em UTC.
+**Recomendação:** aceitar.
+**Bloqueia:** `network-consultation`.
+**Decisão:** _por decidir_
+
+### DV-12 — Retenção de dados
+**Origem:** Q-07 · D-Q07 · OQ-3 de `ticket-purchase`
+**Pergunta:** durante quanto tempo se guardam os dados? Apaga-se alguma coisa?
+**Proposta (D-Q07):** durante o projeto **não se apaga nada**: aquisições, validações (aceites e recusadas), chaves de idempotência e perturbações ficam como histórico; as perturbações terminam, não são apagadas. Dados pessoais mínimos: email e *hash* da password.
+**Recomendação:** aceitar (os dados são fictícios).
+**Bloqueia:** nada em concreto; simplifica FR-15, FR-22 e FR-23.
+**Decisão:** _por decidir_
+
+### DV-13 — Metas de desempenho
+**Origem:** Q-08 · Q-12 · D-Q08
+**Pergunta:** fixam-se metas de latência ou carga?
+**Proposta (D-Q08):** **sem metas numéricas** além do prazo de 3 s do NFR-2. Como evidência extra, um teste de carga curto (k6: 20 utilizadores virtuais durante 1 min, na consulta de horários), reportado sem meta de aprovação.
+**Recomendação:** aceitar; o teste de carga só se sobrar tempo.
+**Bloqueia:** nada no MVP.
+**Decisão:** _por decidir_
+
+### DV-14 — Decisões pendentes da spec de compra (TASK-TP-01)
+**Origem:** `.ai/sdd/specs/ticket-purchase/review.md` §1. FD-04 e FD-05 já foram aceites; faltam as seguintes.
+
+| ID | Decisão proposta (resumo) | Onde está o texto completo |
+|---|---|---|
+| FD-01 | Cada compra emite exatamente um bilhete. | `requirements.md` §5.2 |
+| FD-02 | Um bilhete novo fica `issued`. (Ajustar ao ciclo de vida de DV-01.) | `requirements.md` §5.2 |
+| FD-03 | Catálogo inicial por migração: simples 200 cênt., diário 550 cênt., mensal 3000 cênt., EUR. (Depende de DV-01.) | `requirements.md` §5.2 |
+| FD-06 | Pagamento simulado sempre aprovado, sem dados de pagamento. | `requirements.md` §5.2 |
+| FD-07 | Um retry devolve a mesma resposta (`201`) com `Idempotency-Replayed: true`. | `requirements.md` §5.2 |
+| FD-08 | `Idempotency-Key` com 8–128 caracteres `[A-Za-z0-9_-]`; a web gera um UUID por compra. | `requirements.md` §5.2 |
+| DD-01 | Versão na linha do tipo + cópia das condições no bilhete. | `design.md` §6 |
+| DD-02 | `404` (e não `403`) para um bilhete de outra conta. | `design.md` §6 |
+| DD-03 | Guardar a resposta original para o retry. | `design.md` §6 |
+| DD-04 | Migrações no arranque do Core (a rever antes do blue-green). | `design.md` §6 |
+| DD-05 | Sem evento `ticket.purchased` por agora. | `design.md` §6 |
+| DD-06 | Testes de integração com PostgreSQL real (`TEST_DATABASE_URL`). | `design.md` §6 |
+| DD-07 | Validação de pedidos com `zod`. | `design.md` §6 |
+
+**Recomendação:** aceitar todas; FD-02 e FD-03 ficam de acordo com o que se decidir em DV-01. Basta responder *"DV-14: ok"* ou indicar o ID de que discordam.
+**Decisão:** _por decidir_
+
+### DV-15 — Preço se o catálogo mudar a meio da compra
+**Origem:** OQ-2 de `ticket-purchase` (`requirements.md` §9)
+**Pergunta:** se o preço mudar entre a consulta e a compra, que preço se cobra? O cliente deve enviar o preço que viu?
+**Proposta:** cobrar o preço em vigor no momento da compra; o cliente não envia preço. Só importa quando existir gestão do catálogo (`staff-management`, Could).
+**Recomendação:** aceitar.
+**Decisão:** _por decidir_
+
+### DV-16 — Limite de bilhetes por passageiro
+**Origem:** OQ-4 de `ticket-purchase` (`requirements.md` §9)
+**Pergunta:** há limite de bilhetes por passageiro?
+**Proposta:** não; o enunciado não o refere.
+**Recomendação:** aceitar.
+**Decisão:** _por decidir_

@@ -14,7 +14,8 @@ Projeto académico (Automated Software Engineering 2026/27): sistema distribuíd
 2. `Documentation/Requirements.md`: IDs FR/NFR/A/Q/D. Ignora tudo o que estiver em `Documentation/deprecated/`.
 3. `.ai/steering/`: `product.md`, `tech-stack.md`, `conventions.md`, `principles.md`
 4. Especificações por funcionalidade: `.ai/sdd/INDEX.md` (que funcionalidade cobre que FR/NFR) e `.ai/sdd/specs/<funcionalidade>/`
-5. Planos da entrega final: `Documentation/plans/` (decisões propostas D-Qxx, divisão da equipa, deployment)
+5. Decisões da equipa sobre as questões em aberto: `Documentation/plans/duvidas.md` (`DV-nn`). Se uma dúvida ainda estiver "por decidir", não inventes a resposta: pergunta.
+6. Planos da entrega final: `Documentation/plans/` (divisão da equipa, deployment, próximos passos)
 
 Uma tecnologia marcada como **Planned** em `tech-stack.md` ainda não existe. Não assumas que existe.
 
