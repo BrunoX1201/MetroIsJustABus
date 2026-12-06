@@ -42,6 +42,8 @@ São **6 prompts, um por etapa**, em `Documentation/plans/2026-12-05-fluxo-spec-
 | 5 | Implementar a próxima tarefa | PL7, Partes 3–4 | código + testes verdes | repetir uma vez por tarefa |
 | 6 | Evidência e PR | PL7, Parte 5 | `validation.md` final, linha em `ai-sessions.csv`, texto do PR | a mesma do 5 |
 
+Há ainda um **prompt ADR**, fora das 6 etapas, para registar decisões de arquitetura em `Documentation/adr/`. Nesse troca-se `{ADR}` pelo número do ADR, não `{FUNCIONALIDADE}`.
+
 ## Passos
 
 ### A. Especificar (PL6): um PR só de documentação
@@ -209,6 +211,36 @@ Funcionalidade: {FUNCIONALIDADE}
 
 **Tu fazes:** preenches `effort_min`, confirmas as decisões humanas descritas e abres o PR.
 
+### Prompt ADR — registar uma decisão de arquitetura (à parte das 6 etapas)
+
+Usa-se quando uma decisão afeta vários serviços ou funcionalidades, ou contraria o *steering* (ver "ADR ou DD?" em `Documentation/adr/README.md`). **Aqui troca-se `{ADR}`** (não `{FUNCIONALIDADE}`) pelo número do ADR na tabela "ADRs em falta" desse README (ex.: `0001`). Branch: `docs/adr-{ADR}-<tema>`. Sessão nova.
+
+```
+ADR: {ADR}
+
+Vais escrever o ADR {ADR} da tabela "ADRs em falta" de Documentation/adr/README.md.
+
+1. Lê a linha desse ADR (decisão, origem, dono, "Depende de") e as fontes que ela cita: o enunciado
+   Automated_Software_Development_Project_Complete.v1.1.pdf, Documentation/Requirements.md (§8.2, §8.3 e os
+   FR/NFR indicados), Documentation/plans/duvidas.md, .ai/steering/*.md e as specs em .ai/sdd/specs/ que tocam
+   no tema.
+2. Se a coluna "Depende de" tiver um DV-nn ainda "por decidir" em duvidas.md, PÁRA e diz-me qual.
+3. Antes de escrever, mostra-me: o contexto em 3–5 frases, a decisão numa frase, pelo menos 2 alternativas
+   reais com vantagens e desvantagens (parte da §8.2 do Requirements.md quando existir), e todas as
+   contradições que encontrares entre as fontes, com ficheiro e linha. Não inventes requisitos nem números
+   que não estejam nas fontes. ESPERA pela minha confirmação.
+4. Depois de eu confirmar, cria Documentation/adr/{ADR}-<titulo-em-kebab-case>.md a partir de
+   Documentation/adr/0000-template.md, em inglês, com Status: Accepted e a data de hoje. Em "Verification"
+   indica o teste, AC ou verificação do CI que mostra que a decisão é cumprida, e se já existe ou em que
+   tarefa vai ser escrito. Em "AI use" regista esta sessão.
+5. Se o ADR criar uma exceção a um princípio ou convenção de .ai/steering/, propõe a alteração mínima a esse
+   ficheiro (uma frase com a referência ao ADR) e mostra-ma; só a aplicas se eu disser.
+6. Atualiza a coluna "Estado" desse ADR na tabela do README e acrescenta uma linha a
+   Documentation/evidence/ai-sessions.csv com effort_min vazio. Não faças commit.
+```
+
+**Tu confirmas:** a decisão é a que a equipa tomou (e não a que a IA acha melhor); as alternativas existem mesmo e as razões para as rejeitar estão certas; as fontes citadas dizem o que o ADR diz que dizem; cada contradição encontrada fica resolvida no ADR ou levada ao grupo. Depois: commit `docs(adr): add ADR-{ADR} <título>`, PR, e a aprovação do PR é a aceitação do ADR.
+
 ### Glossário dos IDs usados nas specs
 
 | ID | Significado | Onde é definido |
@@ -225,6 +257,7 @@ Funcionalidade: {FUNCIONALIDADE}
 | `DD-nn` | Decisão de desenho | `design.md` §6 |
 | `TASK-<sigla>-nn` | Tarefa de implementação ou validação | `tasks.md` |
 | `R-nn` | Finding da revisão | `review.md` §1 |
+| `ADR-nnnn` | Decisão de arquitetura que afeta vários serviços ou funcionalidades, ou contraria o *steering* | `Documentation/adr/` (lista dos que faltam no `README.md`) |
 
 Os `AC`, `FD`, `DD`, `OQ` e `R` recomeçam em cada pasta; só os `REQ` e `TASK` levam a sigla.
 

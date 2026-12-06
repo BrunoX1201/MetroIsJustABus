@@ -11,6 +11,8 @@ Ler por esta ordem:
 5. [`2026-12-05-fluxo-spec-agente.md`](2026-12-05-fluxo-spec-agente.md): como cada pessoa passa de uma funcionalidade aos 5 ficheiros da spec (PL6: `requirements`, `design`, `tasks`, `review`; PL7: `validation`), a um agente e a PRs, com os prompts.
 6. [`2026-12-05-plano-deployment.md`](2026-12-05-plano-deployment.md): duas VMs (dev fixa e produção com blue-green), fases e verificações.
 
+Decisões de arquitetura (ADR): [`../adr/README.md`](../adr/README.md), com o modelo, as regras e a lista dos ADRs em falta.
+
 Modelos dos ficheiros de spec: [`../../.ai/sdd/templates/`](../../.ai/sdd/templates/). Exemplo completo (PL6): [`../../.ai/sdd/specs/ticket-purchase/`](../../.ai/sdd/specs/ticket-purchase/).
 
 Preparados com assistência de IA (Claude Code, Claude Opus 5.5) a 2026-12-05 e revistos a 2026-12-06 (requisitos certos; uma spec SDD completa por funcionalidade, segundo o PL5–PL7). Sessão registada em `Documentation/evidence/ai-sessions.csv` (S-20261206-01).

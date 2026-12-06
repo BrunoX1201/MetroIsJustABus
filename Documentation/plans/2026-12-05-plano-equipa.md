@@ -37,6 +37,7 @@ Desse trabalho aproveita-se apenas:
 - Interface em português europeu; código, commits e nomes em inglês.
 - Integração só por PR com pipeline verde e 1 aprovação de outro membro (ruleset do PR #2).
 - Cada sessão de IA: linha em `Documentation/evidence/ai-sessions.csv` no mesmo PR.
+- Decisões de arquitetura (várias funcionalidades, contratos, infraestrutura ou exceções ao *steering*) registam-se como ADR em `Documentation/adr/` antes da primeira tarefa de código que dependa delas (princípio 21). Lista e donos em `Documentation/adr/README.md`.
 
 ## Funcionalidades e donos
 

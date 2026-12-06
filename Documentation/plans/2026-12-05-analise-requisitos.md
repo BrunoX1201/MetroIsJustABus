@@ -35,7 +35,7 @@ Nota sobre o PR #1: usa FR-9/10/11 (bilhética) e FR-18 (contas), que **são os 
 
 ## 4. Decisões propostas para as questões em aberto
 
-Cada linha é uma **proposta por omissão**, escolhida por ser a mais simples que cumpre o documento e é demonstrável até 11/12. A equipa aceita, altera ou rejeita cada uma por **comentários no GitHub**, através de [`duvidas.md`](duvidas.md), que junta todas as questões em aberto com um ID `DV-nn` e as regras de resposta. A decisão final fica registada em `duvidas.md`; as specs citam o `DV-nn` na secção 5.1 do `requirements.md` e, se a decisão afetar várias funcionalidades, num ADR curto. Algumas questões já têm outra resposta nas branches `feat-*`; ver 4.1.
+Cada linha é uma **proposta por omissão**, escolhida por ser a mais simples que cumpre o documento e é demonstrável até 11/12. A equipa aceita, altera ou rejeita cada uma por **comentários no GitHub**, através de [`duvidas.md`](duvidas.md), que junta todas as questões em aberto com um ID `DV-nn` e as regras de resposta. A decisão final fica registada em `duvidas.md`; as specs citam o `DV-nn` na secção 5.1 do `requirements.md` e, se a decisão mudar a arquitetura, num ADR curto (ver `Documentation/adr/README.md`, "ADR ou DD?"). Algumas questões já têm outra resposta nas branches `feat-*`; ver 4.1.
 
 | ID | Questão | Proposta | Porquê |
 |---|---|---|---|

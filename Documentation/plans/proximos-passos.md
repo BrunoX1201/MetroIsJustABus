@@ -13,7 +13,7 @@ Plano curto do que falta antes de cada pessoa começar a sua primeira funcionali
 | 5 | Plataforma: `backend/shared` (`@metro/shared`) e CI com PostgreSQL e RabbitMQ (tarefas P-F1 e P-F2 do plano da equipa). | Gonçalo | Um backend importa `@metro/shared`; um teste de integração `SELECT 1` passa no CI. | — |
 | 6 | Verificar a VM de produção: existe? RAM livre? Docker? Se não existir, pedi-la ao DEI Helpdesk. Fase 0 do plano de deployment. | Gonçalo | RAM registada no plano de deployment; decisão entre blue-green e recriação com rollback. | — |
 | 7 | Contratos do Dia 0 em `backend/contracts/`. | Bruno: token e tabela `tickets` · David: modelo de rede e *seed* · Miguel: evento de perturbação | Os 4 contratos em `main`, revistos por quem os consome (tabela "Dependências" do plano da equipa). | 4 (a tabela `tickets` depende de DV-01; o evento depende de DV-03 e DV-09) |
-| 8 | ADR curto sobre o NFR-2 contra o princípio 10, mais uma linha de exceção em `.ai/steering/principles.md`. | João | ADR em `Documentation/adr/` com merge. | DV-05 decidida |
+| 8 | ADR-0001 sobre o NFR-2 contra o princípio 10, mais uma linha de exceção em `.ai/steering/principles.md`, com o prompt ADR do guia (ver `Documentation/adr/README.md`). | João | ADR-0001 em `Documentation/adr/` com merge. | DV-05 decidida |
 | 9 | Marcar o horário da defesa no Inforestudante. | Quem tiver acesso primeiro | Horário marcado e partilhado no grupo. | — |
 
 Os passos 1–4 e 5–6 correm em paralelo. O 7 é o único que espera pelas decisões.
@@ -31,6 +31,8 @@ Cada pessoa abre a sua **primeira funcionalidade** com o guia `2026-12-05-fluxo-
 | Miguel | Registar as decisões e fazer merge do PR das dúvidas até às 10h; contrato do evento | `disruptions` | Spec aprovada até às 13h; testes vermelhos à tarde (prompt 4) |
 
 Na segunda à tarde, cada um passa ao **prompt 4** (testes primeiro) e ao **prompt 5** (uma tarefa de cada vez). As fundações (`accounts-access`, `network-consultation` e a plataforma) têm prioridade de revisão, porque os outros dependem delas.
+
+**ADRs:** a tabela "ADRs em falta" de `Documentation/adr/README.md` tem 10 decisões de arquitetura por registar (D-01 a D-08 do `Requirements.md`, o NFR-2 e as migrações), com dono sugerido e o momento até ao qual cada uma tem de estar escrita: antes da primeira tarefa de código que dependa dela (princípio 21).
 
 ## 3. O que pode correr mal nesta fase
 

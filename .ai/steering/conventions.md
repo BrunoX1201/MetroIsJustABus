@@ -21,7 +21,7 @@ scripts/                # dev runner, smoke test, release manifest, deploy
 .github/workflows/      # CI/CD pipeline
 Documentation/
   Requirements.md       # project-wide requirements (source of FR/NFR/A/Q/D IDs)
-  adr/                  # (planned) architectural decisions
+  adr/                  # architectural decisions (ADR-nnnn); template and backlog in README.md
   evidence/             # AI session log, session records, CI run exports
 ```
 

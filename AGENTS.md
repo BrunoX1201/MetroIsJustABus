@@ -12,7 +12,7 @@ Projeto académico (Automated Software Engineering 2026/27): sistema distribuíd
 
 1. Enunciado oficial: `Automated_Software_Development_Project_Complete.v1.1.pdf`
 2. `Documentation/Requirements.md`: IDs FR/NFR/A/Q/D. Ignora tudo o que estiver em `Documentation/deprecated/`.
-3. `.ai/steering/`: `product.md`, `tech-stack.md`, `conventions.md`, `principles.md`
+3. `.ai/steering/`: `product.md`, `tech-stack.md`, `conventions.md`, `principles.md`. Os ADR aceites em `Documentation/adr/` registam decisões de arquitetura e as exceções ao *steering* (cada exceção fica também referida no próprio princípio).
 4. Especificações por funcionalidade: `.ai/sdd/INDEX.md` (que funcionalidade cobre que FR/NFR) e `.ai/sdd/specs/<funcionalidade>/`
 5. Decisões da equipa sobre as questões em aberto: `Documentation/plans/duvidas.md` (`DV-nn`). Se uma dúvida ainda estiver "por decidir", não inventes a resposta: pergunta.
 6. Planos da entrega final: `Documentation/plans/` (divisão da equipa, deployment, próximos passos)
@@ -70,6 +70,7 @@ docker compose --profile container down
 ## Regras obrigatórias
 
 - Não inventes regras de negócio. Se o enunciado, os requisitos e a spec não decidirem uma questão, pára e pergunta (princípio 22).
+- Não tomes decisões de arquitetura sem ADR (princípio 21). Se uma tarefa depender de um ADR que ainda está "por escrever" na tabela de `Documentation/adr/README.md`, pára e diz qual.
 - Não alteres testes nem critérios de aceitação para os pôr a passar sem justificação registada e aprovação humana (princípio 20).
 - Reporta resultados de comandos só se os executaste; o que não correu diz-se que não correu.
 - Contratos primeiro: nenhuma interface entre serviços muda sem mudar antes o OpenAPI ou o JSON Schema do evento (princípio 4).
