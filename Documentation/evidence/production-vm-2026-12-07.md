@@ -6,6 +6,7 @@
 - Saída HTTPS para GitHub e GHCR confirmada. SSH acessível. Fuso `Europe/Lisbon`; `unattended-upgrades` ativo. Bootstrap `deploy/vm/bootstrap.sh` executado sem erros.
 - Firewall `ufw` ativa; regras anteriores devem ser revistas antes de expor a aplicação.
 - O ambiente GitHub `production` existe, tem *required reviewers* com `prevent_self_review=true` e política de deployment apenas para `main` (API pública do GitHub). Os valores dos segredos não podem ser inspecionados.
-- Não havia PostgreSQL, RabbitMQ, proxy ou contentores da aplicação em execução na VM. Não foi realizado deployment nem ensaio de restore nesta sessão.
+- Não havia PostgreSQL, RabbitMQ, proxy ou contentores da aplicação em execução na VM. Não foi realizado deployment nem restore de dados reais nesta sessão.
 - O script de inicialização PostgreSQL foi executado num contentor descartável `postgres:17-alpine` com valores de teste. Foram criadas e consultadas as três bases; o contentor foi parado após a verificação.
+- Num segundo contentor descartável foi criado um registo de teste na base Core, feito `pg_dump -Fc`, criado outro banco, executado `pg_restore` e confirmado o valor restaurado (`42`). O contentor foi parado após o ensaio.
 - Capacidade abaixo dos 4 GiB/20 GiB recomendados para blue-green e Grafana: usar recriação com rollback de imagem enquanto a VM não for ampliada.
