@@ -1,0 +1,11 @@
+# Verificação da VM de produção — 07/12/2026
+
+- VM de produção: Ubuntu 24.04.1; capacidade abaixo do mínimo recomendado para duas cores e monitorização. O endereço e os identificadores da VM ficam fora do repositório público.
+- Docker Engine 29.10.0 e Compose v5.8.0; `sudo -u metro docker run --rm hello-world` passou.
+- Runner GitHub registado com label `metro-prod`; serviço ativo e habilitado. O journal confirmou `Connected to GitHub` e `Listening for Jobs`.
+- Saída HTTPS para GitHub e GHCR confirmada. SSH acessível. Fuso `Europe/Lisbon`; `unattended-upgrades` ativo. Bootstrap `deploy/vm/bootstrap.sh` executado sem erros.
+- Firewall `ufw` ativa; regras anteriores devem ser revistas antes de expor a aplicação.
+- O ambiente GitHub `production` existe, tem *required reviewers* com `prevent_self_review=true` e política de deployment apenas para `main` (API pública do GitHub). Os valores dos segredos não podem ser inspecionados.
+- Não havia PostgreSQL, RabbitMQ, proxy ou contentores da aplicação em execução na VM. Não foi realizado deployment nem ensaio de restore nesta sessão.
+- O script de inicialização PostgreSQL foi executado num contentor descartável `postgres:17-alpine` com valores de teste. Foram criadas e consultadas as três bases; o contentor foi parado após a verificação.
+- Capacidade abaixo dos 4 GiB/20 GiB recomendados para blue-green e Grafana: usar recriação com rollback de imagem enquanto a VM não for ampliada.

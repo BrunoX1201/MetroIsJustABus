@@ -2,15 +2,20 @@ const frontendBindAddress = process.env.FRONTEND_BIND_ADDRESS;
 const frontendHost = frontendBindAddress && frontendBindAddress !== '0.0.0.0'
   ? frontendBindAddress
   : '127.0.0.1';
-const frontendBaseUrl = `http://${frontendHost}:8080`;
+const frontendBaseUrl = (process.env.SMOKE_BASE_URL || `http://${frontendHost}:8080`).replace(/\/$/, '');
 
-const endpoints = [
+const directEndpoints = [
   ['http://127.0.0.1:3001/health', 'core-api'],
   ['http://127.0.0.1:3002/health', 'validation-service'],
   ['http://127.0.0.1:3003/health', 'notification-service'],
+];
+const proxyEndpoints = [
   [`${frontendBaseUrl}/health`, 'frontend'],
   [`${frontendBaseUrl}/api/health`, 'core-api'],
+  [`${frontendBaseUrl}/api/notifications/health`, 'notification-service'],
+  [`${frontendBaseUrl}/api/validations/health`, 'validation-service'],
 ];
+const endpoints = process.env.SMOKE_BASE_URL ? proxyEndpoints : [...directEndpoints, ...proxyEndpoints];
 
 for (const [url, service] of endpoints) {
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
