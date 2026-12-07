@@ -92,7 +92,7 @@ Com vários alvos, faz-se a união, sem repetidos.
 - **Deduplicação por `eventId`:** o consumidor regista os `eventId` processados antes de confirmar e ignora os repetidos (princípio 8; convenções).
 - **Versão:** o consumidor guarda a última `version` processada por `disruptionId` e ignora um evento com `version` menor ou igual. Assim, um `registered` que chegue depois de um `updated` não repõe dados antigos.
 - **Tolerância:** o produtor valida contra o schema (estrito, `additionalProperties: false`). O consumidor ignora campos que não conheça, para que acrescentar um campo opcional seja compatível com a versão 1. Uma mudança incompatível cria `schemaVersion` 2 e ficheiros novos; os ficheiros da v1 nunca se editam de forma incompatível (princípio 5).
-- Um evento que não valide contra o schema é rejeitado pelo consumidor para a *dead-letter*, sem *requeue*.
+- Um evento a que falte um campo obrigatório, ou com um valor que viola o schema, é rejeitado pelo consumidor para a *dead-letter*, sem *requeue*. Campos desconhecidos não tornam um evento inválido para o consumidor (ver o ponto anterior): o consumidor valida com `additionalProperties` ignorado. Um `eventType` ou `schemaVersion` que o consumidor não conhece também vai para a *dead-letter*.
 
 ## Exemplos
 
