@@ -45,8 +45,15 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 - Como se representa a **ordem das paragens** de uma linha (FR-1) e os **tipos de dia** (`weekday`/`saturday`/`sunday`, e o que acontece nos feriados: DV-11).
 - Como se guardam as horas: instante UTC, ou hora local de serviço convertida de `Europe/Lisbon`; o que acontece na mudança de hora (DV-11).
 - Se horários e viagens são versionados e como uma perturbação se sobrepõe ao plano sem o apagar (ADR-0006, D-05). Afeta as tabelas, por isso decide-se antes do contrato.
-- **Seed** com IDs fixos: as 3 linhas, as 12 paragens e as viagens, cada uma com o UUID literal e o nome. Os testes dos outros usam estes IDs.
-- **Por resolver:** o plano pede viagens "para hoje e amanhã". Um *seed* com datas fixas deixa de ter viagens de hoje no dia seguinte, e os testes que dependem disso falham sem ninguém ter mudado nada. O contrato diz como o *seed* garante que há sempre viagens no dia corrente (ex.: viagens derivadas de um horário por tipo de dia).
+- **Seed com os horários reais do Metrobus** (DV-11), a partir dos ficheiros JSON que o Miguel tem: `stops.json` e um ficheiro de viagens por tipo de dia (ex.: `trips-Dom.json`). São 5 linhas (U1, U2 e U3 urbanas; S1 e S2 suburbanas), 39 paragens e, só ao domingo, 264 viagens. O contrato tem uma tabela com os **IDs fixos** (UUID literal e nome) das linhas, das paragens e de algumas viagens que os outros usam nos testes, e não precisa de listar todas as viagens.
+- As viagens derivam do horário do tipo de dia, por isso existem em qualquer data, e os testes não deixam de funcionar quando o dia muda.
+- **O que os ficheiros têm e o contrato tem de tratar** (verificado em `stops.json` e `trips-Dom.json` a 7/12):
+  - os IDs da origem não são UUID (`"271"`, `"s1-Dom-0-224"`) e as paragens têm um código (`cbr_mm029`). As convenções pedem UUID v7: o contrato diz como se geram os UUID fixos e se o código da origem se guarda numa coluna própria;
+  - cada viagem refere as paragens **pelo nome**, não pelo ID (todos os nomes coincidem com `stops.json` e não há nomes repetidos);
+  - `dayType` vem como `"Dom"`: o contrato diz como os valores da origem correspondem a `weekday`, `saturday` e `sunday`;
+  - há horas **depois das 24:00** (até `25:13:28`). Pertencem ao dia de serviço em que a viagem começou, e são hora local do dia seguinte: `25:13` de sábado é `01:13` de domingo, que no último domingo de março não existe. É aí que se aplica a regra da DV-11 para a mudança de hora;
+  - as horas têm segundos (`05:51:18`); cada viagem tem `direction` (`P-S`/`S-P`) e `finalDestination`; cada paragem tem coordenadas e a lista das suas linhas; cada linha tem um tipo (`urbana`/`suburbana`).
+- **Por resolver:** onde ficam os ficheiros no repositório e como entram na base (migração ou *script* de *seed*); de onde vêm os horários e a que data correspondem (fica escrito no contrato e no relatório).
 - Regras de uso: as outras funcionalidades leem e podem criar chaves estrangeiras para estas tabelas; só o dono as altera, sempre por migração nova; funções de serviço exportadas, se houver (convenções: um módulo não importa o *repository* de outro).
 
 ### `tickets.md` (Bruno)

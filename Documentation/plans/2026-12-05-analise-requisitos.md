@@ -76,4 +76,4 @@ A ordem segue o `product.md` (consulta primeiro, depois bilhética e validação
 
 FR-22 está em Should como funcionalidade completa, mas o mínimo (papel `staff` obrigatório e autoria gravada) é necessário logo no registo de perturbações (Must), porque a 9.1 pede "pessoal autorizado" e "autoria".
 
-A rede, horários e viagens iniciais entram por **seed** (migração com dados fictícios), para que a bilhética e a validação não esperem pelas ferramentas do pessoal.
+A rede, horários e viagens iniciais entram por **seed**, para que a bilhética e a validação não esperem pelas ferramentas do pessoal. Desde a DV-11 (7/12), o *seed* usa a **rede e os horários reais do Metrobus** (linhas, paragens e horas de passagem), em vez de dados inventados. Passageiros, bilhetes, preços (FD-03), validações e perturbações continuam fictícios. Isto não contraria o pressuposto A-08 ("dados fictícios"), cujo objetivo é a privacidade: os horários são informação pública e não têm dados pessoais. O relatório deve dizer de onde vêm os horários.
