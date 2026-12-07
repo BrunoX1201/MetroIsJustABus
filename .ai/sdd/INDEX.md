@@ -1,0 +1,49 @@
+# Índice das especificações (SDD)
+
+Painel das funcionalidades especificadas em `.ai/sdd/specs/`. **Não é fonte de verdade:** a verdade de cada funcionalidade está nos seus ficheiros. Atualizar este índice no mesmo PR que muda o estado de uma spec.
+
+**Regras de organização** (PL5, PL6, PL7 e livro de Fontoura, secção 3.1):
+
+- **Uma pasta por funcionalidade, não por requisito.** Cada funcionalidade agrupa os FR/NFR de `Documentation/Requirements.md` que se implementam e testam juntos. Cada FR tem **exatamente um** dono principal nesta tabela. Os NFR transversais (NFR-3, NFR-6) aplicam-se a todas, mas têm uma funcionalidade onde são demonstrados.
+- Cada pasta tem **cinco ficheiros**: `requirements.md`, `design.md`, `tasks.md`, `review.md` (PL6) e `validation.md` (PL7). Os modelos estão em `.ai/sdd/templates/`.
+- O cabeçalho de cada ficheiro diz que **requisitos do projeto cobre** (`**Requisitos do projeto cobertos:** FR-…`). Tem de coincidir com esta tabela.
+- Os IDs internos usam a sigla da funcionalidade: `REQ-<sigla>-nn`, `TASK-<sigla>-nn`. Os `AC-nn`, `FD-nn`, `DD-nn` e `OQ-n` são locais à pasta.
+- Ordem de trabalho: `requirements` → `design` → `tasks` → `review` → (aprovação humana) → testes vermelhos → implementação → `validation`. **Sem código antes de `tasks.md` revisto.**
+
+## Funcionalidades
+
+| # | Pasta | Sigla | Dono (sugestão) | Requisitos do projeto cobertos | Fluxo da 9.1 | Depende de | Prioridade |
+|---|---|---|---|---|---|---|---|
+| 1 | `accounts-access` | ACC | Bruno | FR-18; NFR-5; FR-22 (base: papéis `passenger`/`staff`, `requireRole`, tabela `audit_log`) | — (pré-requisito de Compra) | — (fundação) | Must |
+| 2 | `network-consultation` | NET | David | FR-1, FR-2, FR-3 | Consulta da operação (parte do plano) | — (fundação: plataforma do Core, modelo de rede e *seed*) | Must |
+| 3 | `ticket-purchase` *(existe, PR #1)* | TP | Bruno | FR-9 (catálogo para o passageiro), FR-10, FR-11; NFR-3 (compra), NFR-7 | Compra | `accounts-access` (só para a web; a API usa o JWT interino FD-04) | Must |
+| 4 | `disruptions` | DIS | Miguel | FR-4, FR-6, FR-7, FR-8 | Registo de perturbação; Consulta da operação | `network-consultation` (modelo e *seed*), `accounts-access` (papel `staff`) | Must |
+| 5 | `ticket-validation` | VAL | João | FR-12, FR-13, FR-14; NFR-2, NFR-4 | Validação | `ticket-purchase` (tabela `tickets`), `network-consultation` (viagens) | Must |
+| 6 | `notifications` | NOT | Miguel | FR-19, FR-20, FR-21; NFR-1; NFR-3 (eventos) | Notificação | `disruptions` (contrato do evento) | Must (FR-20: Should) |
+| 7 | `occupancy-usage` | OCC | João | FR-15, FR-16, FR-17 | — | `ticket-validation` | Should |
+| 8 | `staff-management` | STF | David | FR-5, FR-9 (gestão do catálogo pelo pessoal), FR-22 (consulta da auditoria), FR-23 | — | `network-consultation`, `accounts-access` | Should (FR-23 extra: Could) |
+| 9 | `observability` | OBS | Gonçalo | NFR-6, NFR-8 | Todos (correlação entre serviços) | Plataforma (fora do SDD, ver plano de deployment) | Should |
+
+Verificação de cobertura: FR-1 a FR-23 e NFR-1 a NFR-8 aparecem todos pelo menos uma vez. Os FR divididos entre duas pastas (FR-9 e FR-22) indicam a parte de cada uma.
+
+O trabalho de plataforma (CI, VMs, produção blue-green, segredos) não é uma funcionalidade do produto e segue `Documentation/plans/2026-12-05-plano-deployment.md`. Só a parte observável pelo utilizador ou pela operação (NFR-6, NFR-8) tem spec própria.
+
+## Estado
+
+Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `review.md`) · `aprovado` (decisões FD/DD confirmadas pela equipa) · `feito` (só em `validation.md`: AC do alvo mínimo a passar com comandos registados).
+
+| Pasta | requirements | design | tasks | review | validation |
+|---|---|---|---|---|---|
+| `accounts-access` | — | — | — | — | — |
+| `network-consultation` | — | — | — | — | — |
+| `ticket-purchase` | revisto | revisto | revisto | revisto (FD-04, FD-05 confirmadas; restantes por decidir) | — |
+| `disruptions` | — | — | — | — | — |
+| `ticket-validation` | — | — | — | — | — |
+| `notifications` | — | — | — | — | — |
+| `occupancy-usage` | — | — | — | — | — |
+| `staff-management` | — | — | — | — | — |
+| `observability` | — | — | — | — | — |
+
+## Trabalho anterior
+
+As branches `feat-*` (PRs #3–#13) foram uma tentativa sem planeamento e foram fechadas sem merge a 06/12. As specs **não partem desse código**. As respostas dadas nessa conversa às questões em aberto estão guardadas como sugestões em `Documentation/plans/2026-12-05-analise-requisitos.md`, secção 4.1.

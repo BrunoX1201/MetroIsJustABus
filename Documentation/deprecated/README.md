@@ -1,0 +1,1 @@
+The contents on this folder are probably deprecated. The submitted file for the milestone 1, is in /Documentation
