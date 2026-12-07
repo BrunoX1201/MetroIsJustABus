@@ -21,9 +21,10 @@
 | R-05 | No primeiro rascunho do `design.md`, o tipo era validado **antes** de procurar a chave de idempotência. Uma repetição depois de o tipo sair de venda devolveria `422` em vez do resultado original, o que viola REQ-TP-04 e FD-07. | IA (auto-revisão do rascunho) | **Aceitar** | O fluxo foi reordenado: (1) procurar a chave, (2) transação. Acrescentou-se AC-14 para o cobrir. |
 | R-06 | O rascunho do `design.md` respondia `401` a um token válido com outro papel. As convenções definem `403` para esse caso. | IA (auto-revisão) | **Aceitar** | Corrigido em REQ-TP-08, `design.md` §3/§6 e TASK-TP-06. |
 | R-07 | AMB-1 deixa em aberto se a deduplicação se aplica a um pedido repetido ou a todas as compras do mesmo bilhete. | IA | **Aceitar FD-05** | A chave identifica uma operação de um passageiro. Uma chave nova permite-lhe comprar outro bilhete do mesmo tipo. AC-05 e AC-13 verificam este âmbito. |
-| R-08 | "*conditions of use*" (S-2) não tem significado operacional definido. Um critério como "o bilhete respeita as condições de uso" seria impossível de testar. | IA | **Adiar** | Nesta funcionalidade fica apenas texto descritivo; as regras executáveis pertencem a Q-02 e à validação. |
-| R-09 | DD-04 (migrações no arranque) é incompatível com o *blue-green* planeado em produção, porque as duas cores executariam migrações. | IA | **Adiar** | Aceitável em dev/CI. Rever ao especificar o deployment de produção; as migrações devem ser *backward compatible* (convenções). |
+| R-08 | "*conditions of use*" (S-2) não tem significado operacional definido. Um critério como "o bilhete respeita as condições de uso" seria impossível de testar. | IA | **Adiar** | Nesta funcionalidade fica apenas texto descritivo; as regras executáveis pertencem a Q-02 e à validação. Fechado a 7/12: as regras são as da DV-01 e aplicam-se em `ticket-validation`. |
+| R-09 | DD-04 (migrações no arranque) é incompatível com o *blue-green* planeado em produção, porque as duas cores executariam migrações. | IA | **Adiar** | Aceitável em dev/CI. Rever ao especificar o deployment de produção; as migrações devem ser *backward compatible* (convenções). A 7/12 passou para o ADR-0010 (migrações com *blue-green*), segundo a nota da DV-14. |
 | R-10 | Inicialmente ponderou-se publicar `ticket.purchased` através do *outbox* (princípio 6), mas nenhum requisito desta funcionalidade precisa de um consumidor. | IA | **Rejeitar** a introdução agora (DD-05) | O PL6 pede que não se acrescentem componentes desnecessários. Volta a ser considerado com a ocupação e as notificações. |
+| R-20 | A proposta D-Q02 calculava o `expired` só na validação. A carteira mostraria como `active` um passe já caducado até alguém o tentar validar. | IA (Claude, análise das dúvidas no PR #15, 6/12) | **Aceitar** — Equipa (DV-01) | FD-09, REQ-TP-12 e AC-16: `expires_at` gravado na ativação e `expired` calculado na leitura, sem o gravar (decisão de Bruno Sampaio, 7/12). |
 
 ### Decisões da TP-01 registadas em 5 de dezembro de 2026
 
@@ -32,7 +33,23 @@
 | FD-04 | **Aceitar** — Gonçalo Silva | JWT interino para testar a compra e a carteira pela API com identidades de teste. Os testes emitem os tokens. O login e a integração no browser ficam em FR-18 e TP-14. |
 | FD-05 | **Aceitar** — Gonçalo Silva | A chave é única por passageiro. A mesma chave e os mesmos dados devolvem a resposta original. Com dados diferentes, a mesma chave devolve `409`. Uma nova chave permite uma nova compra. |
 
-A TP-01 fica parcialmente concluída. A decisão sobre FD-01 a FD-03, FD-06 a FD-08 e DD-01 a DD-07 fica para a revisão da equipa.
+A 5 de dezembro, a TP-01 ficou parcialmente concluída. Ficou concluída a 7 de dezembro (tabela seguinte).
+
+### Decisões da TP-01 registadas em 7 de dezembro de 2026 (DV-14)
+
+A equipa aceitou as decisões restantes no PR #15 (`Documentation/plans/duvidas.md`, DV-14). Votos: Bruno (comentário) e Miguel; João, Gonçalo e David sem resposta, que pela regra do prazo contam como concordância com a recomendação.
+
+| ID | Decisão | Âmbito |
+|---|---|---|
+| FD-01 | **Aceitar** — Equipa (DV-14) | Uma aquisição emite exatamente um bilhete. |
+| FD-02 | **Aceitar** — Equipa (DV-14) | O bilhete nasce `issued`. Fica como está porque a DV-01 escolheu a opção A. |
+| FD-03 | **Aceitar** — Equipa (DV-14) | Catálogo inicial por migração (200, 550 e 3000 cêntimos, EUR). Fica como está pela DV-01; acrescentou-se só que a duração dos passes conta a partir da 1.ª validação. |
+| FD-06 | **Aceitar** — Equipa (DV-14) | Pagamento simulado, sempre aprovado, sem dados de pagamento (DV-07). |
+| FD-07 | **Aceitar** — Equipa (DV-14) | A repetição devolve `201` e o mesmo corpo, com `Idempotency-Replayed: true`. |
+| FD-08 | **Aceitar** — Equipa (DV-14) | `Idempotency-Key` com 8–128 caracteres `[A-Za-z0-9_-]`. |
+| FD-09 | **Aceitar** — Bruno Sampaio (DV-01) | `expired` calculado na leitura e nunca gravado. Decisão nova de 7/12; fica confirmada pela aprovação do PR que a introduz. |
+| DD-01 a DD-03, DD-05 a DD-07 | **Aceitar** — Equipa (DV-14) | Ver `design.md` §5. |
+| DD-04 | **Aceitar** — Equipa (DV-14), com nota | Válida em dev/CI. Em produção com *blue-green*, as duas versões partilham a base de dados: as migrações têm de ser compatíveis com a versão anterior (*expand/contract*), e o modo de execução fica no ADR-0010. |
 
 ## 2. Matriz de rastreabilidade
 
@@ -49,6 +66,7 @@ A TP-01 fica parcialmente concluída. A decisão sobre FD-01 a FD-03, FD-06 a FD
 | S-5; NFR-3/4; princípios 10, 11 | REQ-TP-09 | `withTransaction`; mapeamento de erros de ligação → `503`; *timeouts* | TP-03, TP-11 | AC-12: `503` + `Retry-After`; depois da recuperação, 1 bilhete |
 | S-7; FR-23; NFR-5, NFR-6 | REQ-TP-10 | `ticket_purchases` sem eliminação; logs JSON sem token | TP-04, TP-08 | AC-02 (linha de aquisição com instante UTC); inspeção dos logs no `validation.md` |
 | S-3; aplicação web (p. 8) | REQ-TP-11 | Vista "Bilhetes" | TP-14 (bloqueada) | — (bloqueado por OQ-5) |
+| DV-01, DV-02; FR-10; FD-09 | REQ-TP-12 | `tickets.status`, `activated_at`, `expires_at`; estado efetivo calculado na leitura (§3) | TP-04, TP-05, TP-09 | AC-16: o passe caducado aparece `expired` e a base de dados continua `active` |
 
 **Verificação feita:**
 
