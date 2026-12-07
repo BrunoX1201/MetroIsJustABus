@@ -21,7 +21,7 @@ São as únicas dependências reais entre funcionalidades (plano da equipa, "Dep
 | Token de autenticação | `auth-token.md` | `accounts-access` (Bruno) | todas; revêem João (token de serviço da validação) e Miguel | DV-07, DV-10 | por escrever |
 | Modelo de rede e *seed* | `network-model.md` | `network-consultation` (David) | `ticket-validation` (João), `disruptions` (Miguel), `staff-management` (David) | DV-11; ADR-0006 (versionamento, D-05), que depende de DV-03 | por escrever |
 | Bilhete | `tickets.md` | `ticket-purchase` (Bruno) | `ticket-validation` (João) | DV-01, DV-02 | por escrever |
-| Evento de perturbação | `events/disruption.*.v1.schema.json` + `events/README.md` | `disruptions` (Miguel) | `notifications` (Miguel); como o dono é o mesmo, revê David (par de revisão do Miguel) | DV-03, DV-09 | por escrever |
+| Evento de perturbação | `events/disruption.*.v1.schema.json` + `events/README.md` | `disruptions` (Miguel) | `notifications` (Miguel); como o dono é o mesmo, revê David (par de revisão do Miguel) | DV-03, DV-09 | em PR |
 
 Valores de "Estado": `por escrever` · `em PR` (com ligação) · `aceite` · `alterado` (com ligação ao PR da alteração).
 
