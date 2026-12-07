@@ -174,6 +174,8 @@ Os caminhos são os da web (`/api/v1/...`); o backend monta `/v1/...`. A forma e
 | AC-22 | REQ-DIS-10 | **Dado** um evento confirmado no *outbox* e um evento escrito numa transação abortada, **quando** o *relay* corre, **então** só o primeiro chega a uma fila ligada a `metro.events` com routing key `disruption.registered`, com o mesmo `eventId`, e fica com `published_at` preenchido. **E**, se o *relay* for parado antes de publicar e reiniciado, o evento confirmado é publicado. |
 | AC-23 | REQ-DIS-10 | **Dado** o RabbitMQ parado, **quando** `ST1` regista uma perturbação com `K6`, **então** recebe `201` e o evento fica no *outbox* sem `published_at`. **E**, depois de o RabbitMQ voltar, o evento é publicado sem novo pedido nem reinício do `core-api`. |
 | AC-24 | REQ-DIS-13 | **Dado** AC-07 e AC-11 concluídos para a mesma perturbação, **quando** se leem as linhas de `audit_log` dessa perturbação por ordem de instante, **então** há 3 linhas, com versões 1, 2 e 3 no estado novo em JSON, e os autores `ST1`, `ST2`, `ST1`. |
+| AC-25 | REQ-DIS-14 | **Dado** `ST1` com sessão iniciada na web, **quando** regista na página "Perturbações" um atraso de 10 min em `L1` e a primeira tentativa falha por erro de rede depois de chegar ao Core, e a página repete o pedido, **então** a lista da página mostra a perturbação uma vez, com versão 1, e a base tem 1 perturbação (a repetição usou a mesma chave). **E**, depois de "Terminar" na página, a perturbação aparece como terminada. |
+| AC-26 | REQ-DIS-15 | **Dado** o atraso de AC-01, **quando** um visitante sem conta abre a página da viagem `T1` na data `D`, **então** vê a indicação de atraso de 10 min, as horas planeadas e as horas previstas. **E**, depois de o pessoal terminar o atraso antes de `dep(T1,D)`, a mesma página mostra só o plano. |
 
 Teste "Registo de perturbação" da §9.1: AC-01, AC-07 e AC-11 (alvo, intervalo, efeito, autoria e versão). Teste "Consulta da operação" da §9.1, parte desta funcionalidade: AC-13 e AC-19. Cenários de falha: AC-02, AC-03, AC-05, AC-08, AC-09, AC-21, AC-22, AC-23.
 
@@ -190,7 +192,7 @@ Teste "Registo de perturbação" da §9.1: AC-01, AC-07 e AC-11 (alvo, intervalo
 | ID | Questão | Bloqueia? |
 |---|---|---|
 | OQ-1 | Uma viagem cancelada aceita validações de bilhetes? Decide `ticket-validation` (João). Sugestão enviada: não acrescentar a regra (aceitar), para a transação da validação não depender das perturbações. | Não bloqueia esta funcionalidade. |
-| OQ-2 | Como se expandem os alvos no *payload* do evento (ex.: que `tripIds` leva uma perturbação de linha, e que `lineIds` leva um encerramento de paragem). Decide-se no contrato do evento (prompt C). | Sim: REQ-DIS-09 até o contrato ser aceite. |
+| OQ-2 | Como se expandem os alvos no *payload* do evento (ex.: que `tripIds` leva uma perturbação de linha, e que `lineIds` leva um encerramento de paragem). Decidido no contrato do evento (`backend/contracts/events/README.md`, "Expansão dos alvos", PR #18). | Sim: REQ-DIS-09 até o PR #18 ser aceite. |
 | OQ-3 | Assinatura da função da vista efetiva (FD-09), a combinar com o David. | Sim: REQ-DIS-11 até estar no `design.md` ou no ADR-0006. |
 | OQ-4 | ADR-0003, ADR-0005 (dono: Miguel) e ADR-0006 (David com Miguel) estão "por escrever" em `Documentation/adr/README.md`. | Sim: as tarefas de mensageria, *outbox* e vista efetiva (princípio 21). Não bloqueia a spec. |
 

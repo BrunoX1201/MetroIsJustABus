@@ -37,7 +37,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `accounts-access` | — | — | — | — | — |
 | `network-consultation` | — | — | — | — | — |
 | `ticket-purchase` | revisto | revisto | revisto | revisto (FD-04, FD-05 confirmadas; restantes por decidir) | — |
-| `disruptions` | rascunho | — | — | — | — |
+| `disruptions` | rascunho | rascunho | rascunho | — | — |
 | `ticket-validation` | — | — | — | — | — |
 | `notifications` | — | — | — | — | — |
 | `occupancy-usage` | — | — | — | — | — |
