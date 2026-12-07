@@ -58,7 +58,7 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 
 ### `tickets.md` (Bruno)
 
-- A tabela `tickets` (base em `ticket-purchase/design.md` §2), com `status` alargado aos estados de DV-01 e `journeys_used`, e as transições de estado permitidas.
+- A tabela `tickets` (base em `ticket-purchase/design.md` §2), com `status`, `journeys_used`, `activated_at` e `expires_at`, e as transições de estado permitidas. Pela DV-01, `activated_at` e `expires_at` são preenchidos na 1.ª validação; `expires_at` só existe nos passes com duração. A coluna `status` guarda só `issued`/`active`/`exhausted`. O `expired` é **calculado, não gravado**: a API devolve `expired` quando `expires_at` ≤ hora do Core (DV-02), tanto na validação como na leitura da carteira (FR-10). É a mesma abordagem da FD-06 de `disruptions`; assim nunca há dois valores que discordem.
 - A função `ticketsService.consumeForValidation(tx, ticketId, at)`: entradas, resultado (aceite, ou recusado com um código de motivo estável), erros, e o facto de correr dentro da transação de quem chama. É a única forma de `ticket-validation` mudar o estado de um bilhete.
 - O significado de `at`: hora do validador, do Core ou com tolerância (DV-02).
 - **Por resolver:** quem implementa a função. O plano deixa em aberto se é um REQ novo em `ticket-purchase` ou uma tarefa de `ticket-validation`. O contrato diz quem.
