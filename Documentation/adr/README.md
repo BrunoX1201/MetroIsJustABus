@@ -42,12 +42,12 @@ Números já atribuídos, para que pessoas a trabalhar em paralelo não escolham
 |---|---|---|---|---|---|---|
 | 0001 | A chamada validation-service → Core faz uma tentativa com prazo de 3 s, sem *retry* automático com outra chave e sem *circuit breaker*; quem repete é o cliente de validação, com a mesma chave. Exceção ao princípio 10. | NFR-2; princípio 10; análise E-3 | João | DV-05 | 1.ª tarefa de código de `ticket-validation` | por escrever |
 | 0002 | Monorepositório com web e três backends implantáveis separadamente. | D-01 | Gonçalo | — | — (já implementado: registo posterior) | por escrever |
-| 0003 | HTTP/JSON para consultas e decisões de validação; RabbitMQ para notificações e projeções. | D-02 | Miguel | — | 1.ª tarefa de mensageria (`@metro/shared/events`) | por escrever |
+| 0003 | HTTP/JSON para consultas e decisões de validação; RabbitMQ para notificações e projeções. | D-02 | Miguel | — | 1.ª tarefa de mensageria (`@metro/shared/events`) | em PR |
 | 0004 | Dados privados por serviço; a autoridade sobre validação e consumo de direitos fica no Core, na mesma transação. | D-03; FR-13, FR-14; NFR-4 | João | — | 1.ª tarefa de código de `ticket-validation` | por escrever |
-| 0005 | *Outbox* transacional no Core, *relay* e consumidores idempotentes. | D-04; NFR-3, NFR-4 | Miguel | — | Tarefa do *outbox* em `disruptions` | por escrever |
+| 0005 | *Outbox* transacional no Core, *relay* e consumidores idempotentes. | D-04; NFR-3, NFR-4 | Miguel | — | Tarefa do *outbox* em `disruptions` | em PR |
 | 0006 | Horários e condições dos bilhetes versionados; as perturbações sobrepõem-se ao plano sem o apagar. | D-05; FR-4, FR-23; NFR-7 | David (com Miguel) | DV-03 | Migrações do modelo de rede em `network-consultation` | por escrever |
 | 0007 | Pagamento e validador simulados. | D-06; FR-10, FR-12 | Bruno | DV-07 | Tarefa de pagamento em `ticket-purchase` | por escrever |
-| 0008 | Notificações fora do caminho crítico de consulta e validação. | D-07; NFR-1 | Miguel | — | 1.ª tarefa de código de `notifications` | por escrever |
+| 0008 | Notificações fora do caminho crítico de consulta e validação. | D-07; NFR-1 | Miguel | — | 1.ª tarefa de código de `notifications` | em PR |
 | 0009 | Chaves de idempotência ligadas ao *payload* e garantidas por restrições únicas: repetir devolve o original; a mesma chave com dados diferentes é conflito. | D-08; FR-11, FR-14, FR-21 | Bruno | — | Tarefa de idempotência em `ticket-purchase` | por escrever |
 | 0010 | Como correm as migrações em produção com *blue-green*: quem as executa, como se garante uma única execução e como se verifica o *rollback* para a versão anterior. Restrição já fixada: migrações sempre compatíveis com a versão anterior. | Plano de deployment; `ticket-purchase` DD-04 e R-09 | Gonçalo | — | Primeiro deploy *blue-green* em produção | por escrever |
 
