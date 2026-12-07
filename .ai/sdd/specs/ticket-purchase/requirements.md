@@ -1,6 +1,6 @@
 # Requisitos — Aquisição de bilhetes (`ticket-purchase`)
 
-**Estado:** rascunho revisto (PL6), 2026-11-24. Serve de base a `design.md`, `tasks.md` e à implementação no PL7.
+**Estado:** rascunho revisto (PL6), 2026-11-24. Atualizado a 2026-12-07 com as decisões da equipa DV-01, DV-02, DV-07, DV-12, DV-14, DV-15 e DV-16 (`Documentation/plans/duvidas.md`). Serve de base a `design.md`, `tasks.md` e à implementação no PL7.
 **Fonte autoritativa:** enunciado v1.1 (`Automated_Software_Development_Project_Complete.v1.1.pdf`), secção *Technical Description – MetroIsJustABus* (pp. 7–8) e *Communication and Integration* (pp. 8–9).
 **Contexto do projeto:** `Documentation/Requirements.md` (IDs FR/NFR/A/Q/D) e `.ai/steering/*.md`.
 
@@ -29,8 +29,8 @@ Classificação usada em cada requisito, igual à de `Documentation/Requirements
 |---|---|---|
 | Criação de conta, login e emissão de tokens | FR-18 (funcionalidade própria) | Esta funcionalidade depende dela; ver FD-04. |
 | Gestão do catálogo pelo pessoal (criar, alterar preço, retirar da venda) | FR-9, parte "gestão operacional" | O catálogo é carregado por migração (FD-03). |
-| Validação, ativação, expiração e consumo de viagens | FR-12 a FR-14, Q-02 | O bilhete emitido fica no estado `issued` (FD-02). |
-| Reembolso, cancelamento e transferência | Q-02 | Só com decisão explícita. |
+| Validação, ativação e consumo de viagens | FR-12 a FR-14; DV-01, DV-02 (`ticket-validation`) | O bilhete emitido fica no estado `issued` (FD-02). As transições `issued` → `active` → `exhausted` e o preenchimento de `activated_at`/`expires_at` pertencem a `ticket-validation`. Esta funcionalidade só calcula o `expired` ao ler a carteira (FD-09, REQ-TP-12). |
+| Reembolso, cancelamento e transferência | DV-01 | Reembolsos e transferências ficam excluídos pela DV-01. Cancelamento: só com decisão explícita. |
 | Pagamento real | A-05, D-06 | Não está no âmbito do produto. |
 | Eventos (`ticket.purchased`) e notificações | FR-21 | Nenhum consumidor precisa deles agora (ver design §5). |
 
@@ -45,7 +45,7 @@ Classificação usada em cada requisito, igual à de `Documentation/Requirements
 | S-5 | p. 8: "*…handle communication failures without causing unintended effects, such as issuing the same ticket…*" | Idempotência |
 | S-6 | p. 9: "*Appropriate handling of retries and duplicate messages or operations*" | Idempotência e concorrência |
 | S-7 | p. 8: "*Historical information may be relevant for understanding previous system activity*" | Histórico de aquisições |
-| S-8 | p. 7: "*Ticket validity may depend on the type of ticket, its current state…*" | O bilhete tem estado (o modelo de estados fica em Q-02) |
+| S-8 | p. 7: "*Ticket validity may depend on the type of ticket, its current state…*" | O bilhete tem estado (o modelo de estados é o da DV-01) |
 
 ## 3. Atores, entradas, saídas e dependências
 
@@ -62,13 +62,13 @@ Classificação usada em cada requisito, igual à de `Documentation/Requirements
 | ID | Lacuna/ambiguidade | Tratamento |
 |---|---|---|
 | AMB-1 | "*issuing the same ticket*" (S-5) pode ser lido de duas formas: (a) a mesma **operação** repetida; (b) dois bilhetes do mesmo tipo comprados pelo mesmo passageiro. | FD-05: a deduplicação é feita **por operação** (chave de idempotência). Duas compras distintas do mesmo tipo são legítimas. |
-| AMB-2 | O enunciado não diz que estados tem um bilhete, quando é ativado nem quando expira. | Q-02 continua aberta. FD-02: o bilhete nasce `issued`; as transições pertencem à validação. |
-| AMB-3 | "*conditions of use*" (S-2) não está definido. | Nesta funcionalidade fica um texto descritivo (`description`) no tipo. As regras executáveis ficam em Q-02. |
+| AMB-2 | O enunciado não diz que estados tem um bilhete, quando é ativado nem quando expira. | Q-02 fechada pela DV-01: `issued` → `active` (1.ª validação) → `exhausted` (viagens esgotadas) ou `expired` (fim da duração, contada a partir da 1.ª validação). FD-02: o bilhete nasce `issued`; as transições pertencem a `ticket-validation`. FD-09: o `expired` é calculado, não gravado. |
+| AMB-3 | "*conditions of use*" (S-2) não está definido. | Nesta funcionalidade fica um texto descritivo (`description`) no tipo. As regras executáveis são as da DV-01 e aplicam-se em `ticket-validation`. |
 | AMB-4 | Não se diz se a compra exige conta. | Resolvido pelo pressuposto A-01 do projeto (sim) e por S-3 ("*associated with their account*"). |
 | AMB-5 | Pagamento: real ou simulado? | Resolvido por A-05/D-06: simulado. FD-06 define o comportamento. |
 | AMB-6 | Pode comprar-se mais do que um bilhete por operação? | FD-01: um bilhete por aquisição (como em `Requirements.md` §9.1). |
-| AMB-7 | Se o preço mudar entre a consulta e a compra, que preço se cobra? | OQ-2, em aberto. Até haver decisão cobra-se o preço vigente no momento da compra (não bloqueia o PL7, porque o catálogo não muda nesta funcionalidade). |
-| AMB-8 | Durante quanto tempo se guardam as chaves de idempotência? | OQ-3 (ligada a Q-07). Até haver decisão guardam-se indefinidamente, junto com o registo da aquisição. |
+| AMB-7 | Se o preço mudar entre a consulta e a compra, que preço se cobra? | Fechada pela DV-15 (OQ-2): cobra-se o preço vigente no momento da compra; o cliente não envia o preço. |
+| AMB-8 | Durante quanto tempo se guardam as chaves de idempotência? | Fechada pela DV-12 (OQ-3): guardam-se indefinidamente, junto com o registo da aquisição. |
 | AMB-9 | Como se autentica o passageiro antes de FR-18 existir? | FD-04, decisão interina registada em `review.md` §1; OQ-5. |
 
 ## 5. Pressupostos e decisões
@@ -81,6 +81,7 @@ Classificação usada em cada requisito, igual à de `Documentation/Requirements
 - **D-05 / NFR-7**: o bilhete guarda a versão do tipo que foi adquirida.
 - **D-08**: a chave de idempotência fica ligada ao conteúdo do pedido; a mesma chave com dados diferentes é conflito.
 - **Princípios 7 e 12**: idempotência obrigatória; dinheiro em cêntimos inteiros.
+- **Decisões da equipa** (`Documentation/plans/duvidas.md`, 7/12): DV-01 (tipos de bilhete e ciclo de vida), DV-02 (conta a hora do Core), DV-07 (conta obrigatória e pagamento simulado), DV-12 (nada se apaga), DV-14 (FD/DD desta spec aceites), DV-15 (preço vigente na compra) e DV-16 (sem limite de bilhetes por passageiro).
 
 ### 5.2. Decisões desta funcionalidade
 
@@ -89,13 +90,14 @@ O estado de confirmação da equipa está em [`review.md` §1](review.md#decisõ
 | ID | Decisão | Justificação |
 |---|---|---|
 | FD-01 | Cada aquisição emite exatamente um bilhete. | Simplifica a idempotência e coincide com `Requirements.md` §9.1. |
-| FD-02 | Um bilhete acabado de emitir tem `status = "issued"`. Nenhuma outra transição é definida aqui. | Evita inventar o ciclo de vida que Q-02 deixa em aberto. |
-| FD-03 | O catálogo inicial é carregado por migração e tem três tipos fictícios, iguais aos do frontend de demonstração: viagem simples (200 cêntimos, 1 viagem), passe diário (550 cêntimos, 24 h), passe mensal (3000 cêntimos, 30 dias). Moeda `EUR`. | A gestão pelo pessoal está fora do âmbito; os dados mantêm-se coerentes com a demo existente. **Os valores são fictícios e não são regras do enunciado.** |
+| FD-02 | Um bilhete acabado de emitir tem `status = "issued"`. Nenhuma outra transição é definida aqui. | O ciclo de vida é o da DV-01; as transições a partir de `issued` pertencem a `ticket-validation`. |
+| FD-03 | O catálogo inicial é carregado por migração e tem três tipos fictícios, iguais aos do frontend de demonstração: viagem simples (200 cêntimos, 1 viagem), passe diário (550 cêntimos, 24 h), passe mensal (3000 cêntimos, 30 dias). Nos passes, a duração conta a partir da 1.ª validação e as viagens são ilimitadas (DV-01). Moeda `EUR`. | A gestão pelo pessoal está fora do âmbito; os dados mantêm-se coerentes com a demo existente. **Os valores são fictícios e não são regras do enunciado.** |
 | FD-04 | **Interina:** o `core-api` aceita `Authorization: Bearer <JWT>` assinado com HS256 e um segredo de configuração (`AUTH_JWT_SECRET`). Usa a claim `sub` (UUID do passageiro) e `role = "passenger"`. A emissão de tokens fica fora do âmbito: os testes geram os seus próprios tokens. | Segue as convenções (JWT, `userId` lido do token) sem implementar FR-18. O formato pode mudar quando FR-18 for especificado (OQ-5). |
 | FD-05 | A idempotência tem como âmbito o par (passageiro, `Idempotency-Key`). | Dois passageiros com a mesma chave não interferem um com o outro; uma chave não serve para descobrir operações de terceiros. |
 | FD-06 | O pagamento simulado é sempre aprovado e não recolhe dados de pagamento. Fica registado o montante, a moeda e `paymentMethod = "simulated"`. | Cumpre A-05. Não se recolhem dados financeiros. |
 | FD-07 | Uma repetição bem-sucedida devolve o **mesmo** código (`201`) e o **mesmo** corpo da resposta original, com o cabeçalho `Idempotency-Replayed: true`. | Para o cliente, o resultado é igual ao original; o cabeçalho torna a repetição observável nos testes e nos logs. |
 | FD-08 | A chave `Idempotency-Key` tem de ter entre 8 e 128 caracteres de `[A-Za-z0-9_-]`. O frontend gera um UUID por intenção de compra. | Formato verificável e suficiente para UUIDs. |
+| FD-09 | O estado `expired` é **calculado, não gravado**. A coluna `status` guarda `issued`, `active` ou `exhausted`. Ao ler a carteira, um bilhete `active` com `expires_at` menor ou igual ao instante atual do Core é devolvido como `expired`. Ler a carteira não escreve na base de dados. | Acréscimo da DV-01: a carteira nunca mostra como ativo um passe caducado. Com um só valor de referência (`expires_at`) não há dois estados que possam discordar; é a mesma abordagem da FD-06 de `disruptions`. A hora é a do Core (DV-02). Decisão de Bruno Sampaio, 7/12. |
 
 ## 6. Requisitos da funcionalidade
 
@@ -112,6 +114,7 @@ O estado de confirmação da equipa está em [`review.md` §1](review.md#decisõ
 | REQ-TP-09 | A aquisição é atómica: o registo da aquisição e a emissão do bilhete ou ficam ambos persistidos, ou nenhum fica. Se a base de dados estiver indisponível, o pedido termina com `503` e `Retry-After`. Uma repetição posterior com a mesma chave conclui a operação no máximo uma vez. | E — S-5; NFR-3, NFR-4; princípio 11 | Must |
 | REQ-TP-10 | Cada aquisição fica registada sem eliminação: passageiro, chave, resumo do conteúdo, tipo e versão, montante, moeda, método de pagamento e instante UTC. Os logs da operação incluem os identificadores da aquisição e do bilhete, mas nunca o token nem dados pessoais. | E — S-7; FR-23; NFR-5, NFR-6; princípio 13 | Should |
 | REQ-TP-11 | A aplicação web deve permitir ao passageiro autenticado ver o catálogo, comprar e ver a carteira através da API (em vez do estado local da demonstração), reutilizando a mesma chave quando repete uma compra que falhou. | E — S-3; aplicação web para passageiros (p. 8) | Should — **bloqueado por FR-18/OQ-5** |
+| REQ-TP-12 | A lista e o detalhe dos bilhetes devolvem o estado efetivo (FD-09) e os campos do ciclo de vida: `journeysUsed`, `activatedAt` e `expiresAt` (`activatedAt` e `expiresAt` são `null` até à 1.ª validação; `expiresAt` só existe nos tipos com duração). Consultar a carteira não altera nenhum bilhete. | D — DV-01, DV-02; FD-09; FR-10 | Must |
 
 ## 7. Cenários de aceitação
 
@@ -139,6 +142,7 @@ Dados comuns a todos os cenários:
 | AC-12 | REQ-TP-09 | **Dado** que a base de dados está inacessível, **quando** `P1` compra com `K4`, **então** recebe `503` com `Retry-After`. **E**, depois de a base de dados recuperar, **quando** `P1` repete o pedido com `K4`, **então** recebe `201`, sem `Idempotency-Replayed`, e tem exatamente 1 bilhete. |
 | AC-13 | REQ-TP-04, FD-05 | **Quando** `P1` e `P2` compram com a mesma chave `K5`, **então** cada um recebe `201` com um bilhete diferente (2 bilhetes no total). |
 | AC-15 | REQ-TP-08 | **Dado** um token com assinatura válida e não expirado, mas com `role` diferente de `passenger`, **quando** é feito o pedido de compra, **então** recebe `403` (Problem Details) e não é criado nenhum bilhete. |
+| AC-16 | REQ-TP-12 | **Dado** dois bilhetes de passe diário de `P1`, ambos com `status = 'active'` na base de dados, um com `expires_at` 1 minuto antes do instante atual e outro com `expires_at` 1 hora depois (estado preparado diretamente na base de dados, porque a ativação pertence a `ticket-validation`), **quando** `P1` pede `GET /api/v1/me/tickets` e o detalhe de cada bilhete, **então** o primeiro vem com `status = "expired"` e o segundo com `status = "active"`, ambos com o `expiresAt` guardado. **E** na base de dados os dois continuam com `status = 'active'`. |
 
 ## 8. Requisitos não funcionais aplicáveis
 
@@ -151,8 +155,8 @@ Dados comuns a todos os cenários:
 
 | ID | Questão | Bloqueia? |
 |---|---|---|
-| OQ-1 | Ciclo de vida do bilhete: ativação, expiração, consumo (Q-02). | Não bloqueia esta funcionalidade; bloqueia a validação. |
-| OQ-2 | Que preço se cobra se o catálogo mudar entre a consulta e a compra? Deve o cliente enviar o preço esperado? | Não (o catálogo não muda nesta funcionalidade). |
-| OQ-3 | Durante quanto tempo se guardam as chaves e aquisições (Q-07)? | Não. |
-| OQ-4 | Há limite de bilhetes por passageiro? O enunciado não o refere, por isso nada se impõe. | Não. |
-| OQ-5 | Definir o formato definitivo da autenticação e da emissão de tokens quando se especificar FR-18. | Sim: **REQ-TP-11** (frontend) fica bloqueado até haver login. |
+| OQ-1 | Ciclo de vida do bilhete: ativação, expiração, consumo (Q-02). | **Fechada (DV-01):** ver AMB-2, FD-09 e REQ-TP-12. |
+| OQ-2 | Que preço se cobra se o catálogo mudar entre a consulta e a compra? Deve o cliente enviar o preço esperado? | **Fechada (DV-15):** o preço vigente no momento da compra; o cliente não envia o preço. |
+| OQ-3 | Durante quanto tempo se guardam as chaves e aquisições (Q-07)? | **Fechada (DV-12):** guardam-se indefinidamente. |
+| OQ-4 | Há limite de bilhetes por passageiro? O enunciado não o refere, por isso nada se impõe. | **Fechada (DV-16):** sem limite. |
+| OQ-5 | Definir o formato definitivo da autenticação e da emissão de tokens quando se especificar FR-18. | Resolve-se na spec de `accounts-access` e no contrato do token (`backend/contracts/auth-token.md`), sem voto (`duvidas.md`). Até haver login, **REQ-TP-11** (frontend) continua bloqueado. |
