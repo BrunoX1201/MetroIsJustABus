@@ -13,6 +13,7 @@ COPY frontend/ frontend/
 RUN npm run build --workspace frontend
 
 FROM nginx:stable-alpine
-COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+ENV CORE_API_UPSTREAM=core-api:3001 NOTIFICATIONS_UPSTREAM=notification-service:3003
+COPY frontend/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 80
