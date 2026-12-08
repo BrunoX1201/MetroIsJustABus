@@ -14,9 +14,7 @@ A consulta da rede e o plano original pertencem a `network-consultation` (NET). 
 
 ### Estado das decisões
 
-FR-1 a FR-3, D-05, as convenções do projeto e a fundação do Dia 0 são a base registada no projeto. A análise e o rascunho de requisitos NET foram aceites para PL6. A proposta das oito tabelas, a topologia do seed e os refinamentos técnicos foram aceites como base para redigir este documento. O esquema de oito tabelas mantém-se nesta revisão do contrato. A alternativa de cinco tabelas está proposta no ADR-0006. O esquema, os índices e os dados concretos ficam **em revisão pelos consumidores**. As decisões do PR #15 são as registadas em [`duvidas.md` em main](https://github.com/BrunoX1201/MetroIsJustABus/blob/main/Documentation/plans/duvidas.md).
-
-As cinco tabelas previstas no Dia 0 representam a rede e as passagens concretas. As três adicionais dão identidade própria à versão do horário recorrente, às suas passagens e à revisão de uma viagem. Isto permite ligar cada revisão ao horário que lhe deu origem e conservar o mesmo `tripId` para quem referencia a viagem.
+David adotou o modelo de oito tabelas após a [segunda revisão de Miguel no PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20#issuecomment-7525895865). O [ADR-0006](../../Documentation/adr/0006-versioned-schedules-and-operational-overlays.md) regista a decisão técnica submetida à aprovação da equipa. O esquema separa os horários recorrentes das ocorrências concretas, reduz os discriminadores e as verificações entre linhas e preserva as referências e os UUIDs já definidos.
 
 ## Esquema PostgreSQL
 
@@ -49,7 +47,7 @@ Todas as FKs são sem cascata na eliminação ou na alteração das chaves refer
 | `trip_stop_times` | `trip_version_id` | `uuid` | Sim | Sem default | FK para `trip_versions(id)`. |
 | `trip_stop_times` | `stop_id` | `uuid` | Sim | Sem default | FK para `stops(id)`. |
 | `trip_stop_times` | `position` | `integer` | Sim | Sem default | `CHECK (position > 0)`. |
-| `trip_stop_times` | `planned_at` | `timestamptz` | Sim | Sem default | Instante concreto de passagem prevista. |
+| `trip_stop_times` | `planned_at` | `timestamptz(0)` | Sim | Sem default | Instante concreto de passagem prevista. |
 | `schedule_versions` | `schedule_id` | `uuid` | Sim | Sem default | UUID v7 da identidade lógica do horário, partilhado pelas revisões. |
 | `schedule_versions` | `line_id` | `uuid` | Sim | Sem default | FK para `lines(id)`. |
 | `schedule_versions` | `source_trip_id` | `text` | Sim para importados | Sem default | ID original integral em todas as revisões do horário importado. Pode ser nulo em horários criados no Core. |
@@ -58,11 +56,12 @@ Todas as FKs são sem cascata na eliminação ou na alteração das chaves refer
 | `schedule_versions` | `version` | `integer` | Sim | Sem default | `CHECK (version > 0)`. |
 | `schedule_versions` | `day_variant` | `text` | Sim | Sem default | Domínio DV-11: `CHECK (day_variant IN ('weekday', 'saturday', 'sunday'))`. |
 | `schedule_versions` | `time_zone` | `text` | Sim | Sem default | `CHECK (time_zone = 'Europe/Lisbon')` (DV-11). |
-| `schedule_versions` | `is_current` | `boolean` | Sim | `false` | Estado da revisão publicada. |
+| `schedule_versions` | `effective_from` | `date` | Sim | Sem default | Primeira data de serviço abrangida. |
+| `schedule_versions` | `published_at` | `timestamptz` | Na publicação | Sem default | Instante UTC; nulo enquanto estiver em rascunho. |
 | `schedule_stop_times` | `schedule_version_id` | `uuid` | Sim | Sem default | FK para `schedule_versions(id)`. |
 | `schedule_stop_times` | `stop_id` | `uuid` | Sim | Sem default | FK para `stops(id)`. |
 | `schedule_stop_times` | `position` | `integer` | Sim | Sem default | `CHECK (position > 0)`. |
-| `schedule_stop_times` | `local_time` | `time(0) without time zone` | Sim | Sem default | Hora local recorrente ao segundo, inferior a `24:00:00`. |
+| `schedule_stop_times` | `local_time` | `time(0) without time zone` | Sim | Sem default | Hora local recorrente ao segundo. `CHECK (local_time < TIME '24:00:00')`. |
 | `schedule_stop_times` | `day_offset` | `smallint` | Sim | `0` | `CHECK (day_offset >= 0)`. |
 | `trip_versions` | `trip_id` | `uuid` | Sim | Sem default | Parte da FK composta para `trips`. |
 | `trip_versions` | `schedule_version_id` | `uuid` | Sim | Sem default | Parte da FK composta para `schedule_versions`. |
@@ -92,7 +91,7 @@ Todas as FKs são sem cascata na eliminação ou na alteração das chaves refer
 
 A importação agrupa percursos pela linha, sentido e sequência completa de IDs de paragem. O catálogo corrente em `line_stops` guarda uma sequência por percurso, reutilizável pelas variantes semanais. `pattern_no` é local à linha e ao sentido. As versões guardam as próprias passagens por posição para conservar o percurso publicado perante alterações ao catálogo. Sentido e destino de uma versão de viagem são recuperáveis pela sua versão de horário.
 
-A operação de publicação verifica na transação que cada horário lógico conserva a linha e o ID original e que um ID original importado pertence a um único `schedule_id` em todo o histórico. A verificação e a escrita são serializadas pelo identificador original para impedir associações concorrentes a horários diferentes. A importação resolve previamente os nomes das passagens contra o catálogo e conserva IDs e códigos. `stops.lines` é derivável dos percursos e `isSuburbanOnly` dos tipos das linhas que servem a paragem. Os campos de origem evitam usar nomes editáveis como chaves. A associação por horário e data, validada pelas FKs compostas, impede transferir uma identidade concreta para outra data ou outro horário lógico.
+A operação de publicação verifica na transação que cada horário lógico conserva a linha, a variante semanal e o ID original e que um ID original importado pertence a um único `schedule_id` em todo o histórico. A verificação e a escrita são serializadas pelo horário lógico e, para importados, também pelo identificador original para impedir associações concorrentes incompatíveis. A importação resolve previamente os nomes das passagens contra o catálogo e conserva IDs e códigos. `stops.lines` é derivável dos percursos e `isSuburbanOnly` dos tipos das linhas que servem a paragem. Os campos de origem evitam usar nomes editáveis como chaves. A associação por horário e data, validada pelas FKs compostas, impede transferir uma identidade concreta para outra data ou outro horário lógico.
 
 ### Diagrama entidade-relacionamento
 
@@ -116,6 +115,8 @@ erDiagram
         text source_trip_id
         text direction
         text final_destination
+        date effective_from
+        timestamptz published_at
     }
     TRIPS {
         uuid schedule_id
@@ -127,33 +128,39 @@ erDiagram
 
 As relações de `TRIP_VERSIONS` com `TRIPS` e `SCHEDULE_VERSIONS` correspondem às FKs compostas acima.
 
-## Versionamento e representação temporal
+## Identidades e publicação (NET OQ-5)
 
-- `trips.id` é o `tripId` público e permanece estável entre revisões. A primeira revisão usa `version = 1`. Uma nova revisão recebe um identificador e um número de versão próprios e novas passagens. A criação publica a versão e as passagens na mesma transação.
-- Uma revisão publicada conserva a sua versão de horário, data de serviço, sequência e horas. Uma revisão de horário conserva a sua variante, fuso e passagens recorrentes. A publicação altera a marca de vigência e o respetivo `updated_at`, mantendo os dados históricos do plano. As perturbações aplicam-se sobre esse plano.
-- Dois **índices únicos parciais** impõem na BD o limite de uma revisão com `is_current = true` por identidade: um em `schedule_versions (schedule_id)` e outro em `trip_versions (trip_id)`, ambos com o predicado `WHERE is_current`.
-- A troca de revisão vigente é atómica. Na mesma transação, a escrita desmarca a revisão anterior, marca a nova e termina com exatamente uma revisão vigente. A unicidade parcial garante o máximo de uma mesmo com escritas concorrentes. Caso haja conflito, a transação não publica uma revisão parcial.
-- `is_current` identifica a revisão publicada como vigente. A escolha da versão aplicável a uma data de serviço, incluindo publicação futura, continua em aberto.
-- `local_time` é uma hora de relógio no fuso de `schedule_versions.time_zone`. `day_offset` é o número de dias de calendário a somar à data local de referência da partida. Uma passagem às `00:10` com `day_offset = 1` ocorre no dia local seguinte ao da referência.
-- `service_date` é uma data de calendário. `planned_at`, `created_at` e `updated_at` representam instantes. O Core apresenta os instantes em UTC, em ISO 8601 com `Z`. A data de referência mais `day_offset` determina a data civil usada na conversão. Em `Europe/Lisbon`, uma hora inexistente em março avança uma hora e uma hora repetida em outubro usa a primeira ocorrência (DV-11). A associação da data de referência à data de serviço e à data pedida numa consulta por paragem permanece em aberto (OQ-3). Durante o projeto, as revisões, passagens e referências históricas são preservadas (DV-12).
+| Identidade | Coluna | Estabilidade |
+|---|---|---|
+| Horário recorrente | `schedule_versions.schedule_id` | UUID lógico, comum a todas as revisões do horário de uma variante semanal e independente da data de ocorrência. A série é mantida pelo Core; cada revisão tem FK própria a partir do plano concreto. |
+| Viagem concreta | `trips.id` | UUID público da ocorrência, estável para o par `(schedule_id, service_date)`. |
+| Versão do horário | `schedule_versions.id` | UUID interno da revisão, referenciado por `trip_versions.schedule_version_id` para recuperar o horário exato. |
+| Versão da viagem | `trip_versions.id` | UUID interno da revisão concreta, pai das passagens previstas dessa revisão. |
 
-O calendário recorrente usa `weekday` de segunda a sexta-feira, `saturday` ao sábado e `sunday` ao domingo. Os feriados seguem a variante semanal normal, sem variantes especiais (DV-11).
+As chaves e FKs compostas suportam as quatro identidades. Dois horários da mesma linha e sentido com a mesma partida conservam UUIDs lógicos distintos e produzem duas ocorrências distintas na mesma data. O Core garante a existência de pelo menos uma revisão completa para cada ocorrência que persiste.
+
+- Para cada horário lógico da variante aplicável, selecionar a versão com `published_at IS NOT NULL` e maior `effective_from <= service_date`. Uma versão publicada para data futura entra em vigor nessa data.
+- A publicação normal rejeita `effective_from` anterior à data civil em Lisboa no momento de publicar. A publicação e a materialização são coordenadas por horário lógico para ordenar escritas concorrentes e obter uma revisão consistente. O índice parcial único rejeita uma segunda publicação para o mesmo horário e vigência. Uma repetição da publicação já confirmada pode devolver a revisão existente, preservando-a.
+- Uma publicação e as suas passagens ficam confirmadas em conjunto. O plano publicado e a respetiva vigência conservam-se com as versões anteriores. Se for revista uma viagem concreta, a nova revisão e as suas passagens são publicadas numa transação com o mesmo `tripId`, um novo ID interno e a FK para a versão de horário efetivamente usada. `trip_versions.is_current` seleciona o plano concreto publicado e a troca é atómica. A política de revisão automática de ocorrências existentes permanece pendente.
+
+## Data de serviço e representação temporal (NET OQ-3)
+
+A data de serviço é a data de calendário original da ocorrência, inclusive quando a primeira passagem ou parte do percurso ocorre depois da meia-noite. A variante deriva dessa data: `weekday` de segunda a sexta-feira, `saturday` ao sábado e `sunday` ao domingo. Os feriados seguem a variante semanal normal (DV-11).
+
+A importação representa cada hora estendida por `day_offset` (quociente inteiro de horas por 24) e `local_time` (hora módulo 24, minutos e segundos). O Core soma o desvio em dias de calendário à data de serviço e converte a hora civil no fuso `Europe/Lisbon`. Em março, uma hora inexistente avança uma hora. Em outubro, uma hora repetida usa a primeira ocorrência (DV-11). Os instantes concretos são persistidos e apresentados ao segundo em UTC, em ISO 8601 com `Z`.
+
+A consulta por linha e data seleciona pela data de serviço. A consulta por paragem e data seleciona as passagens previstas pela data civil local, usando o intervalo UTC entre a meia-noite local desse dia e a meia-noite local seguinte. Para descobrir ocorrências ainda por materializar numa pesquisa por paragem, consideram-se as datas de serviço candidatas dadas pelos desvios das passagens, seguidas de filtragem pelo instante convertido. Isso inclui passagens com origem no dia de serviço anterior.
 
 ## Materialização a pedido pelo Core
 
-**Proposta de desenho para revisão.** D0 e D1 dão dados imediatos para CI e demonstração. Para qualquer data coberta pelo calendário semanal, uma operação interna do Core obtém ou materializa as ocorrências dos horários aplicáveis. A proposta não fixa novos endpoints.
+1. Obter uma ocorrência existente pela chave `(schedule_id, service_date)` ou resolver pelo seu UUID se este já for conhecido. A data de serviço determina a variante semanal.
+2. Para criar uma ocorrência, verificar a janela de admissão e selecionar a revisão publicada aplicável por vigência. Criar a identidade concreta em UUID v7, preservando os UUIDs já definidos para as ocorrências de referência.
+3. Na mesma transação, persistir a ocorrência, a primeira revisão concreta com a referência exata ao horário e todas as passagens previstas. A restrição única da ocorrência arbitra pedidos concorrentes. A tentativa concorrente recupera a ocorrência confirmada e devolve o mesmo `tripId`. Uma falha reverte a escrita completa.
+4. Entregar o UUID concreto depois da confirmação. O Core pode preparar a ocorrência a partir do horário lógico e data para o fluxo do validador, mesmo sem consulta pública anterior. A preparação e a atribuição do contexto são decididas com João. Uma vez atribuído, o UUID é resolvido no Core; o UUID por si só é insuficiente para reconstruir uma ocorrência desconhecida.
 
-1. Determinar a variante semanal da data de serviço e selecionar a revisão publicada de cada horário lógico com início de vigência mais recente anterior ou igual à data pedida. A marca `is_current` do esquema atual é insuficiente para essa seleção. O campo de vigência e o procedimento de publicação serão consolidados após a revisão do [ADR-0006](../../Documentation/adr/0006-versioned-schedules-and-operational-overlays.md) e de OQ-5.
-2. Usar a identidade do horário lógico e a data de serviço como chave da ocorrência recorrente. Os UUIDs concretos já definidos no seed são preservados. Para as restantes ocorrências, o Core atribui um UUID v7 na primeira materialização. Partidas à mesma hora com horários lógicos distintos conservam identidades distintas.
-3. Na mesma transação, selecionar a revisão aplicável, gravar a identidade e a revisão concreta com a referência exata ao horário e gravar todas as passagens calculadas com `Europe/Lisbon`, `day_offset` e as regras de DV-11. A seleção tem de ser consistente com publicações concorrentes. A unicidade da ocorrência arbitra duas materializações simultâneas. Em caso de conflito, recuperar a ocorrência confirmada e devolver o mesmo `tripId`. Uma falha reverte a escrita completa.
-4. Persistir a ocorrência antes de comunicar o `tripId` a um consumidor. O Core resolve posteriormente o identificador por leitura. Um UUID desconhecido não fornece os dados necessários para reconstruir uma ocorrência.
-5. Conservar as revisões e as respetivas passagens. Uma revisão publicada mantém o horário de que derivou. As correções às ocorrências existentes exigem uma nova revisão com o mesmo `tripId`, segundo a política ainda por acordar em OQ-5. A vista efetiva sobrepõe perturbações ao plano original (DV-03).
+A criação de novas ocorrências fica limitada a uma janela móvel por data de serviço. Com a data civil de Lisboa como referência, uma opção é `[hoje − N, hoje + M]`, inclusiva, para acomodar operações recentes e consultas futuras. Uma opção mais restrita limita o recuo ao necessário para passagens da madrugada com data de serviço anterior e dimensiona o avanço pelo horizonte de consulta. Uma opção com recuo mais amplo permite preparar ocorrências atrasadas ou recuperar operações recentes, caso a validação precise desse fluxo. David deve acordar N e M com os consumidores, incluindo o recuo necessário para a consulta por paragem e para o validador.
 
-A preparação do contexto do validador pode usar a mesma operação interna a partir da data e horário ou selecionar uma ocorrência já materializada. O modo de atribuição de contexto deve ser acordado com **João**. A decisão de validação continua a resolver o `tripId` no Core, sem depender de uma consulta pública anterior e segundo DV-05.
-
-Acordar com **Miguel** como expandir perturbações sem data de fim. Uma lista finita de `tripIds` não representa todas as ocorrências futuras. Uma opção é manter os `lineIds` ou `stopIds` como alcance persistente, aplicar a perturbação às viagens materializadas depois e limitar a enumeração de viagens ao alcance finito acordado. As implicações para subscrições por viagem ficam em revisão.
-
-Comparada com um job, a materialização a pedido evita depender de uma janela pré-calculada, com custo adicional na primeira consulta. Comparada com a criação pelo pessoal, cobre o calendário sem intervenção manual. A equipa deve rever o custo de consultas amplas e a retenção dos registos gerados (DV-12).
+O calendário permite calcular o plano semanal para qualquer data com uma versão aplicável. A janela separa essa cobertura da criação de um UUID concreto. As viagens existentes são consultáveis fora da janela, com o seu histórico. Para datas fora da janela sem ocorrência persistida, a apresentação de uma previsão sem UUID concreto e a resposta dos endpoints que exigem esse UUID ficam a especificar. O plano da equipa deve explicitar esta distinção para que a promessa de disponibilidade por data seja verificável. A janela roda com o calendário independentemente das datas do seed e DV-12 continua a exigir a retenção durante o projeto.
 
 ## Dados de origem
 
@@ -182,27 +189,32 @@ As passagens estão estritamente ordenadas na escala horária da origem, sem par
 | Sab | 3 | 7 | 139 | `25:12:28` |
 | Dom | 4 | 8 | 154 | `25:13:28` |
 
-A hora estendida é uma representação da origem. Por exemplo, `24:00:20` de `s1-DU-0-567` em Lobazes corresponde a `local_time = 00:00:20` e `day_offset = 1`. A importação extrai o quociente inteiro de horas por 24 para `day_offset` e mantém a hora módulo 24, minutos e segundos. A variante e o ID continuam a ser os do ficheiro de origem. A regra de inclusão nas consultas continua em OQ-3.
+A hora estendida é uma representação da origem. Por exemplo, `24:00:20` de `s1-DU-0-567` em Lobazes corresponde a `local_time = 00:00:20` e `day_offset = 1`. A importação extrai o quociente inteiro de horas por 24 para `day_offset` e mantém a hora módulo 24, minutos e segundos. A variante e o ID continuam a ser os do ficheiro de origem. Com data de serviço de sexta-feira, `2026-07-10`, essa passagem aparece na consulta de Lobazes no sábado, `2026-07-11`, com `plannedAt = 2026-07-10T23:00:20Z`. No horário `s1-DU-0-595`, a própria partida de Coimbra B é `24:25:00`: para a mesma sexta-feira, conserva `weekday` e converte-se em `2026-07-10T23:25:00Z`, com data civil local de sábado.
 
-## Seed partilhado
+## Seed operacional
 
-Os quatro ficheiros de origem são os JSON de horários do Metrobus fornecidos à equipa por Miguel. A data de recolha ou publicação e o período de vigência original estão por confirmar. As datas de CI são datas de teste.
+O script de seed do Core importa a rede completa dos quatro JSON do Metrobus fornecidos por Miguel. Os originais foram analisados localmente em `metrobus-json-filtrados/`. O local previsto para os originais na implementação é `backend/core-api/seed/metrobus/`. As migrações criam o esquema. O script valida e importa os dados numa transação idempotente, preservando a sequência e a precisão de todas as passagens. A data de publicação e a vigência original do conjunto estão por confirmar. A primeira publicação do seed usa uma data de início de vigência definida para a instalação, independente das datas D0/D1 dos testes. A configuração dessa data e a sua cobertura inicial ficam a acordar por ambiente.
 
-Propõe-se guardar os originais em `backend/core-api/seed/metrobus/`. As migrações criam o esquema. Um script de seed do Core valida os quatro ficheiros e importa a seleção em transação idempotente, segundo as regras desta secção. Na importação, `DU`, `Sab` e `Dom` passam a `weekday`, `saturday` e `sunday`, e os valores `urbana` e `suburbana` passam a `urban` e `suburban`. As passagens são resolvidas pelo nome no catálogo validado, preservando IDs originais, percursos completos, precisão ao segundo e o mapa de UUIDs. Os originais mantêm a sua estrutura e valores.
+| Variante | Linhas | Paragens servidas | Percursos | Entradas de percurso | Horários | Passagens recorrentes |
+|---|---:|---:|---:|---:|---:|---:|
+| DU (`weekday`) | 5 | 39 | 18 | 412 | 459 | 7 461 |
+| Sab (`saturday`) | 5 | 39 | 12 | 258 | 302 | 4 654 |
+| Dom (`sunday`) | 5 | 39 | 10 | 200 | 264 | 4 047 |
+| Total com catálogo deduplicado | 5 | 39 | 18 | 412 | 1 025 | 16 162 |
 
-### Seleção proposta para revisão dos consumidores
-
-O limite de 12 paragens do plano da equipa é incompatível com três linhas e percursos completos. A menor união, escolhendo um percurso por linha entre todas as combinações possíveis, tem 19 paragens (U1/U2/U3). Com os dois sentidos das três linhas, a união tem 22. Propõem-se **U1, U2 e U3, 22 paragens, seis percursos e 18 horários recorrentes**. A seleção usa a primeira partida de cada combinação linha/sentido/variante, com desempate pelo ID original. Mantém as paragens intermédias e as horas da origem. Outros percursos e partidas integram o conjunto completo analisado. As horas do seed têm `day_offset = 0`. Portagem é partilhada por U1 e U2 e Loja de Cidadão por U2 e U3.
+O total de percursos e de entradas do catálogo usa a união das sequências das três variantes. Cada horário tem uma primeira versão com as suas passagens. O seed operacional inicializa o calendário recorrente. As viagens, versões concretas e passagens UTC são criadas pelo Core a pedido. Conjuntos isolados de testes podem importar um subconjunto consistente e fixar o relógio e a vigência para reproduzir cenários, incluindo D0/D1.
 
 ### Mapa de identidades fixas
 
-Para os sufixos numéricos abaixo, o UUID v7 literal é o prefixo `01900000-0000-7000-8000-` seguido do sufixo com 12 algarismos, preenchido à esquerda com zeros. Os nomes de linha do seed usam o código original. As três têm tipo `urban`.
+Para os sufixos numéricos abaixo, o UUID v7 literal é o prefixo `01900000-0000-7000-8000-` seguido do sufixo com 12 algarismos, preenchido à esquerda com zeros. Os nomes de linha do seed usam o código original. U1, U2 e U3 são `urban`. S1 e S2 são `suburban`.
 
 | Código da linha | Sufixo UUID |
 | --- | --- |
 | `U1` | 101 |
 | `U2` | 102 |
 | `U3` | 103 |
+| `S1` | 104 |
+| `S2` | 105 |
 
 | ID original | Código original | Nome | Sufixo UUID |
 | --- | --- | --- | --- |
@@ -229,9 +241,9 @@ Para os sufixos numéricos abaixo, o UUID v7 literal é o prefixo `01900000-0000
 | `275` | `cbr_mm034` | Mercado (asc) | 475 |
 | `276` | `cbr_mm035` | República (asc) | 476 |
 
-### Percursos
+### Percursos de referência
 
-Cada percurso tem `pattern_no = 1` dentro da sua linha e sentido. Com posição `p` iniciada em 1 e número de percurso na tabela `r`, o sufixo de `line_stops.id` é `6000 + 100 × r + p`.
+Cada percurso desta tabela tem `pattern_no = 1` dentro da sua linha e sentido. Com posição `p` iniciada em 1 e número de percurso na tabela `r`, o sufixo de `line_stops.id` é `6000 + 100 × r + p`.
 
 | r | Linha | Sentido | Destino | Sequência de IDs originais |
 | --- | --- | --- | --- | --- |
@@ -242,7 +254,7 @@ Cada percurso tem `pattern_no = 1` dentro da sua linha e sentido. Com posição 
 | 5 | U3 | P-S | República (asc) | 273 → 272 → 271 → 270 → 232 → 274 → 275 → 276 |
 | 6 | U3 | S-P | Coimbra B | 229 → 230 → 231 → 232 → 270 → 271 → 272 → 273 |
 
-### Horários recorrentes
+### Horários recorrentes de referência
 
 A coluna `n` identifica a linha da tabela. Os sufixos são `400 + n` para `schedule_id`, `500 + n` para `schedule_versions.id` e `70000 + 100 × n + p` para `schedule_stop_times.id`. As passagens correspondem posição a posição ao percurso `r`. Os horários estão em `Europe/Lisbon`, com a precisão original.
 
@@ -267,35 +279,39 @@ A coluna `n` identifica a linha da tabela. Os sufixos são `400 + n` para `sched
 | 17 | 5 | `sunday` | `u3-Dom-0-210` | `06:23:00, 06:24:18, 06:25:25, 06:26:38, 06:28:10, 06:29:08, 06:30:31, 06:31:35` |
 | 18 | 6 | `sunday` | `u3-Dom-1-212` | `06:40:00, 06:41:39, 06:43:01, 06:44:07, 06:45:27, 06:46:45, 06:47:51, 06:49:22` |
 
-### Viagens concretas
+### Extensão do mapa de UUIDs
 
-Em CI, usar `D0 = 2026-07-10` (sexta-feira) e `D1 = 2026-07-11` (sábado). Na demonstração, `D0` é a data local de Lisboa escolhida na preparação e `D1` o dia civil seguinte. Materializam-se seis viagens por data, uma de cada percurso, com os horários da variante aplicável. A mesma regra permite preparar outras datas em bases isoladas.
+Os registos das tabelas de referência mantêm os sufixos publicados. Para as 17 paragens restantes usar `200 + ID original numérico`, como no subconjunto original. Para os 12 percursos restantes, atribuir `r = 7…18` por ordem lexicográfica de linha e sentido e ordem numérica lexicográfica da sequência de IDs de paragem. Numa linha e sentido, numerar os novos `pattern_no` consecutivamente a partir de 1, preservando os números existentes. Aplicar a mesma fórmula de `line_stops.id` a cada posição.
+
+Para os 1 007 horários restantes, atribuir `k = 1…1007` ordenando o ID original integral em ordem ASCII. Usar o prefixo de UUID v7 acima e os sufixos `10000 + k` para o horário lógico, `20000 + k` para a primeira versão e `1000000 + 100 × k + p` para a respetiva passagem, com `p` de base 1. Estas fórmulas aplicam-se ao conjunto inicial dos quatro JSON. O mapa produzido fica congelado por chave de origem. Futuros dados e revisões recebem UUIDs v7 próprios sem recalcular atribuições existentes. O Core reutiliza os UUIDs já definidos para as ocorrências concretas de referência sempre que materializa o mesmo par de horário e data; as restantes recebem UUID v7 na primeira materialização.
+
+### Viagens concretas em testes isolados
+
+No conjunto reduzido de CI, usar `D0 = 2026-07-10` (sexta-feira) e `D1 = 2026-07-11` (sábado). Numa demonstração com este conjunto isolado, `D0` é a data local de Lisboa escolhida na preparação e `D1` o dia civil seguinte. Materializam-se seis viagens por data, uma de cada percurso, com os horários da variante aplicável. A mesma regra permite preparar outras datas em bases isoladas.
 
 O UUID v7 de cada viagem concreta é `01900000-0000-7000-8001-AAAAMMDDnn00`, em que `nn` é `n` com dois algarismos e a data é a da viagem do seed. Para a primeira versão usa-se o grupo `8002` com o mesmo sufixo. Para cada passagem concreta usa-se o grupo `8003` e substitui-se `00` pela posição com dois algarismos. Assim, a tabela de horários mais a data dão o mapa integral, com 12 viagens distintas mesmo quando D0 e D1 partilham a variante. Novas revisões operacionais recebem UUIDs próprios.
 
 Por exemplo, `u1-DU-0-854` em D0 corresponde a `01900000-0000-7000-8001-202607100100`, referencia a versão de horário com sufixo `501` e passa em Coimbra B às `2026-07-10T04:05:00Z`, em Casa do Sal às `2026-07-10T04:06:18Z` e em Portagem às `2026-07-10T04:11:04Z`. Em D1, o primeiro horário U1 P-S é `u1-Sab-0-512`, com viagem `01900000-0000-7000-8001-202607110700` e primeira passagem às `2026-07-11T05:05:00Z`.
 
-Na primeira execução, as versões iniciais têm `version = 1` e `is_current = true`. O seed contém 3 linhas, 22 paragens, 74 entradas de percurso, 18 versões de horário, 222 passagens recorrentes, 12 viagens, 12 versões de viagem e 148 passagens concretas.
+Neste conjunto isolado, as versões iniciais têm `version = 1` e as versões concretas publicadas têm `is_current = true`. O conjunto contém 3 linhas, 22 paragens, 74 entradas de percurso, 18 versões de horário, 222 passagens recorrentes, 12 viagens, 12 versões de viagem e 148 passagens concretas.
 
 ### Transação e idempotência
 
-1. A primeira execução insere o conjunto completo numa transação. Uma falha reverte toda a escrita.
-2. Numa repetição, o seed verifica pelos IDs fixos as identidades e os vínculos estáveis das linhas, paragens, horários e viagens, bem como as versões iniciais imutáveis dos horários e das viagens, incluindo as respetivas passagens. A comparação exclui os metadados mutáveis de publicação e atualização. Os nomes de linhas e paragens e a composição e ordem de `line_stops` podem ter mudado legitimamente e ficam fora da comparação com os valores iniciais.
-3. Uma repetição compatível termina sem escritas. Preserva as revisões vigentes e todas as alterações posteriores, incluindo renomeações e entradas de `line_stops` acrescentadas, removidas ou reordenadas. Se a data-base for diferente da inicial ou se uma identidade estável ou versão inicial esperada estiver ausente ou for incompatível, a execução falha sem alterar o estado. As datas das viagens iniciais permitem reconhecer a janela instalada mesmo com UUIDs dependentes da data. Para preparar viagens para uma data-base diferente, usa-se uma nova base isolada de demonstração ou testes.
-4. Se duas inicializações concorrerem sobre uma base vazia, as chaves únicas impedem duplicação. A tentativa em conflito reverte e pode repetir a verificação do conjunto já confirmado.
+1. A primeira execução insere o catálogo completo, as primeiras versões recorrentes publicadas e as passagens numa transação. No arranque inicial, o início de vigência do conjunto define a data a partir da qual o calendário está disponível. O carregamento inicial numa base vazia é distinto da operação normal de publicação.
+2. Numa repetição, o script verifica pelos IDs fixos as identidades, os vínculos estáveis, as versões iniciais imutáveis e as suas passagens. Uma instalação compatível termina sem escritas. Uma instalação incompatível falha integralmente. Nomes editáveis e composição corrente de `line_stops` podem divergir legitimamente da origem; a repetição preserva as alterações operacionais e as revisões posteriores.
+3. As chaves únicas impedem duplicação quando duas inicializações concorrem. A tentativa em conflito reverte e pode verificar o conjunto já confirmado. Datas de referência diferentes para cenários de teste usam bases isoladas.
 
 ## Índices previstos
 
 | Tabela e chave | Predicado | Fundamentação |
 |---|---|---|
-| `schedule_versions (schedule_id)`, único | `is_current` | Impõe uma revisão vigente por horário lógico. |
-| `trip_versions (trip_id)`, único | `is_current` | Impõe uma revisão vigente por viagem. |
-| `trip_versions (line_id, service_date)` | `is_current` | Pesquisa do plano publicado por linha e data de serviço. |
-| `trip_versions (service_date)` | `is_current` | Filtra viagens publicadas quando a pesquisa por paragem usa a data de serviço. |
-| `trip_stop_times (stop_id, trip_version_id)` | — | Liga a paragem às versões selecionadas por data de serviço. |
-| `trip_stop_times (stop_id, planned_at)`, condicional | — | Se a pesquisa usar o dia civil local da passagem, permite filtrar a paragem por intervalo UTC, mantendo a seleção das versões publicadas. |
+| `schedule_versions (schedule_id, effective_from DESC)`, único | `published_at IS NOT NULL` | Impõe uma publicação por horário e vigência e suporta a seleção da mais recente até à data de serviço. |
+| `schedule_versions (line_id, day_variant, schedule_id, effective_from DESC)` | `published_at IS NOT NULL` | Descobre horários publicados de uma linha por variante. |
+| `trip_versions (trip_id)`, único | `is_current` | Impõe uma revisão concreta vigente por viagem. |
+| `trip_versions (line_id, service_date)` | `is_current` | Consulta o plano concreto por linha e data de serviço. |
+| `trip_stop_times (stop_id, planned_at)` | — | Filtra passagens pelo intervalo UTC do dia civil local, associando-as às versões concretas selecionadas. |
 
-Os índices de unicidade por versão e posição já suportam a leitura das passagens ordenadas. A data civil local, caso seja escolhida, converte-se em intervalo entre limites locais de dias consecutivos. A escolha dos índices da pesquisa por paragem depende dessa semântica. A verificação de desempenho usa dados representativos quando a semântica estiver fechada.
+As chaves únicas por versão e posição suportam a leitura ordenada. A chave única em `trips (schedule_id, service_date)` suporta a resolução da ocorrência e a materialização idempotente.
 
 ## Representações JSON para consumidores
 
@@ -365,34 +381,45 @@ Exemplo composto com U3 P-S, Loja de Cidadão, as oito passagens do horário de 
 }
 ```
 
-Para o [PR #18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18), a proposta é manter as etiquetas de linha `{id, code}` e de paragem `{id, name}` e usar `{id, lineId, serviceDate, departureAt, finalDestination}` como etiqueta de viagem concreta, em vez de `dayType` e `departureTime`. Miguel coordena a alteração nos schemas, nos exemplos e no guia dos eventos antes da aceitação da v1. Se a v1 já tiver sido aceite, uma alteração incompatível exige nova versão. O serviço de notificações continua a receber a etiqueta sem consultar o Core.
+### Etiquetas de perturbação e alcance
 
-## Garantias para os consumidores
+As etiquetas de linha e paragem usam `{id, code}` e `{id, name}`. A etiqueta de horário para eventos segue a segunda revisão de Miguel no PR #20. Exemplo do formato da etiqueta.
 
-| Consumidor | Garantia do modelo | Articulação pendente |
+```json
+{
+  "id": "<schedule-uuid>",
+  "lineId": "<line-uuid>",
+  "dayType": "weekday",
+  "departureLocalTime": "07:30:00",
+  "dayOffset": 0,
+  "finalDestination": "Serpins"
+}
+```
+
+O `id` da etiqueta e os `tripIds` do evento referenciam os UUIDs lógicos dos horários recorrentes, distintos do `tripId` da validação, que referencia `trips.id`. A primeira passagem da versão recorrente fornece `departureLocalTime` e `dayOffset`. A etiqueta permite apresentar o horário e destino sem consulta adicional ao Core.
+
+Segundo AMB-1 e FD-02 de `disruptions`, o alvo por viagem é o horário do tipo de dia. O instante UTC da primeira passagem prevista da ocorrência seleciona o efeito no intervalo `[startsAt, min(endsAt, endedAt))` de FD-04, tratando limites superiores ausentes como infinito. Assim, um intervalo que cubra uma partida pode atingir uma só ocorrência. Uma perturbação sem data de fim continua representável por um conjunto finito de UUIDs de horários. Para alvos de linha e paragem, os critérios de FD-02 aplicam-se também às ocorrências materializadas posteriormente. A vista efetiva sobrepõe os efeitos ao plano original segundo DV-03.
+
+A atualização do contrato de eventos é dependência do PR de Miguel, em seguimento do [PR #18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18). Os schemas, exemplos e README existentes ainda usam `departureTime`. Miguel coordena a alteração e o alinhamento de `disruptions` e `notifications`; se a v1 já tiver sido aceite, uma mudança incompatível exige nova versão.
+
+## Garantias e questões pendentes
+
+| Responsável | Garantia ou decisão já tomada | Questão pendente |
 |---|---|---|
-| `ticket-validation` | `tripId` estável no Core, versões recuperáveis e paragens/instantes do plano. A API do Core resolve a referência. DV-01 e DV-02 regem a validação. | Acordar com `occupancy-usage` onde fica a capacidade fixa no modelo (viagem lógica, revisão do plano ou estado operacional próprio). Acordar se o registo da decisão deve guardar a versão consultada. |
-| `disruptions` | IDs de linha, paragem e viagem, sequências e instantes para identificar alvos, preservando o plano original. DV-03 estabelece cancelamento integral > desvio/encerramento > atraso, o maior atraso sobreposto, a lista de paragens não servidas e a validade dos bilhetes já validados. | Acordar o alcance de uma perturbação quando a viagem é revista. A vista efetiva pertence a `disruptions`. |
-| `occupancy-usage` | Identidade estável para associar validações aceites. DV-04 estabelece capacidade fixa e divulgação por nível ao passageiro e por números ao pessoal. | Acordar com `ticket-validation` a origem e a localização da capacidade fixa no modelo, e como se consulta a atividade perante uma revisão. |
-| `staff-management` | Plano anterior recuperável, com retenção durante o projeto (DV-12). A autoria e auditoria das operações seguem DV-10. | Acordar a publicação por data e a eventual reconstrução histórica da topologia como entidade autónoma. |
-
-## Decisões pendentes
-
-- **OQ-3 (NET).** A que data de serviço pertence uma viagem que atravessa a meia-noite ou cuja partida de origem é igual ou superior a 24:00? Se uma passagem ocorrer no dia civil seguinte, em que data deve aparecer na consulta por paragem?
-- **OQ-5 (NET).** Como se seleciona a versão aplicável a uma data de serviço e se tratam publicações futuras, retroativas ou concorrentes para a mesma data? Quando se revê uma viagem já materializada? A regra de início de vigência mais recente é uma proposta do ADR-0006. A topologia histórica exige articulação com `staff-management`.
-- **Validação e perturbações.** Acordar a atribuição do contexto do validador com João e a expansão de perturbações sem fim e o alcance das subscrições por viagem com Miguel.
-- **Revisão do contrato.** Validar com os consumidores o esquema, o seed de 22 paragens e os UUIDs propostos. Designação do revisor PL6 pendente.
-- DV-13 torna o teste de carga com k6 opcional e dispensa metas numéricas adicionais. NFR-6 e NFR-8 continuam a aplicar-se transversalmente com `observability`.
+| David e consumidores | Materialização a pedido, calendário e regras de data e vigência consolidados. | Acordar N e M, a cobertura inicial do seed por ambiente e a resposta das consultas fora da janela para ocorrências por criar. |
+| David, em `staff-management` | Planos e passagens históricos preservados (DV-12). Autoria e auditoria segundo DV-10. | Política de revisão de viagens já materializadas após publicação e eventual histórico próprio da topologia corrente. |
+| João, com `network-consultation` e `occupancy-usage` | Validação e ocupação usam a identidade concreta; o Core recupera o plano e a referência histórica. DV-01, DV-02 e DV-05 regem a validação e DV-04 estabelece capacidade fixa. | Preparação e atribuição do contexto do validador, origem e localização da capacidade fixa e necessidade de guardar a versão do plano usada na validação. |
+| Miguel | Alvos recorrentes de perturbações e respetiva etiqueta definidos. | Atualizar o contrato de eventos e alinhar a expansão de alvos, a vista efetiva e as subscrições por viagem com esta semântica. |
+| Equipa | Decisão técnica adotada pelo responsável. | Revisão do contrato e aprovação formal do ADR no PR, com revisão PL6 das alterações às specs. |
 
 ## Verificações previstas para o contrato
 
-- Conferir o mapa de UUIDs e as contagens. Comparar todas as sequências e horas com os 18 horários originais, incluindo os dois sentidos e as paragens partilhadas.
-- Numa base de teste isolada, usar as viagens reais `s1-DU-1-636` (Corvo → Coimbra B, 25 paragens) e `s1-DU-1-851` (Serpins → Coimbra B, 32 paragens), ambas S1, S-P, `weekday`, com partida às `07:30:00` locais de paragens distintas. Verificar que os dois horários se materializam na mesma data com `tripId` distintos e o mesmo instante de partida. Confirmar que cada viagem conserva todas as paragens e horas da sua sequência de origem, e que o catálogo permite duas sequências com o mesmo número de posição na mesma linha e sentido. Estes dados ficam fora do seed principal.
-- Materializar D0/D1 e verificar as 12 viagens e 148 passagens, incluindo as horas UTC de exemplo. Preparar domingo numa base isolada e verificar os horários `sunday`. Verificar os casos de mudança de hora da spec NET.
-- Verificar a normalização de `24:00:20` e a conservação do ID/variante de origem sem fixar a semântica de consulta pendente.
-- Rejeitar por FK composta uma versão de viagem associada a um horário de outra linha, a outro horário lógico da mesma linha ou a outra data da mesma viagem.
-- Rejeitar uma segunda versão vigente do mesmo horário ou viagem pelo índice parcial. Publicar atomicamente uma nova revisão e verificar uma única versão vigente, o mesmo `tripId` e a preservação da referência e das passagens do plano anterior.
-- Renomear uma paragem, alterar um percurso e publicar uma nova revisão. Repetir o seed da mesma data-base e verificar que termina sem escritas e preserva todas as alterações. Verificar reversão integral após falha, ausência de duplicados com inicializações concorrentes e rejeição de outra data-base na mesma base.
+- Conferir o seed completo com os quatro JSON: contagens, mapa de UUIDs globalmente único, todos os percursos, sequências, horários, destinos e passagens ao segundo. Repetir a instalação e verificar transação, concorrência e preservação de alterações legítimas.
+- Em base isolada, usar `s1-DU-1-636` (Corvo → Coimbra B, 25 paragens) e `s1-DU-1-851` (Serpins → Coimbra B, 32 paragens), ambas S1, S-P, `weekday`, com partida às `07:30:00` locais. Verificar dois horários e dois `tripId` distintos com a mesma partida UTC, preservando todas as passagens e as posições em cada percurso.
+- Materializar D0/D1 no conjunto reduzido e confirmar 12 viagens e 148 passagens concretas. Testar uma data fora do conjunto D0/D1 com variante de domingo e dentro da janela. Testar limites da janela, leitura histórica fora da janela, obtenção pelo fluxo do validador sem consulta pública e dois pedidos concorrentes para uma ocorrência.
+- Verificar a normalização de `24:00:20` e de uma primeira partida igual ou superior a 24:00, a data civil face à data de serviço e ambas as transições de hora de DV-11.
+- Verificar publicação futura, escolha por vigência, rejeição de retroatividade e de conflito na mesma vigência, FKs compostas e preservação da revisão exata e das passagens de uma viagem já materializada.
+- Verificar que uma perturbação atua pela partida da ocorrência, inclusive com fim manual ou sem data de fim, e conserva o plano original. Testar a interoperabilidade com o evento após a atualização do respetivo contrato.
 
 ## Referências
 
@@ -400,4 +427,5 @@ Para o [PR #18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18), a propos
 - [Requisitos do projeto, FR-1 a FR-3, D-05 e §§9.1–9.2](../../Documentation/Requirements.md).
 - [Índice SDD](../../.ai/sdd/INDEX.md). [Spec NET na versão analisada, commit `ec9dd11`](https://github.com/BrunoX1201/MetroIsJustABus/blob/ec9dd11f3b002dafe9271bc19bb2609aeaed7f4a/.ai/sdd/specs/network-consultation/requirements.md).
 - [Plano da equipa e contratos do Dia 0](../../Documentation/plans/2026-12-05-plano-equipa.md) e [decisões da equipa](https://github.com/BrunoX1201/MetroIsJustABus/blob/main/Documentation/plans/duvidas.md).
+- [Spec de perturbações (AMB-1, FD-02 e FD-04)](https://github.com/BrunoX1201/MetroIsJustABus/blob/6cf2743/.ai/sdd/specs/disruptions/requirements.md).
 - [Convenções](../../.ai/steering/conventions.md) e [princípios](../../.ai/steering/principles.md).
