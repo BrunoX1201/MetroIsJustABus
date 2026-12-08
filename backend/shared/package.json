@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepare": "if [ -f src/index.ts ] && [ -x ../../node_modules/.bin/tsc ]; then npm run build; fi",
+    "prepare": "node -e \"const fs=require('node:fs');if(fs.existsSync('src/index.ts')&&fs.existsSync('../../node_modules/typescript'))require('node:child_process').execSync('npm run build',{stdio:'inherit'})\"",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }
