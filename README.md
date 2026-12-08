@@ -60,7 +60,7 @@ O workflow [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml) co
 
 - Os testes HTTP automatizados dos três backends verificam que `GET /health` devolve `200` com a identidade correta do serviço e que uma rota inexistente devolve `404`. São testes de superfície HTTP, não de regras de negócio.
 - `npm run lint` verifica o código com ESLint. `npm run typecheck` verifica os tipos, incluindo o teste de integração.
-- `npm test` inclui os testes dos backends em `test/integration/`. O teste inicial executa `SELECT 1` no PostgreSQL. O CI fornece `TEST_DATABASE_URL` e `TEST_AMQP_URL` a partir de contentores temporários. Localmente, o teste PostgreSQL requer `TEST_DATABASE_URL` com a ligação a uma base de testes.
+- `npm test` inclui os testes dos backends em `test/integration/`. O teste inicial executa `SELECT 1` no PostgreSQL. O CI fornece `TEST_DATABASE_URL` e `TEST_AMQP_URL` a partir de contentores temporários. Localmente, com `npm run dev` a correr, pode-se executar `TEST_DATABASE_URL=postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core npm test --workspace backend/core-api`. Este teste atual é só de leitura; testes futuros que alterem dados devem usar uma base descartável própria.
 - O smoke test em contentores consulta `/health` no Core, Validação, Notificações e frontend, verifica `/api/health` através do proxy Nginx e confirma que a página inicial responde e contém `MetroIsJustABus`.
 - O último job repete o smoke test com as imagens **descarregadas do GHCR**, comprovando que os artefactos publicados podem ser instalados.
 
