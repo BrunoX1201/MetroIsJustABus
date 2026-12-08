@@ -214,7 +214,7 @@ Implementa SÓ a próxima tarefa por fazer de tasks.md, pela ordem de "Ordem e d
 REQ/AC cobre antes de começar). Estrutura routes → service → repository.
 Regras: alteração pequena e dentro da tarefa; assinala decisões em falta em vez de inventar regras; não alteres
 critérios de aceitação nem testes para o código passar; dependências permitidas: pg, node-pg-migrate, zod, jose,
-uuid, amqplib, prom-client (outras só com autorização).
+uuid, amqplib, prom-client, e ajv só como devDependency (outras só com autorização).
 Corre npm run lint, npm run typecheck, npm test e npm run build. Se algo falhar, classifica a causa (código, teste,
 especificação ou ambiente) antes de corrigir; se a causa for o teste ou a especificação, pára e pergunta-me.
 Atualiza a tabela de validation.md com o resultado dos testes desta tarefa.

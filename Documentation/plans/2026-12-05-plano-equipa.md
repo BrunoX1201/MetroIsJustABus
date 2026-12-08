@@ -8,7 +8,7 @@
 
 **Arquitetura:** a da M1 (secção 8): web + `core-api` (domínio, uma base) + `validation-service` + `notification-service` + RabbitMQ. Interação síncrona: validador → validation-service → Core (HTTP com prazo de 3 s, NFR-2). Interação assíncrona: Core → outbox → RabbitMQ → notification-service.
 
-**Stack:** a que existe no repositório (Express 5, `node:test`, PostgreSQL 17, RabbitMQ 4, React 19, Docker Compose, GitHub Actions). Novas dependências permitidas: `pg`, `node-pg-migrate`, `zod`, `jose`, `uuid`, `amqplib`, `prom-client`. Mais nenhuma sem acordo da equipa.
+**Stack:** a que existe no repositório (Express 5, `node:test`, PostgreSQL 17, RabbitMQ 4, React 19, Docker Compose, GitHub Actions). Novas dependências permitidas: `pg`, `node-pg-migrate`, `zod`, `jose`, `uuid`, `amqplib`, `prom-client`, e `ajv` só como *devDependency* (testes de contrato dos eventos). Mais nenhuma sem acordo da equipa.
 
 **Fontes:** `Documentation/Requirements.md` (IDs FR/NFR; a secção 9 tem os fluxos, contratos mínimos e testes de aceitação previstos), `2026-12-05-analise-requisitos.md` (correções, decisões D-Qxx, prioridades), `.ai/steering/` (regras), `.ai/sdd/INDEX.md` (funcionalidades), `2026-12-05-plano-deployment.md` (VMs).
 
