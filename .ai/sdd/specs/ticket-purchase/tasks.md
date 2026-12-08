@@ -1,6 +1,6 @@
 # Tarefas — Aquisição de bilhetes (`ticket-purchase`)
 
-**Estado:** PL6, 2026-11-24; atualizado a 2026-12-07 (TP-01 concluída; DV-01 em TP-04, TP-05 e TP-09). São para executar no PL7. **Nada disto foi implementado no PL6.**
+**Estado:** PL6, 2026-11-24; atualizado a 2026-12-07 (TP-01 concluída; DV-01 em TP-04, TP-05 e TP-09) e a 2026-12-08 (TP-16, DV-19). São para executar no PL7. **Nada disto foi implementado no PL6.**
 Referências: `requirements.md` (REQ-TP, AC, FD, OQ) e `design.md` (DD) desta pasta.
 
 Regras para quem executa, humano ou agente (princípios 18 a 23):
@@ -22,6 +22,7 @@ TP-01 ─► TP-02 ─┐
                                                           ├─► TP-11
                                                           └─► TP-12
 TP-14 (depende de TP-09 e FR-18)      TP-15 (contínua, fecha o PL7)
+TP-16 (depende de TP-04 e TP-05; necessária para `ticket-validation`)
 ```
 
 ## Lista
@@ -43,6 +44,7 @@ TP-14 (depende de TP-09 e FR-18)      TP-15 (contínua, fecha o PL7)
 | TASK-TP-13 | **Integração com compose e CI**: variáveis do `core-api` em `compose.yaml` e `scripts/dev.mjs`; `MIGRATE_ON_START`; migrações copiadas no `backend/Dockerfile`; `services: postgres` + `TEST_DATABASE_URL` no `source-checks`; `AUTH_JWT_SECRET` obrigatório e sem valor por omissão (`.env.example`, segredo efémero por job em `container-smoke` e `verify-published-images`, segredo do ambiente `development` em `deploy-development`). | DD-04, DD-06; NFR-8 | `compose.yaml`, `scripts/`, `.github/workflows/pipeline.yml`, `backend/Dockerfile` | Listagem de TP-09, TP-10 | No PR passam `source-checks` (com os testes de integração) e `container-smoke`. Após a integração na `main`, `verify-published-images` arranca e valida as imagens publicadas, e `deploy-development` valida a mesma versão na VM. Registar em `validation.md` os links dos runs e o SHA validado. |
 | TASK-TP-14 | **Frontend (bloqueada).** A vista "Bilhetes" passa a usar a API; a chave é gerada por intenção de compra e reutilizada no retry; a carteira vem de `/api/v1/me/tickets`. | REQ-TP-11 | `frontend/src` | TP-09, **OQ-5 / FR-18 (login)** | Desbloqueia quando existir login. Teste E2E (Playwright, planeado): comprar, perder a resposta (rede simulada) e repetir → 1 bilhete. |
 | TASK-TP-15 | **Evidência (PL7)**: `validation.md` com âmbito, rastreabilidade, comandos e resultados reais, uso de IA, decisões humanas e limitações. | Todos | `.ai/sdd/specs/ticket-purchase/validation.md` | Contínua | O ficheiro segue o modelo do PL7 e todos os "Pass" correspondem a comandos efetivamente executados. |
+| TASK-TP-16 | **Consumo na validação** (contrato `backend/contracts/tickets.md` §3): `ticketsService.consumeForValidation(tx, ticketId, at)` no módulo `tickets`, com `SELECT … FOR UPDATE` e as regras 1 a 7; testes unitários com relógio injetado (AC-17) e teste de integração de concorrência com PostgreSQL real (AC-18). | REQ-TP-13; AC-17, AC-18; FD-10 | `modules/tickets`, `test/integration` | TP-04, TP-05 | AC-17 e AC-18 passam; AC-18 em 20 execuções seguidas sem falhas. O João confirma que a assinatura serve ao `ticket-validation`. |
 
 ## Tarefas bloqueadas ou condicionadas
 
