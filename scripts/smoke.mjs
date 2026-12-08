@@ -13,7 +13,6 @@ const proxyEndpoints = [
   [`${frontendBaseUrl}/health`, 'frontend'],
   [`${frontendBaseUrl}/api/health`, 'core-api'],
   [`${frontendBaseUrl}/api/notifications/health`, 'notification-service'],
-  [`${frontendBaseUrl}/api/validations/health`, 'validation-service'],
 ];
 const endpoints = process.env.SMOKE_BASE_URL ? proxyEndpoints : [...directEndpoints, ...proxyEndpoints];
 

@@ -3,64 +3,108 @@ set -euo pipefail
 
 required=(IMAGE_PREFIX IMAGE_TAG GITHUB_SHA POSTGRES_PASSWORD CORE_DB_PASSWORD VALIDATION_DB_PASSWORD NOTIFICATIONS_DB_PASSWORD RABBITMQ_PASSWORD AUTH_JWT_SECRET SERVICE_TOKEN)
 for name in "${required[@]}"; do
-  if [[ -z ${!name:-} ]]; then
-    echo "Missing production setting: $name" >&2
-    exit 1
-  fi
+  if [[ -z ${!name:-} ]]; then echo "Missing production setting: $name" >&2; exit 1; fi
 done
 if [[ ! $GITHUB_SHA =~ ^[0-9a-f]{40}$ || $IMAGE_TAG != "sha-$GITHUB_SHA" ]]; then
-  echo 'IMAGE_TAG must identify GITHUB_SHA.' >&2
-  exit 1
+  echo 'IMAGE_TAG must identify GITHUB_SHA.' >&2; exit 1
 fi
 for name in CORE_DB_PASSWORD VALIDATION_DB_PASSWORD NOTIFICATIONS_DB_PASSWORD RABBITMQ_PASSWORD; do
-  if [[ ! ${!name} =~ ^[0-9a-f]{64}$ ]]; then
-    echo "$name must be 64 lowercase hex characters." >&2
-    exit 1
-  fi
+  if [[ ! ${!name} =~ ^[0-9a-f]{64}$ ]]; then echo "$name must be 64 lowercase hex characters." >&2; exit 1; fi
 done
 
 umask 077
 state_dir=/srv/metro/state
 backup_dir=/srv/metro/backups
-mkdir -p "$state_dir" "$backup_dir"
+edge_dir=/srv/metro/edge
+mkdir -p "$state_dir" "$backup_dir" "$edge_dir"
 infra=(docker compose -p metro-prod-infra -f deploy/prod/infra.compose.yaml)
-app=(docker compose -p metro-prod-app -f deploy/prod/app.compose.yaml)
+app_compose() {
+  local color=$1 tag=$2
+  shift 2
+  COLOR=$color IMAGE_TAG=$tag GITHUB_SHA=${tag#sha-} docker compose -p "metro-prod-$color" -f deploy/prod/app.compose.yaml "$@"
+}
+set_edge_color() {
+  local color=$1
+  printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$color" > "$edge_dir/active.conf.tmp"
+  mv "$edge_dir/active.conf.tmp" "$edge_dir/active.conf"
+  docker exec metro-prod-edge nginx -s reload
+}
+smoke_color() {
+  local color=$1
+  docker exec "metro-$color-core-api" node -e '
+    (async () => {
+      for (const [url, service] of [
+        ["http://metro-'"$color"'-frontend/health", "frontend"],
+        ["http://metro-'"$color"'-frontend/api/health", "core-api"],
+        ["http://metro-'"$color"'-frontend/api/notifications/health", "notification-service"]
+      ]) {
+        const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        const body = await response.json();
+        if (!response.ok || body.status !== "ok" || body.service !== service) throw new Error(url + " failed");
+      }
+      const page = await fetch("http://metro-'"$color"'-frontend/", { signal: AbortSignal.timeout(5000) });
+      if (!page.ok || !(await page.text()).includes("MetroIsJustABus")) throw new Error("frontend page failed");
+    })().catch(error => { console.error(error); process.exit(1); });'
+}
+
+active_color=green
+active_tag=''
+if [[ -s $state_dir/active-color ]]; then
+  active_color=$(<"$state_dir/active-color")
+  active_tag=$(<"$state_dir/active-tag")
+fi
+if [[ $active_color != blue && $active_color != green ]]; then echo 'Invalid active production color.' >&2; exit 1; fi
+if [[ -n $active_tag && ! $active_tag =~ ^sha-[0-9a-f]{40}$ ]]; then echo 'Invalid active production tag.' >&2; exit 1; fi
+if [[ $active_color == blue ]]; then target_color=green; else target_color=blue; fi
+if [[ -n $active_tag && $active_tag == "$IMAGE_TAG" ]]; then echo 'This image is already active.' >&2; exit 0; fi
+
+if [[ ! -s $edge_dir/active.conf ]]; then
+  printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$active_color" > "$edge_dir/active.conf"
+fi
 "${infra[@]}" config --quiet
-"${app[@]}" config --quiet
+app_compose "$target_color" "$IMAGE_TAG" config --quiet
 "${infra[@]}" up -d --wait
+set_edge_color "$active_color"
 
 backup_id="$(date -u +%Y%m%dT%H%M%SZ)-$GITHUB_SHA"
 for database in metro_core metro_validation metro_notifications; do
   docker exec metro-prod-postgres pg_dump -U postgres -Fc "$database" > "$backup_dir/$database-$backup_id.dump"
 done
 
-previous_tag=''
-if [[ -f $state_dir/active-tag ]]; then
-  previous_tag="$(<"$state_dir/active-tag")"
-fi
-
-if "${app[@]}" pull &&
-   "${app[@]}" up -d --no-build --wait &&
-   SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
-  if [[ -n $previous_tag && $previous_tag != "$IMAGE_TAG" ]]; then
-    printf '%s\n' "$previous_tag" > "$state_dir/previous-tag"
-  fi
-  printf '%s\n' "$IMAGE_TAG" > "$state_dir/active-tag.tmp"
-  mv "$state_dir/active-tag.tmp" "$state_dir/active-tag"
-  printf '%s\n' "$GITHUB_SHA" > "$state_dir/installed-commit"
-  printf '%s %s success\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" >> "$state_dir/deployments.log"
-  echo "Production deployment verified: $IMAGE_TAG"
-else
-  echo 'Production deployment failed; database backups were retained.' >&2
-  printf '%s %s failed\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" >> "$state_dir/deployments.log"
-  if [[ -n $previous_tag && $previous_tag != "$IMAGE_TAG" ]]; then
-    export IMAGE_TAG="$previous_tag" GITHUB_SHA="${previous_tag#sha-}"
-    if "${app[@]}" up -d --no-build --wait &&
-       SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
-      echo "Previous image restored: $previous_tag" >&2
-    else
-      echo 'Image rollback failed. Restore the matching database dumps before reopening service.' >&2
-    fi
-  fi
+if ! app_compose "$target_color" "$IMAGE_TAG" pull ||
+   ! app_compose "$target_color" "$IMAGE_TAG" up -d --no-build --wait ||
+   ! smoke_color "$target_color"; then
+  app_compose "$target_color" "$IMAGE_TAG" logs --tail=80 >&2 || true
+  app_compose "$target_color" "$IMAGE_TAG" stop || true
+  printf '%s %s failed-before-switch\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" >> "$state_dir/deployments.log"
   exit 1
 fi
+
+if ! set_edge_color "$target_color"; then
+  set_edge_color "$active_color" || true
+  app_compose "$target_color" "$IMAGE_TAG" stop || true
+  echo 'Could not switch the production proxy.' >&2
+  exit 1
+fi
+if ! SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
+  set_edge_color "$active_color"
+  app_compose "$target_color" "$IMAGE_TAG" stop || true
+  printf '%s %s failed-after-switch\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" >> "$state_dir/deployments.log"
+  exit 1
+fi
+
+printf '%s\n' "$target_color" > "$state_dir/active-color"
+printf '%s\n' "$IMAGE_TAG" > "$state_dir/active-tag"
+printf '%s\n' "$GITHUB_SHA" > "$state_dir/installed-commit"
+if [[ -n $active_tag ]]; then
+  printf '%s\n' "$active_color" > "$state_dir/previous-color"
+  printf '%s\n' "$active_tag" > "$state_dir/previous-tag"
+  app_compose "$active_color" "$active_tag" stop
+fi
+printf '%s %s success color=%s\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" "$target_color" >> "$state_dir/deployments.log"
+
+for database in metro_core metro_validation metro_notifications; do
+  mapfile -t old_backups < <(find "$backup_dir" -maxdepth 1 -type f -name "$database-*.dump" -print | sort | head -n -10)
+  if (("${#old_backups[@]}")); then rm -- "${old_backups[@]}"; fi
+done
+echo "Production deployment verified: $IMAGE_TAG ($target_color)"

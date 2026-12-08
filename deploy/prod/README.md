@@ -1,6 +1,6 @@
 # Produção na VM da universidade
 
-Esta configuração segue a opção de **recriação com rollback de imagem** prevista em `Documentation/plans/2026-12-05-plano-deployment.md` para VMs pequenas. A capacidade medida em 07/12/2026 ficou abaixo da recomendação do plano para duas cores ativas mais monitorização. A atualização pode causar uma breve interrupção. PostgreSQL e RabbitMQ ficam em volumes persistentes e não são recriados com a aplicação.
+Esta configuração segue o **blue-green** de `Documentation/plans/2026-12-05-plano-deployment.md`. A cor anterior fica parada depois da troca, devido à memória limitada da VM. Durante o deploy, as duas cores correm por pouco tempo. PostgreSQL e RabbitMQ ficam em volumes persistentes e não são recriados com a aplicação.
 
 ## GitHub
 
@@ -10,8 +10,8 @@ Depois de integrar o workflow, testar a recuperação e confirmar o runner onlin
 
 ## Deploy e recuperação
 
-O job de produção descarrega a mesma tag `sha-<commit>` que passou em desenvolvimento, arranca a infraestrutura se necessário, guarda dumps das três bases em `/srv/metro/backups`, atualiza a aplicação e verifica `/health`, os três backends através do frontend e a página inicial através do proxy na porta 80. O commit instalado fica em `/srv/metro/state/installed-commit`.
+O job de produção descarrega a mesma tag `sha-<commit>` que passou em desenvolvimento, arranca a infraestrutura se necessário, guarda dumps das três bases em `/srv/metro/backups` (últimos 10 por base), arranca a cor inativa e verifica os serviços antes de a ligar ao proxy. Depois de trocar o proxy na porta 80, verifica novamente e para a cor anterior. O commit instalado fica em `/srv/metro/state/installed-commit`.
 
-Se o smoke falhar, o script tenta repor a imagem anterior. O workflow manual `rollback-production` faz o mesmo sob aprovação do ambiente. **Rollback de imagem não reverte migrações SQL.** As migrações devem ser compatíveis com a versão anterior; se não forem, parar escritas e restaurar os dumps num ensaio controlado antes de reabrir o serviço. Ensaiar `pg_restore` numa base descartável antes de ativar o primeiro deploy.
+Se o smoke falhar antes da troca, a cor ativa não muda. Se falhar depois, o proxy volta à cor anterior. O workflow manual `rollback-production` religa a cor anterior sob aprovação do ambiente; uma segunda execução não volta à versão rejeitada. **Rollback de imagem não reverte migrações SQL.** As migrações devem ser compatíveis com a versão anterior; se não forem, parar escritas e restaurar os dumps num ensaio controlado antes de reabrir o serviço. Ensaiar `pg_restore` numa base descartável antes de ativar o primeiro deploy.
 
-Os backups não são eliminados automaticamente. Definir retenção e armazenamento fora da VM antes da entrada em produção, dado o espaço disponível. A interface pública por HTTPS e a monitorização completa continuam dependentes de recursos e configuração de rede adicionais.
+Os dumps ficam limitados aos últimos 10 por base na VM. Definir armazenamento fora da VM antes da entrada em produção. A interface pública por HTTPS e a monitorização completa continuam dependentes de recursos e configuração de rede adicionais.

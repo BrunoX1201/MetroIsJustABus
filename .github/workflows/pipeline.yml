@@ -207,6 +207,9 @@ jobs:
     name: deploy-production
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PROD_RUNNER_READY == 'true'
     needs: [verify_published, system_tests]
+    concurrency:
+      group: production
+      cancel-in-progress: false
     runs-on: [self-hosted, linux, metro-prod]
     timeout-minutes: 30
     environment: production

@@ -10,6 +10,9 @@ jobs:
   rollback_production:
     name: rollback-production
     if: github.ref == 'refs/heads/main' && vars.PROD_RUNNER_READY == 'true'
+    concurrency:
+      group: production
+      cancel-in-progress: false
     runs-on: [self-hosted, linux, metro-prod]
     timeout-minutes: 20
     environment: production

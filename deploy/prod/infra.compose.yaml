@@ -42,6 +42,7 @@ services:
       - "80:80"
     volumes:
       - ./edge/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /srv/metro/edge:/etc/nginx/metro:ro
     networks: [metro-prod]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/edge-health"]
