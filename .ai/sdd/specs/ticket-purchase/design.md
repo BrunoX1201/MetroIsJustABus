@@ -1,6 +1,6 @@
 # Design preliminar — Aquisição de bilhetes (`ticket-purchase`)
 
-**Estado:** preliminar (PL6), 2026-11-24. Atualizado a 2026-12-07 com o ciclo de vida do bilhete (DV-01, FD-09). Deriva de `requirements.md` desta pasta e de `.ai/steering/` (rev. 1.1).
+**Estado:** preliminar (PL6), 2026-11-24. Atualizado a 2026-12-07 com o ciclo de vida do bilhete (DV-01, FD-09) e a 2026-12-08 com a função `consumeForValidation` (DV-19, FD-10). Deriva de `requirements.md` desta pasta e de `.ai/steering/` (rev. 1.1).
 Não é um desenho completo. Fixa apenas o necessário para orientar as tarefas do PL7. As escolhas novas estão identificadas como **DD-xx**; as decisões funcionais **FD-xx** estão em `requirements.md` §5.2.
 
 ## 1. Componentes e responsabilidades
@@ -82,7 +82,7 @@ INDEX (passenger_id, purchased_at DESC, id DESC)   -- carteira paginada
 - **`passenger_id`**: sem chave estrangeira, porque ainda não existe a tabela de contas (FR-18). Quando existir, acrescenta-se a FK numa migração nova.
 - **`request_hash`**: SHA-256 do JSON canónico (chaves ordenadas) do corpo validado, por exemplo `{"ticketTypeId":"…"}`.
 - **DD-01**: o catálogo é versionado com um número de versão na própria linha, e o bilhete guarda uma cópia das condições. A alternativa era uma tabela `ticket_type_versions`, que daria um histórico completo do catálogo, mas a gestão do catálogo está fora do âmbito. A cópia no bilhete é suficiente para REQ-TP-03 e NFR-7. A decisão pode ser revista quando se especificar a gestão do catálogo.
-- **Ciclo de vida (DV-01, FD-09)**: esta funcionalidade só cria bilhetes `issued`, com `journeys_used = 0` e sem `activated_at`/`expires_at`. As transições (`issued` → `active` → `exhausted`, `activated_at` e `expires_at = activated_at + duration_minutes`) pertencem a `ticket-validation` e fazem-se só pela interface do contrato `backend/contracts/tickets.md`. O `expired` não se grava: calcula-se na leitura (§3).
+- **Ciclo de vida (DV-01, FD-09)**: esta funcionalidade só cria bilhetes `issued`, com `journeys_used = 0` e sem `activated_at`/`expires_at`. As transições (`issued` → `active` → `exhausted`, `activated_at` e `expires_at = activated_at + duration_minutes`) fazem-se só na função `ticketsService.consumeForValidation(tx, ticketId, at)`, implementada no módulo `tickets` (REQ-TP-13, FD-10) e chamada só por `ticket-validation`, dentro da sua transação. A assinatura, os motivos de recusa e a tabela de regras estão no contrato `backend/contracts/tickets.md` §3; a função lê o bilhete com `SELECT … FOR UPDATE` e não faz `COMMIT` nem `ROLLBACK`. O `expired` não se grava: calcula-se na leitura (§3).
 
 ## 3. Interfaces (resumo; o contrato completo é o OpenAPI da tarefa TASK-TP-02)
 

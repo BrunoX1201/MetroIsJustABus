@@ -1,6 +1,6 @@
 # Requisitos — Aquisição de bilhetes (`ticket-purchase`)
 
-**Estado:** rascunho revisto (PL6), 2026-11-24. Atualizado a 2026-12-07 com as decisões da equipa DV-01, DV-02, DV-07, DV-12, DV-14, DV-15 e DV-16 (`Documentation/plans/duvidas.md`). Serve de base a `design.md`, `tasks.md` e à implementação no PL7.
+**Estado:** rascunho revisto (PL6), 2026-11-24. Atualizado a 2026-12-07 com as decisões da equipa DV-01, DV-02, DV-07, DV-12, DV-14, DV-15 e DV-16 (`Documentation/plans/duvidas.md`), e a 2026-12-08 com a DV-19 (provisória, PR #24): REQ-TP-13, FD-10, AC-17 e AC-18. Serve de base a `design.md`, `tasks.md` e à implementação no PL7.
 **Fonte autoritativa:** enunciado v1.1 (`Automated_Software_Development_Project_Complete.v1.1.pdf`), secção *Technical Description – MetroIsJustABus* (pp. 7–8) e *Communication and Integration* (pp. 8–9).
 **Contexto do projeto:** `Documentation/Requirements.md` (IDs FR/NFR/A/Q/D) e `.ai/steering/*.md`.
 
@@ -29,7 +29,7 @@ Classificação usada em cada requisito, igual à de `Documentation/Requirements
 |---|---|---|
 | Criação de conta, login e emissão de tokens | FR-18 (funcionalidade própria) | Esta funcionalidade depende dela; ver FD-04. |
 | Gestão do catálogo pelo pessoal (criar, alterar preço, retirar da venda) | FR-9, parte "gestão operacional" | O catálogo é carregado por migração (FD-03). |
-| Validação, ativação e consumo de viagens | FR-12 a FR-14; DV-01, DV-02 (`ticket-validation`) | O bilhete emitido fica no estado `issued` (FD-02). As transições `issued` → `active` → `exhausted` e o preenchimento de `activated_at`/`expires_at` pertencem a `ticket-validation`. Esta funcionalidade só calcula o `expired` ao ler a carteira (FD-09, REQ-TP-12). |
+| Validação de bilhetes, anti-passback e idempotência por operação | FR-12 a FR-14; DV-01, DV-02 (`ticket-validation`) | O bilhete emitido fica no estado `issued` (FD-02). As transições `issued` → `active` → `exhausted` e o preenchimento de `activated_at`/`expires_at` fazem-se só pela função `consumeForValidation` do módulo `tickets` (REQ-TP-13, FD-10), que só `ticket-validation` chama. A decisão de validar, o anti-passback e a idempotência por operação ficam em `ticket-validation`. Esta funcionalidade calcula também o `expired` ao ler a carteira (FD-09, REQ-TP-12). |
 | Reembolso, cancelamento e transferência | DV-01 | Reembolsos e transferências ficam excluídos pela DV-01. Cancelamento: só com decisão explícita. |
 | Pagamento real | A-05, D-06 | Não está no âmbito do produto. |
 | Eventos (`ticket.purchased`) e notificações | FR-21 | Nenhum consumidor precisa deles agora (ver design §5). |
@@ -98,6 +98,7 @@ O estado de confirmação da equipa está em [`review.md` §1](review.md#decisõ
 | FD-07 | Uma repetição bem-sucedida devolve o **mesmo** código (`201`) e o **mesmo** corpo da resposta original, com o cabeçalho `Idempotency-Replayed: true`. | Para o cliente, o resultado é igual ao original; o cabeçalho torna a repetição observável nos testes e nos logs. |
 | FD-08 | A chave `Idempotency-Key` tem de ter entre 8 e 128 caracteres de `[A-Za-z0-9_-]`. O frontend gera um UUID por intenção de compra. | Formato verificável e suficiente para UUIDs. |
 | FD-09 | O estado `expired` é **calculado, não gravado**. A coluna `status` guarda `issued`, `active` ou `exhausted`. Ao ler a carteira, um bilhete `active` com `expires_at` menor ou igual ao instante atual do Core é devolvido como `expired`. Ler a carteira não escreve na base de dados. | Acréscimo da DV-01: a carteira nunca mostra como ativo um passe caducado. Com um só valor de referência (`expires_at`) não há dois estados que possam discordar; é a mesma abordagem da FD-06 de `disruptions`. A hora é a do Core (DV-02). Decisão de Bruno Sampaio, 7/12. |
+| FD-10 | As transições de estado do bilhete são implementadas no módulo `tickets`, na função `ticketsService.consumeForValidation(tx, ticketId, at)` do contrato `backend/contracts/tickets.md`. Corre dentro da transação de quem chama, com `at` = hora do Core (DV-02), e bloqueia a linha do bilhete. Só `ticket-validation` a chama. | DV-19 (provisória, PR #24): só o dono de uma tabela escreve nela (convenções), e as regras do ciclo de vida (DV-01) estão nesta spec. Decisão de Bruno Sampaio, 8/12, em discussão com a equipa. |
 
 ## 6. Requisitos da funcionalidade
 
@@ -115,6 +116,7 @@ O estado de confirmação da equipa está em [`review.md` §1](review.md#decisõ
 | REQ-TP-10 | Cada aquisição fica registada sem eliminação: passageiro, chave, resumo do conteúdo, tipo e versão, montante, moeda, método de pagamento e instante UTC. Os logs da operação incluem os identificadores da aquisição e do bilhete, mas nunca o token nem dados pessoais. | E — S-7; FR-23; NFR-5, NFR-6; princípio 13 | Should |
 | REQ-TP-11 | A aplicação web deve permitir ao passageiro autenticado ver o catálogo, comprar e ver a carteira através da API (em vez do estado local da demonstração), reutilizando a mesma chave quando repete uma compra que falhou. | E — S-3; aplicação web para passageiros (p. 8) | Should — **bloqueado por FR-18/OQ-5** |
 | REQ-TP-12 | A lista e o detalhe dos bilhetes devolvem o estado efetivo (FD-09) e os campos do ciclo de vida: `journeysUsed`, `activatedAt` e `expiresAt` (`activatedAt` e `expiresAt` são `null` até à 1.ª validação; `expiresAt` só existe nos tipos com duração). Consultar a carteira não altera nenhum bilhete. | D — DV-01, DV-02; FD-09; FR-10 | Must |
+| REQ-TP-13 | A função `consumeForValidation` aplica as regras da DV-01 (`tickets.md` §3): aceita e atualiza o bilhete (`journeys_used`, `activated_at`, `expires_at`, `status`), ou recusa com `ticket-not-found`, `ticket-exhausted` ou `ticket-expired` sem o alterar. Duas chamadas simultâneas ao último direito de um bilhete dão no máximo uma aceitação. | D — DV-01, DV-02, DV-19; FD-10; FR-13 | Must |
 
 ## 7. Cenários de aceitação
 
@@ -142,7 +144,9 @@ Dados comuns a todos os cenários:
 | AC-12 | REQ-TP-09 | **Dado** que a base de dados está inacessível, **quando** `P1` compra com `K4`, **então** recebe `503` com `Retry-After`. **E**, depois de a base de dados recuperar, **quando** `P1` repete o pedido com `K4`, **então** recebe `201`, sem `Idempotency-Replayed`, e tem exatamente 1 bilhete. |
 | AC-13 | REQ-TP-04, FD-05 | **Quando** `P1` e `P2` compram com a mesma chave `K5`, **então** cada um recebe `201` com um bilhete diferente (2 bilhetes no total). |
 | AC-15 | REQ-TP-08 | **Dado** um token com assinatura válida e não expirado, mas com `role` diferente de `passenger`, **quando** é feito o pedido de compra, **então** recebe `403` (Problem Details) e não é criado nenhum bilhete. |
-| AC-16 | REQ-TP-12 | **Dado** dois bilhetes de passe diário de `P1`, ambos com `status = 'active'` na base de dados, um com `expires_at` 1 minuto antes do instante atual e outro com `expires_at` 1 hora depois (estado preparado diretamente na base de dados, porque a ativação pertence a `ticket-validation`), **quando** `P1` pede `GET /api/v1/me/tickets` e o detalhe de cada bilhete, **então** o primeiro vem com `status = "expired"` e o segundo com `status = "active"`, ambos com o `expiresAt` guardado. **E** na base de dados os dois continuam com `status = 'active'`. |
+| AC-16 | REQ-TP-12 | **Dado** dois bilhetes de passe diário de `P1`, ambos com `status = 'active'` na base de dados, um com `expires_at` 1 minuto antes do instante atual e outro com `expires_at` 1 hora depois (estado preparado diretamente na base de dados, porque a ativação acontece numa validação), **quando** `P1` pede `GET /api/v1/me/tickets` e o detalhe de cada bilhete, **então** o primeiro vem com `status = "expired"` e o segundo com `status = "active"`, ambos com o `expiresAt` guardado. **E** na base de dados os dois continuam com `status = 'active'`. |
+| AC-17 | REQ-TP-13 | **Dado** bilhetes preparados na base de dados (viagem simples `issued`; passe diário `issued`; passe diário `active` com `expires_at` = `T`; bilhete `exhausted`) e um `id` inexistente, **quando** se chama `consumeForValidation` com o relógio injetado, **então**: a viagem simples fica `exhausted` com `journeys_used = 1` e `activated_at = at`; o passe `issued` fica `active` com `expires_at = at + 1440 min`; o passe com `at = T` é recusado com `ticket-expired`; o `exhausted` é recusado com `ticket-exhausted`; o inexistente com `ticket-not-found`. **E** os bilhetes recusados não mudam na base de dados. |
+| AC-18 | REQ-TP-13 | **Dado** um bilhete de viagem simples `issued`, **quando** duas transações em paralelo chamam `consumeForValidation` para ele (PostgreSQL real), **então** exatamente uma recebe `accepted` e a outra `ticket-exhausted`, e o bilhete fica com `journeys_used = 1`. |
 
 ## 8. Requisitos não funcionais aplicáveis
 
