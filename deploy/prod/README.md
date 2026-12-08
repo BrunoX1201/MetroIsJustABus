@@ -1,0 +1,17 @@
+# Produção na VM da universidade
+
+Esta configuração segue o **blue-green** de `Documentation/plans/2026-12-05-plano-deployment.md`. A cor anterior fica parada depois da troca, devido à memória limitada da VM. Durante o deploy, as duas cores correm por pouco tempo. PostgreSQL e RabbitMQ ficam em volumes persistentes e não são recriados com a aplicação.
+
+## GitHub
+
+O ambiente `production` já existe, exige revisão humana diferente do autor e só permite `main`. Criar **segredos nesse ambiente**: `POSTGRES_PASSWORD`, `CORE_DB_PASSWORD`, `VALIDATION_DB_PASSWORD`, `NOTIFICATIONS_DB_PASSWORD`, `RABBITMQ_PASSWORD`, `AUTH_JWT_SECRET` e `SERVICE_TOKEN`. Gerar cada valor de forma independente com `openssl rand -hex 32`. As quatro passwords de base de dados e broker têm de ser 64 caracteres hexadecimais minúsculos. Não partilhar estes valores no chat nem guardá-los no repositório.
+
+Depois de integrar o workflow, testar a recuperação e confirmar o runner online, criar a variável de repositório `PROD_RUNNER_READY=true`. Enquanto não houver domínio e proxy HTTPS atribuído pelo DEI, a porta 80 serve apenas a rede que alcança o IP privado da VM. Não chamar a isto acesso público.
+
+## Deploy e recuperação
+
+O job de produção descarrega a mesma tag `sha-<commit>` que passou em desenvolvimento, arranca a infraestrutura se necessário, guarda dumps das três bases em `/srv/metro/backups` (últimos 10 por base), arranca a cor inativa e verifica os serviços antes de a ligar ao proxy. Depois de trocar o proxy na porta 80, verifica novamente e para a cor anterior. O commit instalado fica em `/srv/metro/state/installed-commit`.
+
+Se o smoke falhar antes da troca, a cor ativa não muda. Se falhar depois, o proxy volta à cor anterior. O workflow manual `rollback-production` religa a cor anterior sob aprovação do ambiente; uma segunda execução não volta à versão rejeitada. **Rollback de imagem não reverte migrações SQL.** As migrações devem ser compatíveis com a versão anterior; se não forem, parar escritas e restaurar os dumps num ensaio controlado antes de reabrir o serviço. Ensaiar `pg_restore` numa base descartável antes de ativar o primeiro deploy.
+
+Os dumps ficam limitados aos últimos 10 por base na VM. Definir armazenamento fora da VM antes da entrada em produção. A interface pública por HTTPS e a monitorização completa continuam dependentes de recursos e configuração de rede adicionais.

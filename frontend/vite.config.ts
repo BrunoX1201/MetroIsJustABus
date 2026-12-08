@@ -7,6 +7,11 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      '/api/notifications': {
+        target: 'http://127.0.0.1:3003',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/notifications/, ''),
+      },
       '/api': {
         target: 'http://127.0.0.1:3001',
         changeOrigin: true,

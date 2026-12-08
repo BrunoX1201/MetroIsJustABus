@@ -1,0 +1,36 @@
+{
+  "eventId": "0193a5e0-2000-7a00-8000-0000000000e4",
+  "eventType": "disruption.registered",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-09T08:02:47.120Z",
+  "producer": "core-api",
+  "correlationId": "77b34da6a3ce929d0e0e47364bf92f35",
+  "payload": {
+    "disruptionId": "0193a5e0-1f00-7a00-8000-000000000002",
+    "version": 1,
+    "type": "diversion",
+    "startsAt": "2026-12-09T08:00:00Z",
+    "endsAt": null,
+    "endedAt": null,
+    "effect": { "notServedStops": [{ "id": "00000000-0000-0000-0002-000000000002", "name": "Paragem Exemplo B" }] },
+    "description": "Rua cortada; a paragem Exemplo B não é servida.",
+    "targets": {
+      "lines": [],
+      "stops": [],
+      "trips": [
+        {
+          "id": "00000000-0000-0000-0003-000000000003",
+          "lineId": "00000000-0000-0000-0001-000000000001",
+          "dayType": "weekday",
+          "departureTime": "08:15:00",
+          "finalDestination": "Paragem Exemplo C"
+        }
+      ]
+    },
+    "affected": {
+      "lineIds": ["00000000-0000-0000-0001-000000000001"],
+      "stopIds": ["00000000-0000-0000-0002-000000000002"],
+      "tripIds": ["00000000-0000-0000-0003-000000000003"]
+    }
+  }
+}
