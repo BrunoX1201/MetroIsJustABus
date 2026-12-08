@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepare": "npm run build",
+    "prepare": "if [ -f src/index.ts ] && [ -x ../../node_modules/.bin/tsc ]; then npm run build; fi",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }
