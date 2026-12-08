@@ -14,9 +14,10 @@ fi
 
 # Both application colors run briefly during a blue-green deployment.
 if [[ ! -e /swapfile ]]; then
-  fallocate -l 2G /swapfile
-  chmod 600 /swapfile
-  mkswap /swapfile
+  fallocate -l 2G /swapfile.metro.tmp
+  chmod 600 /swapfile.metro.tmp
+  mkswap /swapfile.metro.tmp
+  mv /swapfile.metro.tmp /swapfile
 fi
 chmod 600 /swapfile
 if ! swapon --show=NAME --noheadings | grep -Fxq /swapfile; then
