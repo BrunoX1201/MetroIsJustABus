@@ -38,8 +38,8 @@ backend/core-api/migrations/
 backend/core-api/test/integration/
   ticket-purchase.acceptance.test.ts   # AC-01..AC-10 e AC-13..AC-15 (TP-05); AC-11 e AC-12 podem ficar em ficheiros próprios
   tickets.service.integration.test.ts  # serviço + repositório real no PostgreSQL de teste (DD-06)
-backend/contracts/
-  core-api.ticketing.v1.yaml      # OpenAPI 3.1 (contract-first, princípio 4)
+backend/contracts/openapi/
+  core-api.yaml                   # OpenAPI 3.1 do Core, partilhado; esta funcionalidade acrescenta os seus paths (contract-first, princípio 4)
 ```
 
 ## 2. Entidades e dados
