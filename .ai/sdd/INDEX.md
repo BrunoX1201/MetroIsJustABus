@@ -42,7 +42,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `notifications` | — | — | — | — | — |
 | `occupancy-usage` | — | — | — | — | — |
 | `staff-management` | — | — | — | — | — |
-| `observability` | — | — | — | — | — |
+| `observability` | rascunho | rascunho | rascunho | rascunho (revisão humana pendente) | — |
 
 ## Trabalho anterior
 
