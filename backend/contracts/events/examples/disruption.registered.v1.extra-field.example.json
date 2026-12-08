@@ -1,0 +1,30 @@
+{
+  "eventId": "0193a5e0-2000-7a00-8000-0000000000e9",
+  "eventType": "disruption.registered",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-09T06:45:12.345Z",
+  "producer": "core-api",
+  "correlationId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "tenant": "metro",
+  "payload": {
+    "disruptionId": "0193a5e0-1f00-7a00-8000-000000000001",
+    "version": 1,
+    "type": "delay",
+    "startsAt": "2026-12-09T07:00:00Z",
+    "endsAt": "2026-12-09T10:00:00Z",
+    "endedAt": null,
+    "effect": { "delayMinutes": 10 },
+    "description": "Trânsito condicionado por obras.",
+    "severity": "minor",
+    "targets": {
+      "lines": [{ "id": "00000000-0000-0000-0001-000000000001", "code": "U1", "colour": "#0055A4" }],
+      "stops": [],
+      "trips": []
+    },
+    "affected": {
+      "lineIds": ["00000000-0000-0000-0001-000000000001"],
+      "stopIds": ["00000000-0000-0000-0002-000000000001", "00000000-0000-0000-0002-000000000002", "00000000-0000-0000-0002-000000000003"],
+      "tripIds": ["00000000-0000-0000-0003-000000000001", "00000000-0000-0000-0003-000000000002"]
+    }
+  }
+}
