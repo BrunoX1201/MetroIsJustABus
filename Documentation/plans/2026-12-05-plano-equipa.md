@@ -8,7 +8,7 @@
 
 **Arquitetura:** a da M1 (secção 8): web + `core-api` (domínio, uma base) + `validation-service` + `notification-service` + RabbitMQ. Interação síncrona: validador → validation-service → Core (HTTP com prazo de 3 s, NFR-2). Interação assíncrona: Core → outbox → RabbitMQ → notification-service.
 
-**Stack:** a que existe no repositório (Express 5, `node:test`, PostgreSQL 17, RabbitMQ 4, React 19, Docker Compose, GitHub Actions). Novas dependências permitidas: `pg`, `node-pg-migrate`, `zod`, `jose`, `uuid`, `amqplib`, `prom-client`. Mais nenhuma sem acordo da equipa.
+**Stack:** a que existe no repositório (Express 5, `node:test`, PostgreSQL 17, RabbitMQ 4, React 19, Docker Compose, GitHub Actions). Novas dependências permitidas: `pg`, `node-pg-migrate`, `zod`, `jose`, `uuid`, `amqplib`, `prom-client`, e `ajv` só como *devDependency* (testes de contrato dos eventos). Mais nenhuma sem acordo da equipa.
 
 **Fontes:** `Documentation/Requirements.md` (IDs FR/NFR; a secção 9 tem os fluxos, contratos mínimos e testes de aceitação previstos), `2026-12-05-analise-requisitos.md` (correções, decisões D-Qxx, prioridades), `.ai/steering/` (regras), `.ai/sdd/INDEX.md` (funcionalidades), `2026-12-05-plano-deployment.md` (VMs).
 
@@ -37,6 +37,7 @@ Desse trabalho aproveita-se apenas:
 - Interface em português europeu; código, commits e nomes em inglês.
 - Integração só por PR com pipeline verde e 1 aprovação de outro membro (ruleset do PR #2).
 - Cada sessão de IA: linha em `Documentation/evidence/ai-sessions.csv` no mesmo PR.
+- Decisões de arquitetura (várias funcionalidades, contratos, infraestrutura ou exceções ao *steering*) registam-se como ADR em `Documentation/adr/` antes da primeira tarefa de código que dependa delas (princípio 21). Lista e donos em `Documentation/adr/README.md`.
 
 ## Funcionalidades e donos
 
@@ -62,13 +63,13 @@ A divisão é **vertical**: cada pessoa é dona de funcionalidades completas (sp
 
 ## Dependências entre funcionalidades e como são evitadas
 
-Só há dependências reais em **4 interfaces**. Todas são fixadas no Dia 0 como contrato (ficheiro em `backend/contracts/`). A partir daí, cada funcionalidade trabalha contra o contrato e não contra o código da outra. Cada `design.md` cita o contrato que usa.
+Só há dependências reais em **4 interfaces**. Todas são fixadas no Dia 0 como contrato (ficheiro em `backend/contracts/`; formato, conteúdo mínimo, pontos por resolver e revisores em `backend/contracts/README.md`). A partir daí, cada funcionalidade trabalha contra o contrato e não contra o código da outra. Cada `design.md` cita o contrato que usa.
 
 | Interface | Produz (pasta) | Consome | Contrato (Dia 0) |
 |---|---|---|---|
 | **Token de autenticação** | `accounts-access` | todas | JWT HS256, segredo `AUTH_JWT_SECRET`; claims `sub` (UUID), `role` (`passenger`/`staff`), `exp` (15 min). Middleware `requireRole(role)` e `optionalAuth()` em `backend/shared/src/auth.ts`. Para testes: `signTestToken({ sub, role })` no mesmo ficheiro. Compatível com FD-04 de `ticket-purchase`. |
-| **Modelo de rede** (linhas, paragens, viagens) | `network-consultation` | `ticket-validation`, `disruptions`, `staff-management` | Tabelas `lines`, `stops`, `line_stops`, `trips`, `trip_stop_times` + **seed** com 3 linhas, 12 paragens e viagens para hoje e amanhã. IDs fixos no seed para os testes dos outros. |
-| **Bilhete** | `ticket-purchase` | `ticket-validation` | Tabela `tickets` (`ticket-purchase/design.md` §2) com `status` alargado a `issued`/`active`/`exhausted`/`expired` (D-Q02) e `journeys_used`. `ticket-validation` altera os campos de estado só através de `ticketsService.consumeForValidation(tx, ticketId, at)`. |
+| **Modelo de rede** (linhas, paragens, viagens) | `network-consultation` | `ticket-validation`, `disruptions`, `staff-management` | Tabelas `lines`, `stops`, `line_stops`, `trips`, `trip_stop_times` + **seed com a rede e os horários reais do Metrobus** (DV-11), a partir dos ficheiros JSON que o Miguel tem: 5 linhas (U1, U2 e U3 urbanas; S1 e S2 suburbanas), 39 paragens e as viagens de cada tipo de dia (264 só ao domingo). As viagens existem em qualquer data, porque derivam do horário do tipo de dia. IDs fixos no seed para os testes dos outros. |
+| **Bilhete** | `ticket-purchase` | `ticket-validation` | Tabela `tickets` (`ticket-purchase/design.md` §2) com `status` (`issued`/`active`/`exhausted`), `journeys_used`, `activated_at` e `expires_at` (DV-01; `expires_at` só nos passes com duração). `expired` é calculado e não gravado: a API devolve-o quando `expires_at` ≤ hora do Core (DV-02). `ticket-validation` altera os campos de estado só através de `ticketsService.consumeForValidation(tx, ticketId, at)`. |
 | **Evento de perturbação** | `disruptions` | `notifications` | Envelope `{eventId, eventType, schemaVersion, occurredAt, producer, correlationId, payload}`; exchange `metro.events` (topic); routing key = `eventType`; payload já com `lineIds`, `stopIds`, `tripIds` afetados (o notification-service não chama o Core). JSON Schema em `backend/contracts/events/`. |
 
 **Ordem das fundações:**
@@ -132,7 +133,7 @@ Alvo mínimo: a parte de consulta do teste "Consulta da operação" da 9.1, ou s
 | Ponto de partida | Pronto quando |
 |---|---|
 | Plataforma do Core: `config.ts`, pool `pg` com timeouts, `withTransaction`, `node-pg-migrate`, `http/problem.ts` (DomainError → Problem Details), `MIGRATE_ON_START`. | Teste de integração: migração corre numa BD vazia; um erro de domínio devolve Problem Details. |
-| Modelo de rede + **seed** (contrato do Dia 0) e esqueleto da web: router, `frontend/src/api.ts`, página inicial a usar a API. | `GET /api/v1/lines` devolve as 3 linhas do seed. |
+| Modelo de rede + **seed** (contrato do Dia 0) e esqueleto da web: router, `frontend/src/api.ts`, página inicial a usar a API. | `GET /api/v1/lines` devolve as 5 linhas do seed. |
 | FR-1: `GET /v1/lines`, `GET /v1/lines/{id}` (paragens por ordem), `GET /v1/stops/{id}`; páginas Linhas e Linha. | Teste: a ordem das paragens é a do seed. |
 | FR-2/FR-3: horários por dia (`weekday`/`saturday`/`sunday`, D-Q10) e viagens com horas por paragem: `GET /v1/lines/{id}/trips?date=`, `GET /v1/trips/{id}`. Fuso `Europe/Lisbon` → UTC. | Teste: sábado e terça devolvem variantes diferentes; horas ordenadas. |
 
