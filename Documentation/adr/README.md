@@ -50,6 +50,7 @@ Números já atribuídos, para que pessoas a trabalhar em paralelo não escolham
 | 0008 | Notificações fora do caminho crítico de consulta e validação. | D-07; NFR-1 | Miguel | — | 1.ª tarefa de código de `notifications` | por escrever |
 | 0009 | Chaves de idempotência ligadas ao *payload* e garantidas por restrições únicas: repetir devolve o original; a mesma chave com dados diferentes é conflito. | D-08; FR-11, FR-14, FR-21 | Bruno | — | Tarefa de idempotência em `ticket-purchase` | por escrever |
 | 0010 | Como correm as migrações em produção com *blue-green*: quem as executa, como se garante uma única execução e como se verifica o *rollback* para a versão anterior. Restrição já fixada: migrações sempre compatíveis com a versão anterior. | Plano de deployment; `ticket-purchase` DD-04 e R-09 | Gonçalo | — | Primeiro deploy *blue-green* em produção | por escrever |
+| 0011 | Formato e fronteira de confiança do `traceId`; propagação HTTP/eventos e topologia de scrape das duas cores com indicação da cor ativa. | `observability` FD-01/03, DD-01/03; NFR-6/8 | Gonçalo | Revisão humana de `observability/tasks.md` e FD/DD | TASK-OBS-02, antes do código de observabilidade | por escrever |
 
 O 0003 e o 0008 tocam no mesmo tema (D-02 e D-07); ficam separados para manter a correspondência um a um com a §8.3 do `Requirements.md`, e podem ser curtos.
 

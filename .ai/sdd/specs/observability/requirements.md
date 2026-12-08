@@ -4,12 +4,26 @@
 **Fluxos da secção 9.1 cobertos:** compra, validação e notificação, apenas na sua rastreabilidade e diagnóstico
 **Dono:** Gonçalo Silva · **Revisor:** Miguel Pereira (par de revisão no plano da equipa) · **Sigla:** `OBS`
 **Estado:** rascunho para revisão humana (PL6) · 2026-12-08
+**Fonte autoritativa:** enunciado v1.1 (`Automated_Software_Development_Project_Complete.v1.1.pdf`); contexto em `Documentation/Requirements.md`, `.ai/steering/` e planos da equipa.
 
 ## 1. Objetivo e âmbito
 
 Como membro da equipa de operação, quero ligar pedidos, resultados e eventos através dos serviços e ver a saúde da stack, para diagnosticar uma falha sem consultar dados pessoais ou segredos.
 
 Esta funcionalidade abrange logs JSON com correlação, propagação do identificador nos pedidos HTTP e eventos, métricas e disponibilidade por serviço, e um dashboard versionado. A compra, a validação e a entrega de notificações são implementadas nas respetivas funcionalidades; aqui verifica-se a sua rastreabilidade. O pipeline de deploy e o rollback pertencem ao plano de plataforma.
+
+### 1.1. Dentro do âmbito
+
+- Correlação em HTTP interno e eventos, logs JSON, métricas, readiness e dashboard provisionado.
+- Demonstração de compra e validação rastreáveis e de uma falha causal de validação; disponibilidade de notificações observada em separado.
+
+### 1.2. Fora do âmbito
+
+| Assunto | Onde fica | Porquê |
+|---|---|---|
+| Regras de compra, validação e entrega | `ticket-purchase`, `ticket-validation`, `notifications` | Esta spec observa os fluxos existentes. |
+| Pipeline, troca de cor e rollback | Plano de deployment | São tarefas de plataforma. |
+| Armazenamento central de traces | Trabalho futuro | O alvo mínimo usa logs JSON. |
 
 ## 2. Fontes e classificação
 
@@ -34,21 +48,36 @@ As escolhas de cabeçalho, formato de métricas e topologia são decisões de de
 
 | ID | Questão | Proposta para revisão |
 |---|---|---|
-| AMB-1 | O plano aceita `traceparent` ou `X-Trace-Id`; qual usar inicialmente? | FD-01: `X-Trace-Id` com UUID v7; o gateway aceita apenas formato válido e gera um novo ID caso contrário. |
+| AMB-1 | O plano aceita `traceparent` ou `X-Trace-Id`; qual usar inicialmente? | FD-01: `X-Trace-Id` com 32 caracteres hexadecimais minúsculos, não todos zero, como os exemplos do contrato de eventos. O primeiro backend exposto gera sempre um ID novo; só aceita o cabeçalho propagado por chamadas internas autenticadas. |
 | AMB-2 | O plano não define onde consultar os logs. | FD-02: logs JSON no stdout dos contentores; a demo usa `docker logs` filtrado por `traceId`. Loki/Tempo ficam fora do alvo mínimo. |
 | AMB-3 | O que significa “falha visível” com a cor parada no blue-green? | FD-03: dashboard mostra `up` por serviço e cor; uma série da cor parada não conta como incidente. A cor ativa é identificada separadamente. |
 
 FD-01 a FD-03 são propostas funcionais desta spec. A equipa deve confirmar ou corrigir cada uma em `review.md` antes de implementar. Não há decisões de negócio novas.
+
+## 5. Pressupostos e decisões
+
+### 5.1. Herdados do projeto
+
+- D-07/ADR-0008: notificações fora do caminho crítico; parar o consumidor não deve causar falha de validação.
+- Os contratos de eventos existentes usam `correlationId`; `eventId` continua a determinar deduplicação.
+
+### 5.2. Decisões desta funcionalidade
+
+| ID | Proposta | Justificação |
+|---|---|---|
+| FD-01 | `X-Trace-Id` de 32 hex minúsculos, gerado na fronteira pública. | Compatibilidade com os exemplos de eventos e proteção contra IDs fornecidos por clientes. |
+| FD-02 | Logs JSON em stdout; consulta por `docker logs`. | Diagnóstico mínimo sem nova infraestrutura de traces. |
+| FD-03 | Disponibilidade por serviço e cor, com indicação distinta da cor ativa. | Evita interpretar a cor parada como incidente. |
 
 ## 5. Requisitos testáveis
 
 | ID | Requisito | Origem | Prioridade |
 |---|---|---|---|
 | REQ-OBS-01 | Cada pedido HTTP tratado por um backend tem um `traceId` válido, devolvido na resposta e incluído nos logs JSON com `level`, `service` e `msg`. | NFR-6; plano da equipa | Should |
-| REQ-OBS-02 | Chamadas HTTP entre os três serviços propagam o mesmo `traceId`; os eventos transportam `correlationId` com esse valor e o consumidor regista-o. | NFR-6; plano da equipa | Should |
+| REQ-OBS-02 | Chamadas HTTP internas propagam o mesmo `traceId`; os eventos transportam `correlationId` com esse valor e o consumidor regista-o. Compra, validação e perturbação são reconstruíveis nos componentes por onde cada fluxo realmente passa. | NFR-6; plano da equipa | Should |
 | REQ-OBS-03 | Cada backend expõe `/metrics` interno com métricas de pedidos por serviço, rota e código e métricas do processo; valores de utilizador não entram em rótulos. | NFR-8; plano de deployment | Should |
 | REQ-OBS-04 | Cada backend expõe `/ready` para as dependências que realmente usa, distinguindo dependência indisponível de processo vivo (`/health`). | NFR-8; plano de deployment | Should |
-| REQ-OBS-05 | Prometheus recolhe a cor ativa e Grafana mostra pedidos, erros, latência e disponibilidade por serviço; a configuração e o dashboard são versionados. | NFR-8; plano de deployment | Should |
+| REQ-OBS-05 | Prometheus mantém alvos para ambas as cores, incluindo serviços parados; Grafana mostra pedidos, erros, latência e disponibilidade por serviço e identifica a cor ativa. A configuração e o dashboard são versionados. | NFR-8; plano de deployment | Should |
 | REQ-OBS-06 | Uma falha induzida de dependência pode ser identificada no dashboard e ligada a um pedido falhado pelos logs, sem expor segredos. | NFR-6, NFR-8; alvo mínimo da equipa | Should |
 
 ## 6. Cenários de aceitação
@@ -56,18 +85,27 @@ FD-01 a FD-03 são propostas funcionais desta spec. A equipa deve confirmar ou c
 | ID | Requisito | Dado / Quando / Então |
 |---|---|---|
 | AC-01 | REQ-OBS-01 | Dado um pedido HTTP sem identificador, quando chega a cada serviço, então a resposta tem `X-Trace-Id` válido e há pelo menos um log JSON do serviço com o mesmo valor. |
-| AC-02 | REQ-OBS-01 | Dado um identificador malformado, quando chega um pedido, então o serviço gera outro e nunca escreve o valor malformado como `traceId`. |
+| AC-02 | REQ-OBS-01 | Dado um pedido público com `X-Trace-Id` arbitrário, mesmo bem formado, ou uma chamada interna com ID malformado, quando chega ao backend, então é gerado um novo ID e o valor recebido não é escrito como `traceId`. Só uma chamada interna autenticada conserva um ID válido. |
 | AC-03 | REQ-OBS-02 | Dada uma validação que chama o Core, quando ambos os serviços registam a operação, então os seus logs partilham o `traceId`; o prazo e a decisão de validação continuam os do contrato existente. |
 | AC-04 | REQ-OBS-02 | Dado um evento de perturbação com `correlationId`, quando o consumidor o trata, então o log do produtor e o do consumidor podem ser encontrados por esse valor, mesmo com entrega repetida. |
 | AC-05 | REQ-OBS-03 | Dadas respostas `2xx` e `5xx`, quando se consulta `/metrics`, então as séries por serviço, rota normalizada e código são distintas e não contêm IDs ou emails. |
 | AC-06 | REQ-OBS-04 | Dado o processo vivo e uma dependência indisponível, quando se consulta `/health` e `/ready`, então `/health` continua a responder e `/ready` falha com identificação da dependência sem divulgar credenciais. |
 | AC-07 | REQ-OBS-05 | Dado o deploy monitorizado, quando se abre o dashboard provisionado, então há séries de pedidos, erros, latência e `up` da cor ativa com o SHA instalado documentado na evidência. |
-| AC-08 | REQ-OBS-06 | Dado o `notification-service` parado, quando Prometheus recolhe os alvos, então o dashboard assinala a indisponibilidade da cor ativa em até um minuto; após o arranque, volta a `up`. Um pedido de validação falhado é localizável pelo mesmo `traceId` nos logs da validação e do Core quando ambos receberam o pedido. |
+| AC-08 | REQ-OBS-06 | Dado o Core parado numa stack integrada, quando se tenta uma validação, então o `validation-service` devolve a falha controlada prevista no seu contrato (503 no cenário 6 da equipa), regista a dependência indisponível e o `traceId` do pedido; o dashboard mostra o Core ativo com `up=0` em até um minuto. O Core não é obrigado a produzir um log de um pedido que não recebeu. Após o arranque, `up` volta a 1. |
+| AC-09 | REQ-OBS-05 | Dado o `notification-service` ativo parado, quando Prometheus recolhe os alvos estáticos, então o dashboard mostra `up=0` para esse serviço e cor em até um minuto; consultas e validações continuam (NFR-1), e após o arranque `up` volta a 1. |
+| AC-10 | REQ-OBS-02 | Dada uma compra concluída, quando se pesquisa o `traceId` devolvido, então os logs do Core permitem ligar o pedido ao resultado sem corpo, token ou dados pessoais; qualquer chamada interna real mantém o mesmo ID. |
+| AC-11 | REQ-OBS-02 | Dado o registo de uma perturbação, quando o Core grava o evento no outbox, o relay o publica no RabbitMQ e o `notification-service` o consome, então o mesmo ID liga os logs do Core, da publicação e do consumidor, e coincide com `correlationId` no evento. São três componentes do fluxo, não três backends HTTP. |
+
+## 8. Requisitos não funcionais aplicáveis
+
+- NFR-6: reconstrução de compra, validação e alteração operacional pelos identificadores dos fluxos reais, sem inventar uma chamada entre três backends.
+- NFR-8: pedidos, erros e indisponibilidade visíveis por serviço e cor; alvos parados continuam observáveis.
+- NFR-1 e NFR-2: a monitorização não põe notificações no caminho crítico nem altera o prazo/resultado da validação.
 
 ## 7. Questões em aberto
 
 | ID | Questão | Bloqueia? |
 |---|---|---|
 | OQ-1 | FD-01 a FD-03 e o contrato entre serviços foram confirmados pelo revisor? | Sim, antes do código de correlação e do dashboard. |
-| OQ-2 | As funcionalidades de compra, validação e notificação estão integradas para AC-03, AC-04 e AC-08? | Sim, apenas para esses testes de sistema; os testes unitários e de middleware podem começar antes. |
+| OQ-2 | As funcionalidades de compra, validação, perturbação e notificação estão integradas para AC-03/04/08/10/11? | Sim, apenas para esses testes de sistema; os testes unitários e de middleware podem começar antes. |
 | OQ-3 | O ambiente de produção tem capacidade e acesso para Prometheus/Grafana? | Sim, para AC-07 e AC-08; não impede logs e métricas nos serviços. |
