@@ -3,6 +3,7 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/package.json
+COPY backend/shared/package.json backend/shared/package.json
 COPY backend/core-api/package.json backend/core-api/package.json
 COPY backend/validation-service/package.json backend/validation-service/package.json
 COPY backend/notification-service/package.json backend/notification-service/package.json
