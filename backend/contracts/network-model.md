@@ -10,11 +10,11 @@
 
 Definir as entidades do plano original da rede no Core, a sua identidade, as relações e versões e o conjunto de dados partilhado pelos testes. O contrato cobre linhas, paragens, horários recorrentes e viagens concretas com as passagens previstas. O Core é a autoridade destes dados. Os serviços independentes usam as interfaces publicadas pelo Core, em conformidade com os princípios de propriedade dos dados.
 
-A consulta da rede e o plano original pertencem a NET. A aplicação de perturbações pertence a `disruptions` e a alteração autorizada do plano pertence a `staff-management`. Bilhética, ocupação e capacidade seguem os respetivos contratos.
+A consulta da rede e o plano original pertencem a `network-consultation` (NET). A aplicação de perturbações pertence a `disruptions` e a alteração autorizada do plano pertence a `staff-management`. Bilhética, ocupação e capacidade seguem os respetivos contratos.
 
 ### Estado das decisões
 
-FR-1 a FR-3, D-05, as convenções do projeto e a fundação do Dia 0 são a base registada no projeto. A análise e o rascunho de requisitos NET foram aceites para PL6. A proposta das oito tabelas, a topologia do seed e os refinamentos técnicos foram aceites como base para redigir este documento. O esquema, os índices e os dados concretos abaixo ficam **em revisão pelos consumidores**. As decisões do PR #15 são as registadas em [`duvidas.md` em main](https://github.com/BrunoX1201/MetroIsJustABus/blob/main/Documentation/plans/duvidas.md).
+FR-1 a FR-3, D-05, as convenções do projeto e a fundação do Dia 0 são a base registada no projeto. A análise e o rascunho de requisitos NET foram aceites para PL6. A proposta das oito tabelas, a topologia do seed e os refinamentos técnicos foram aceites como base para redigir este documento. O esquema de oito tabelas mantém-se nesta revisão do contrato. A alternativa de cinco tabelas está proposta no ADR-0006. O esquema, os índices e os dados concretos ficam **em revisão pelos consumidores**. As decisões do PR #15 são as registadas em [`duvidas.md` em main](https://github.com/BrunoX1201/MetroIsJustABus/blob/main/Documentation/plans/duvidas.md).
 
 As cinco tabelas previstas no Dia 0 representam a rede e as passagens concretas. As três adicionais dão identidade própria à versão do horário recorrente, às suas passagens e à revisão de uma viagem. Isto permite ligar cada revisão ao horário que lhe deu origem e conservar o mesmo `tripId` para quem referencia a viagem.
 
@@ -33,7 +33,7 @@ Todas as FKs são sem cascata na eliminação ou na alteração das chaves refer
 | Tabela | Coluna | Tipo | Obrigatória | Default | FK ou outra restrição |
 |---|---|---|---|---|---|
 | `lines` | `source_code` | `text` | Sim | Sem default | Único. Código original estável, por exemplo `U1`. |
-| `lines` | `line_type` | `text` | Sim | Sem default | `CHECK (line_type IN ('urbana', 'suburbana'))`. |
+| `lines` | `line_type` | `text` | Sim | Sem default | `CHECK (line_type IN ('urban', 'suburban'))`. |
 | `lines` | `name` | `text` | Sim | Sem default | Nome de apresentação. |
 | `stops` | `source_stop_id` | `text` | Sim | Sem default | Único. Identificador original textual. |
 | `stops` | `source_code` | `text` | Sim | Sem default | Único. Código original, distinto do ID. |
@@ -137,6 +137,24 @@ As relações de `TRIP_VERSIONS` com `TRIPS` e `SCHEDULE_VERSIONS` correspondem 
 - `local_time` é uma hora de relógio no fuso de `schedule_versions.time_zone`. `day_offset` é o número de dias de calendário a somar à data local de referência da partida. Uma passagem às `00:10` com `day_offset = 1` ocorre no dia local seguinte ao da referência.
 - `service_date` é uma data de calendário. `planned_at`, `created_at` e `updated_at` representam instantes. O Core apresenta os instantes em UTC, em ISO 8601 com `Z`. A data de referência mais `day_offset` determina a data civil usada na conversão. Em `Europe/Lisbon`, uma hora inexistente em março avança uma hora e uma hora repetida em outubro usa a primeira ocorrência (DV-11). A associação da data de referência à data de serviço e à data pedida numa consulta por paragem permanece em aberto (OQ-3). Durante o projeto, as revisões, passagens e referências históricas são preservadas (DV-12).
 
+O calendário recorrente usa `weekday` de segunda a sexta-feira, `saturday` ao sábado e `sunday` ao domingo. Os feriados seguem a variante semanal normal, sem variantes especiais (DV-11).
+
+## Materialização a pedido pelo Core
+
+**Proposta de desenho para revisão.** D0 e D1 dão dados imediatos para CI e demonstração. Para qualquer data coberta pelo calendário semanal, uma operação interna do Core obtém ou materializa as ocorrências dos horários aplicáveis. A proposta não fixa novos endpoints.
+
+1. Determinar a variante semanal da data de serviço e selecionar a revisão publicada de cada horário lógico com início de vigência mais recente anterior ou igual à data pedida. A marca `is_current` do esquema atual é insuficiente para essa seleção. O campo de vigência e o procedimento de publicação serão consolidados após a revisão do [ADR-0006](../../Documentation/adr/0006-versioned-schedules-and-operational-overlays.md) e de OQ-5.
+2. Usar a identidade do horário lógico e a data de serviço como chave da ocorrência recorrente. Os UUIDs concretos já definidos no seed são preservados. Para as restantes ocorrências, o Core atribui um UUID v7 na primeira materialização. Partidas à mesma hora com horários lógicos distintos conservam identidades distintas.
+3. Na mesma transação, selecionar a revisão aplicável, gravar a identidade e a revisão concreta com a referência exata ao horário e gravar todas as passagens calculadas com `Europe/Lisbon`, `day_offset` e as regras de DV-11. A seleção tem de ser consistente com publicações concorrentes. A unicidade da ocorrência arbitra duas materializações simultâneas. Em caso de conflito, recuperar a ocorrência confirmada e devolver o mesmo `tripId`. Uma falha reverte a escrita completa.
+4. Persistir a ocorrência antes de comunicar o `tripId` a um consumidor. O Core resolve posteriormente o identificador por leitura. Um UUID desconhecido não fornece os dados necessários para reconstruir uma ocorrência.
+5. Conservar as revisões e as respetivas passagens. Uma revisão publicada mantém o horário de que derivou. As correções às ocorrências existentes exigem uma nova revisão com o mesmo `tripId`, segundo a política ainda por acordar em OQ-5. A vista efetiva sobrepõe perturbações ao plano original (DV-03).
+
+A preparação do contexto do validador pode usar a mesma operação interna a partir da data e horário ou selecionar uma ocorrência já materializada. O modo de atribuição de contexto deve ser acordado com **João**. A decisão de validação continua a resolver o `tripId` no Core, sem depender de uma consulta pública anterior e segundo DV-05.
+
+Acordar com **Miguel** como expandir perturbações sem data de fim. Uma lista finita de `tripIds` não representa todas as ocorrências futuras. Uma opção é manter os `lineIds` ou `stopIds` como alcance persistente, aplicar a perturbação às viagens materializadas depois e limitar a enumeração de viagens ao alcance finito acordado. As implicações para subscrições por viagem ficam em revisão.
+
+Comparada com um job, a materialização a pedido evita depender de uma janela pré-calculada, com custo adicional na primeira consulta. Comparada com a criação pelo pessoal, cobre o calendário sem intervenção manual. A equipa deve rever o custo de consultas amplas e a retenção dos registos gerados (DV-12).
+
 ## Dados de origem
 
 Foram analisados `stops.json`, `trips-DU.json`, `trips-Sab.json` e `trips-Dom.json`, excluindo `__MACOSX`. São 39 paragens, 1 025 horários recorrentes e 16 162 passagens (7 461, 4 654 e 4 047 por variante). Os 1 025 IDs de viagem são únicos e os seus prefixos coincidem com linha, variante e sentido (`0 = P-S`, `1 = S-P`). A importação mantém a cadeia integral como ID de origem. O catálogo tem IDs, códigos e nomes únicos. As passagens só trazem nome e hora. Os nomes resolvem exatamente para uma paragem e as associações observadas coincidem com as linhas e a classificação suburbana do catálogo.
@@ -168,13 +186,17 @@ A hora estendida é uma representação da origem. Por exemplo, `24:00:20` de `s
 
 ## Seed partilhado
 
+Os quatro ficheiros de origem são os JSON de horários do Metrobus fornecidos à equipa por Miguel. A data de recolha ou publicação e o período de vigência original estão por confirmar. As datas de CI são datas de teste.
+
+Propõe-se guardar os originais em `backend/core-api/seed/metrobus/`. As migrações criam o esquema. Um script de seed do Core valida os quatro ficheiros e importa a seleção em transação idempotente, segundo as regras desta secção. Na importação, `DU`, `Sab` e `Dom` passam a `weekday`, `saturday` e `sunday`, e os valores `urbana` e `suburbana` passam a `urban` e `suburban`. As passagens são resolvidas pelo nome no catálogo validado, preservando IDs originais, percursos completos, precisão ao segundo e o mapa de UUIDs. Os originais mantêm a sua estrutura e valores.
+
 ### Seleção proposta para revisão dos consumidores
 
 O limite de 12 paragens do plano da equipa é incompatível com três linhas e percursos completos. A menor união, escolhendo um percurso por linha entre todas as combinações possíveis, tem 19 paragens (U1/U2/U3). Com os dois sentidos das três linhas, a união tem 22. Propõem-se **U1, U2 e U3, 22 paragens, seis percursos e 18 horários recorrentes**. A seleção usa a primeira partida de cada combinação linha/sentido/variante, com desempate pelo ID original. Mantém as paragens intermédias e as horas da origem. Outros percursos e partidas integram o conjunto completo analisado. As horas do seed têm `day_offset = 0`. Portagem é partilhada por U1 e U2 e Loja de Cidadão por U2 e U3.
 
 ### Mapa de identidades fixas
 
-Para os sufixos numéricos abaixo, o UUID v7 literal é o prefixo `01900000-0000-7000-8000-` seguido do sufixo com 12 algarismos, preenchido à esquerda com zeros. Os nomes de linha do seed usam o código original. As três têm tipo `urbana`.
+Para os sufixos numéricos abaixo, o UUID v7 literal é o prefixo `01900000-0000-7000-8000-` seguido do sufixo com 12 algarismos, preenchido à esquerda com zeros. Os nomes de linha do seed usam o código original. As três têm tipo `urban`.
 
 | Código da linha | Sufixo UUID |
 | --- | --- |
@@ -275,6 +297,76 @@ Na primeira execução, as versões iniciais têm `version = 1` e `is_current = 
 
 Os índices de unicidade por versão e posição já suportam a leitura das passagens ordenadas. A data civil local, caso seja escolhida, converte-se em intervalo entre limites locais de dias consecutivos. A escolha dos índices da pesquisa por paragem depende dessa semântica. A verificação de desempenho usa dados representativos quando a semântica estiver fechada.
 
+## Representações JSON para consumidores
+
+Os nomes abaixo são a proposta para as interfaces do Core. Os endpoints e schemas OpenAPI serão definidos na respetiva spec. O próprio recurso usa `id`; as referências usam `lineId`, `stopId` e `tripId`. `trip.id` é o mesmo UUID que o validador envia em `tripId`.
+
+| Recurso | Campos públicos |
+|---|---|
+| Linha | `id`, `code`, `name`, `lineType` (`urban` ou `suburban`). No detalhe, `patterns` contém `direction`, `patternNo` e `stopIds` por ordem. |
+| Paragem | `id`, `code`, `name`. |
+| Horário recorrente | `id` lógico, `lineId`, `dayType`, `direction`, `finalDestination` e `stopTimes` ordenadas. |
+| Passagem recorrente | `position`, `stopId`, `localTime` (`HH:MM:SS` em Lisboa), `dayOffset` (dias após a data local de referência). |
+| Viagem concreta | `id` lógico, `lineId`, `serviceDate` (`YYYY-MM-DD`), `direction`, `departureAt` (instante da primeira passagem prevista), `finalDestination` e `stopTimes` ordenadas. |
+| Passagem concreta | `position`, `stopId`, `plannedAt` (instante UTC ISO 8601 com `Z`, tal como `departureAt`). |
+
+O Core conserva internamente o `scheduleVersionId`, o ID da revisão da viagem e os IDs das linhas de passagem para integridade e histórico. Estes identificadores de revisão ficam fora das representações públicas acima. Um consumidor que precise da revisão exata para auditoria deve acordar essa referência no seu próprio contrato.
+
+Exemplo composto com U3 P-S, Loja de Cidadão, as oito passagens do horário de origem `u3-DU-0-856` e a viagem materializada para D0 (`2026-07-10`). São apresentados os resumos de linha e paragem e as representações completas do horário e da viagem.
+
+```json
+{
+  "line": {
+    "id": "01900000-0000-7000-8000-000000000103",
+    "code": "U3",
+    "name": "U3",
+    "lineType": "urban"
+  },
+  "stop": {
+    "id": "01900000-0000-7000-8000-000000000432",
+    "code": "cbr_mm032",
+    "name": "Loja de Cidadão"
+  },
+  "schedule": {
+    "id": "01900000-0000-7000-8000-000000000405",
+    "lineId": "01900000-0000-7000-8000-000000000103",
+    "dayType": "weekday",
+    "direction": "P-S",
+    "finalDestination": "República (asc)",
+    "stopTimes": [
+      {"position": 1, "stopId": "01900000-0000-7000-8000-000000000473", "localTime": "05:25:00", "dayOffset": 0},
+      {"position": 2, "stopId": "01900000-0000-7000-8000-000000000472", "localTime": "05:26:18", "dayOffset": 0},
+      {"position": 3, "stopId": "01900000-0000-7000-8000-000000000471", "localTime": "05:27:25", "dayOffset": 0},
+      {"position": 4, "stopId": "01900000-0000-7000-8000-000000000470", "localTime": "05:28:38", "dayOffset": 0},
+      {"position": 5, "stopId": "01900000-0000-7000-8000-000000000432", "localTime": "05:30:10", "dayOffset": 0},
+      {"position": 6, "stopId": "01900000-0000-7000-8000-000000000474", "localTime": "05:31:08", "dayOffset": 0},
+      {"position": 7, "stopId": "01900000-0000-7000-8000-000000000475", "localTime": "05:32:31", "dayOffset": 0},
+      {"position": 8, "stopId": "01900000-0000-7000-8000-000000000476", "localTime": "05:33:35", "dayOffset": 0}
+    ]
+  },
+  "trip": {
+    "id": "01900000-0000-7000-8001-202607100500",
+    "lineId": "01900000-0000-7000-8000-000000000103",
+    "serviceDate": "2026-07-10",
+    "direction": "P-S",
+    "departureAt": "2026-07-10T04:25:00Z",
+    "finalDestination": "República (asc)",
+    "stopTimes": [
+      {"position": 1, "stopId": "01900000-0000-7000-8000-000000000473", "plannedAt": "2026-07-10T04:25:00Z"},
+      {"position": 2, "stopId": "01900000-0000-7000-8000-000000000472", "plannedAt": "2026-07-10T04:26:18Z"},
+      {"position": 3, "stopId": "01900000-0000-7000-8000-000000000471", "plannedAt": "2026-07-10T04:27:25Z"},
+      {"position": 4, "stopId": "01900000-0000-7000-8000-000000000470", "plannedAt": "2026-07-10T04:28:38Z"},
+      {"position": 5, "stopId": "01900000-0000-7000-8000-000000000432", "plannedAt": "2026-07-10T04:30:10Z"},
+      {"position": 6, "stopId": "01900000-0000-7000-8000-000000000474", "plannedAt": "2026-07-10T04:31:08Z"},
+      {"position": 7, "stopId": "01900000-0000-7000-8000-000000000475", "plannedAt": "2026-07-10T04:32:31Z"},
+      {"position": 8, "stopId": "01900000-0000-7000-8000-000000000476", "plannedAt": "2026-07-10T04:33:35Z"}
+    ]
+  }
+}
+```
+
+Para o [PR #18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18), a proposta é manter as etiquetas de linha `{id, code}` e de paragem `{id, name}` e usar `{id, lineId, serviceDate, departureAt, finalDestination}` como etiqueta de viagem concreta, em vez de `dayType` e `departureTime`. Miguel coordena a alteração nos schemas, nos exemplos e no guia dos eventos antes da aceitação da v1. Se a v1 já tiver sido aceite, uma alteração incompatível exige nova versão. O serviço de notificações continua a receber a etiqueta sem consultar o Core.
+
 ## Garantias para os consumidores
 
 | Consumidor | Garantia do modelo | Articulação pendente |
@@ -286,8 +378,9 @@ Os índices de unicidade por versão e posição já suportam a leitura das pass
 
 ## Decisões pendentes
 
-- **OQ-3 de NET.** Associação à data de serviço de viagens com passagens após a meia-noite, incluindo partidas com hora de origem ≥ 24, e semântica da data da consulta por paragem.
-- **OQ-5 de NET.** Seleção de versões por data de serviço, publicações futuras e sobreposições. Articulação da topologia histórica com `staff-management`.
+- **OQ-3 (NET).** A que data de serviço pertence uma viagem que atravessa a meia-noite ou cuja partida de origem é igual ou superior a 24:00? Se uma passagem ocorrer no dia civil seguinte, em que data deve aparecer na consulta por paragem?
+- **OQ-5 (NET).** Como se seleciona a versão aplicável a uma data de serviço e se tratam publicações futuras, retroativas ou concorrentes para a mesma data? Quando se revê uma viagem já materializada? A regra de início de vigência mais recente é uma proposta do ADR-0006. A topologia histórica exige articulação com `staff-management`.
+- **Validação e perturbações.** Acordar a atribuição do contexto do validador com João e a expansão de perturbações sem fim e o alcance das subscrições por viagem com Miguel.
 - **Revisão do contrato.** Validar com os consumidores o esquema, o seed de 22 paragens e os UUIDs propostos. Designação do revisor PL6 pendente.
 - DV-13 torna o teste de carga com k6 opcional e dispensa metas numéricas adicionais. NFR-6 e NFR-8 continuam a aplicar-se transversalmente com `observability`.
 
@@ -305,6 +398,6 @@ Os índices de unicidade por versão e posição já suportam a leitura das pass
 
 - [Enunciado v1.1, pp. 7–8](../../Automated_Software_Development_Project_Complete.v1.1.pdf).
 - [Requisitos do projeto, FR-1 a FR-3, D-05 e §§9.1–9.2](../../Documentation/Requirements.md).
-- [Índice SDD](../../.ai/sdd/INDEX.md). Referência para o PR da especificação: spec NET em `.ai/sdd/specs/network-consultation/requirements.md` (requisitos, critérios de aceitação e questões em aberto).
+- [Índice SDD](../../.ai/sdd/INDEX.md). [Spec NET na versão analisada, commit `ec9dd11`](https://github.com/BrunoX1201/MetroIsJustABus/blob/ec9dd11f3b002dafe9271bc19bb2609aeaed7f4a/.ai/sdd/specs/network-consultation/requirements.md).
 - [Plano da equipa e contratos do Dia 0](../../Documentation/plans/2026-12-05-plano-equipa.md) e [decisões da equipa](https://github.com/BrunoX1201/MetroIsJustABus/blob/main/Documentation/plans/duvidas.md).
 - [Convenções](../../.ai/steering/conventions.md) e [princípios](../../.ai/steering/principles.md).
