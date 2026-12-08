@@ -35,7 +35,7 @@ Nota sobre o PR #1: usa FR-9/10/11 (bilhética) e FR-18 (contas), que **são os 
 
 ## 4. Decisões propostas para as questões em aberto
 
-Cada linha é uma **proposta por omissão**, escolhida por ser a mais simples que cumpre o documento e é demonstrável até 11/12. A equipa aceita, altera ou rejeita cada uma por **comentários no GitHub**, através de [`duvidas.md`](duvidas.md), que junta todas as questões em aberto com um ID `DV-nn` e as regras de resposta. A decisão final fica registada em `duvidas.md`; as specs citam o `DV-nn` na secção 5.1 do `requirements.md` e, se a decisão afetar várias funcionalidades, num ADR curto. Algumas questões já têm outra resposta nas branches `feat-*`; ver 4.1.
+Cada linha é uma **proposta por omissão**, escolhida por ser a mais simples que cumpre o documento e é demonstrável até 11/12. A equipa aceita, altera ou rejeita cada uma por **comentários no GitHub**, através de [`duvidas.md`](duvidas.md), que junta todas as questões em aberto com um ID `DV-nn` e as regras de resposta. A decisão final fica registada em `duvidas.md`; as specs citam o `DV-nn` na secção 5.1 do `requirements.md` e, se a decisão mudar a arquitetura, num ADR curto (ver `Documentation/adr/README.md`, "ADR ou DD?"). Algumas questões já têm outra resposta nas branches `feat-*`; ver 4.1.
 
 | ID | Questão | Proposta | Porquê |
 |---|---|---|---|
@@ -76,4 +76,4 @@ A ordem segue o `product.md` (consulta primeiro, depois bilhética e validação
 
 FR-22 está em Should como funcionalidade completa, mas o mínimo (papel `staff` obrigatório e autoria gravada) é necessário logo no registo de perturbações (Must), porque a 9.1 pede "pessoal autorizado" e "autoria".
 
-A rede, horários e viagens iniciais entram por **seed** (migração com dados fictícios), para que a bilhética e a validação não esperem pelas ferramentas do pessoal.
+A rede, horários e viagens iniciais entram por **seed**, para que a bilhética e a validação não esperem pelas ferramentas do pessoal. Desde a DV-11 (7/12), o *seed* usa a **rede e os horários reais do Metrobus** (linhas, paragens e horas de passagem), em vez de dados inventados. Passageiros, bilhetes, preços (FD-03), validações e perturbações continuam fictícios. Isto não contraria o pressuposto A-08 ("dados fictícios"), cujo objetivo é a privacidade: os horários são informação pública e não têm dados pessoais. O relatório deve dizer de onde vêm os horários.

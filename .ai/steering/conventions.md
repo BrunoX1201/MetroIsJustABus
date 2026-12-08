@@ -15,13 +15,13 @@ backend/
   core-api/             # main domain (network, tickets, validation decision)
   validation-service/   # entry point for validators, calls core-api
   notification-service/ # subscriptions, preferences, delivery
-  contracts/            # (planned) OpenAPI and event schemas, source of truth
+  contracts/            # OpenAPI, event schemas and shared-data contracts, source of truth (see README.md)
   infra/postgres/       # local database bootstrap
 scripts/                # dev runner, smoke test, release manifest, deploy
 .github/workflows/      # CI/CD pipeline
 Documentation/
   Requirements.md       # project-wide requirements (source of FR/NFR/A/Q/D IDs)
-  adr/                  # (planned) architectural decisions
+  adr/                  # architectural decisions (ADR-nnnn); template and backlog in README.md
   evidence/             # AI session log, session records, CI run exports
 ```
 
