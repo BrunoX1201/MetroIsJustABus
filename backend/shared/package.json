@@ -1,0 +1,18 @@
+{
+  "name": "@metro/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "node -e \"const fs=require('node:fs');if(fs.existsSync('src/index.ts')&&fs.existsSync('../../node_modules/typescript'))require('node:child_process').execSync('npm run build',{stdio:'inherit'})\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}
