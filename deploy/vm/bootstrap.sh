@@ -12,6 +12,22 @@ if [[ ${ID:-} != ubuntu ]]; then
   exit 1
 fi
 
+# Both application colors run briefly during a blue-green deployment.
+if [[ ! -e /swapfile ]]; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+fi
+chmod 600 /swapfile
+if ! swapon --show=NAME --noheadings | grep -Fxq /swapfile; then
+  swapon /swapfile
+fi
+if ! grep -Eq '^[[:space:]]*/swapfile[[:space:]]+' /etc/fstab; then
+  printf '%s\n' '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+printf '%s\n' 'vm.swappiness=10' > /etc/sysctl.d/99-metro-swappiness.conf
+sysctl -w vm.swappiness=10
+
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y ca-certificates curl ufw unattended-upgrades
