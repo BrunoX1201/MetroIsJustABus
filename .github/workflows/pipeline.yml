@@ -14,6 +14,32 @@ jobs:
     name: source-checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: metro_test
+          POSTGRES_PASSWORD: metro_test
+          POSTGRES_DB: metro_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U metro_test -d metro_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+      rabbitmq:
+        image: rabbitmq:4
+        env:
+          RABBITMQ_DEFAULT_USER: metro_test
+          RABBITMQ_DEFAULT_PASS: metro_test
+        ports:
+          - 5672/tcp
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v6
         with:
@@ -26,6 +52,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://metro_test:metro_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/metro_test
+          TEST_AMQP_URL: amqp://metro_test:metro_test@127.0.0.1:${{ job.services.rabbitmq.ports[5672] }}
       - run: npm run build
 
   container_smoke:
@@ -175,6 +204,74 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Deploy and verify on development VM
         run: bash scripts/deploy-development.sh
+      - name: Remove registry credentials
+        if: always()
+        run: docker logout ghcr.io
+
+  system_tests:
+    name: system-tests-development
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEV_RUNNER_READY == 'true'
+    needs: deploy_development
+    runs-on: [self-hosted, linux, metro-dev]
+    timeout-minutes: 20
+    environment: development
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Verify the deployed development stack
+        env:
+          FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
+        run: node scripts/smoke.mjs
+      - name: Run available end-to-end scenarios
+        run: |
+          shopt -s nullglob
+          scenarios=(scripts/e2e/*.mjs)
+          for scenario in "${scenarios[@]}"; do node "$scenario"; done
+
+  deploy_production:
+    name: deploy-production
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PROD_RUNNER_READY == 'true'
+    needs: [verify_published, system_tests]
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    runs-on: [self-hosted, linux, metro-prod]
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE_TAG: sha-${{ github.sha }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      CORE_DB_PASSWORD: ${{ secrets.CORE_DB_PASSWORD }}
+      VALIDATION_DB_PASSWORD: ${{ secrets.VALIDATION_DB_PASSWORD }}
+      NOTIFICATIONS_DB_PASSWORD: ${{ secrets.NOTIFICATIONS_DB_PASSWORD }}
+      RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+      AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
+      SERVICE_TOKEN: ${{ secrets.SERVICE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Select the verified images
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Isolate registry credentials
+        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/metro-docker" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Back up and deploy
+        run: bash scripts/deploy-production.sh
       - name: Remove registry credentials
         if: always()
         run: docker logout ghcr.io
