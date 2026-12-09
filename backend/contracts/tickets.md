@@ -1,9 +1,9 @@
 # Contrato do bilhete (`tickets`)
 
-**Estado:** proposta para revisão, 2026-12-08. Revê o João (`ticket-validation`).
+**Estado:** aceite, 2026-12-09 (PR #26, aprovado pelo Gonçalo e pelo João). Proposto a 2026-12-08.
 **Dono:** Bruno (`ticket-purchase`). **Consumidor:** `ticket-validation`.
 **Fontes:** DV-01 e DV-02 (`Documentation/plans/duvidas.md`); `.ai/sdd/specs/ticket-purchase/design.md` §2 e §3, FD-03 e FD-09 (PR #21); plano da equipa, secção "Dependências entre funcionalidades"; `.ai/steering/conventions.md` (um módulo não importa o *repository* de outro).
-**Decisão provisória:** DV-19 (quem implementa `consumeForValidation`) foi tomada pelo Bruno a 8/12 sem consulta à equipa e está aberta a opinião no PR das decisões DV-17 a DV-20.
+**Decisão:** DV-19 (quem implementa `consumeForValidation`), opção A, decidida pela equipa a 9/12 no PR #24 (`Documentation/plans/duvidas.md`, Parte C).
 
 ## 1. Tabela `tickets` (base `metro_core`)
 
@@ -40,7 +40,7 @@ O estado que a API mostra é calculado com a hora do Core (DV-02), sem escrever 
 
 ## 3. `ticketsService.consumeForValidation(tx, ticketId, at)`
 
-É a **única** forma de mudar o estado de um bilhete. Fica no módulo `tickets` e é implementada em `ticket-purchase` (DV-19, provisória). Só o `ticket-validation` a chama, dentro da transação em que regista a validação e a ocupação (plano da equipa, fluxo de validação, passo 3).
+É a **única** forma de mudar o estado de um bilhete. Fica no módulo `tickets` e é implementada em `ticket-purchase` (DV-19). Só o `ticket-validation` a chama, dentro da transação em que regista a validação e a ocupação (plano da equipa, fluxo de validação, passo 3).
 
 ```ts
 type ConsumeResult =
