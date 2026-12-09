@@ -1,0 +1,50 @@
+name: Roll back production image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rollback_production:
+    name: rollback-production
+    if: github.ref == 'refs/heads/main' && vars.PROD_RUNNER_READY == 'true'
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    runs-on: [self-hosted, linux, metro-prod]
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      CORE_DB_PASSWORD: ${{ secrets.CORE_DB_PASSWORD }}
+      VALIDATION_DB_PASSWORD: ${{ secrets.VALIDATION_DB_PASSWORD }}
+      NOTIFICATIONS_DB_PASSWORD: ${{ secrets.NOTIFICATIONS_DB_PASSWORD }}
+      RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+      AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
+      SERVICE_TOKEN: ${{ secrets.SERVICE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Select registry namespace
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Isolate registry credentials
+        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/metro-docker" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore previous image
+        run: bash scripts/rollback-production.sh
+      - name: Remove registry credentials
+        if: always()
+        run: docker logout ghcr.io

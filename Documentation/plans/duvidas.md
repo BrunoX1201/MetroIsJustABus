@@ -2,6 +2,8 @@
 
 > **Estado a 7/12:** as 16 dúvidas estão decididas, a partir dos comentários do PR #15 (prazo: domingo 6/12, 23h; quem não respondeu conta como tendo aceitado a recomendação). A DV-08 e a DV-11 foram fechadas pelo Miguel. Na DV-11, o desempate cabia ao David, que não respondeu: ele confirma ao rever este PR. As specs citam a decisão pelo `DV-nn`.
 
+> **Estado a 8/12:** a Parte C (DV-17 a DV-20) está em discussão. A DV-17, a DV-18 e a DV-19 são decisões provisórias que o Bruno tomou sozinho ao escrever os contratos `auth-token.md` e `tickets.md`; a DV-20 está por decidir. Opiniões até **quarta 9/12 às 12h**, com as mesmas regras de "Como responder".
+
 Todas as questões em aberto num só sítio. Cada dúvida tem um ID próprio (`DV-nn`) e indica **de onde vem**: o ID original e o ficheiro.
 
 | Origem | Ficheiro |
@@ -44,6 +46,10 @@ As opiniões dão-se como **comentários no pull request "Decisões das dúvidas
 | DV-14 | Decisões pendentes da spec de compra | TP FD-01..03, FD-06..08, DD-01..07 | `ticket-purchase` | Bruno | B |
 | DV-15 | Preço se o catálogo mudar a meio da compra | TP OQ-2 | `ticket-purchase` | Bruno | B |
 | DV-16 | Limite de bilhetes por passageiro | TP OQ-4 | `ticket-purchase` | Bruno | B |
+| DV-17 | Token de serviço entre backends | `backend/contracts/README.md` (por resolver) | `accounts-access`, `ticket-validation` | João | C |
+| DV-18 | *Refresh tokens* | `backend/contracts/README.md` (por resolver) | `accounts-access`, web | Bruno | C |
+| DV-19 | Quem implementa `consumeForValidation` | `backend/contracts/README.md` (por resolver); plano da equipa | `ticket-purchase`, `ticket-validation` | João | C |
+| DV-20 | Autenticação do validador | contrato `auth-token.md` §7 | `ticket-validation`, `accounts-access` | João | C |
 
 A OQ-5 de `ticket-purchase` (formato definitivo do login) fica resolvida pela spec de `accounts-access` e pelo contrato do token do Dia 0; não precisa de voto.
 
@@ -230,3 +236,64 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 **Proposta:** não; o enunciado não o refere.
 **Recomendação:** aceitar.
 **Decisão (7/12):** **Aceite**. Bruno (comentário), Miguel e David 👍; João e Gonçalo sem resposta. ([discussão](https://github.com/BrunoX1201/MetroIsJustABus/pull/15#discussion_r4818086575))
+
+---
+
+## Parte C — decisões provisórias de 8/12 (para opinião)
+
+As DV-17, DV-18 e DV-19 foram decididas pelo Bruno a 8/12, sem consulta à equipa, para não atrasar os contratos do Dia 0 (`auth-token.md` e `tickets.md`). Os contratos já as aplicam, marcadas como provisórias. Se a equipa decidir outra coisa, os contratos mudam antes de haver código. A DV-20 ainda não tem decisão.
+
+**Como responder:** igual às Partes A e B. Comentário na linha **Decisão** de cada dúvida no PR destas decisões, ou 👍 num comentário com que concordem. Prazo: **quarta 9/12 às 12h**. Quem não comentar concorda com a decisão provisória. Sem maioria, desempata quem está na coluna "Desempata" do resumo.
+
+### DV-17 — Token de serviço entre backends
+**Origem:** `backend/contracts/README.md` ("Por resolver" do `auth-token.md`).
+**Pergunta:** `conventions.md` dizia que os serviços internos aceitam chamadas **vindas do** `core-api` com um token de serviço, mas o plano da equipa tem o `validation-service` a chamar o Core (`POST /v1/internal/validations`). Em que sentido existe o token de serviço e como funciona?
+
+| Opção | Descrição |
+|---|---|
+| **A** (escolhida) | Só no sentido `validation-service` → `core-api`, nas rotas `/v1/internal/*`. Segredo partilhado `SERVICE_TOKEN` no ambiente dos dois serviços, enviado como `Authorization: Bearer` e comparado em tempo constante. Corrige-se a frase das convenções. |
+| B | Mesmo sentido, mas com um JWT de serviço assinado com um segredo próprio e a claim `role = "service"`; o mesmo *middleware* valida os dois tipos de token. |
+| C | Nos dois sentidos, como diziam as convenções mais o do plano. |
+
+**Razão da escolha:** é a única chamada HTTP entre backends (as notificações usam o RabbitMQ), e um segredo partilhado é o mais simples de implementar e testar. Um JWT de serviço só compensa com vários serviços chamadores ou com expiração, o que não existe.
+**Bloqueia:** `accounts-access` (`requireServiceToken`), `ticket-validation` (chamada ao Core).
+**Decisão provisória (8/12, Bruno):** **A**. Aplicada em `backend/contracts/auth-token.md` §5 e em `.ai/steering/conventions.md`. Por confirmar pela equipa.
+
+### DV-18 — *Refresh tokens*
+**Origem:** `backend/contracts/README.md` ("Por resolver" do `auth-token.md`).
+**Pergunta:** as convenções falavam em *refresh tokens* rotativos; o plano da equipa e a FD-04 de `ticket-purchase` só têm o token de 15 minutos. Entram na entrega?
+
+| Opção | Descrição |
+|---|---|
+| **A** (escolhida) | Não entram. Só o token de acesso de 15 minutos; quando expira, o utilizador volta a entrar. Sair da sessão é a web esquecer o token. Corrige-se a frase das convenções e regista-se a limitação no relatório. |
+| B | Entram, rotativos: tabela `refresh_tokens`, `POST /v1/auth/refresh`, rotação a cada uso e deteção de reutilização. Mais uma a duas tarefas em `accounts-access`. |
+
+**Razão da escolha:** nenhum requisito pede sessões longas, e faltam 3 dias. B acrescenta uma tabela, um *endpoint* e testes de segurança sem mudar nenhum fluxo da secção 9.1.
+**Bloqueia:** `accounts-access`, páginas Entrar/Registar da web.
+**Decisão provisória (8/12, Bruno):** **A**. Aplicada em `backend/contracts/auth-token.md` §2 e em `.ai/steering/conventions.md`. Por confirmar pela equipa.
+
+### DV-19 — Quem implementa `consumeForValidation`
+**Origem:** `backend/contracts/README.md` ("Por resolver" do `tickets.md`); plano da equipa, secção `ticket-purchase` ("decidir na spec de `ticket-validation`").
+**Pergunta:** a função `ticketsService.consumeForValidation(tx, ticketId, at)`, que muda o estado do bilhete numa validação, é implementada em `ticket-purchase` ou em `ticket-validation`?
+
+| Opção | Descrição |
+|---|---|
+| **A** (escolhida) | Em `ticket-purchase` (Bruno), no módulo `tickets`, que é o dono da tabela: REQ-TP-13 e TASK-TP-16 novos. `ticket-validation` (João) chama-a dentro da sua transação e fica com o anti-passback e a idempotência por operação. |
+| B | Em `ticket-validation` (João), como tarefa dessa spec. O João passa a escrever numa tabela que não é da sua funcionalidade. |
+
+**Razão da escolha:** só o dono de uma tabela escreve nela (convenções: um módulo não importa o *repository* de outro), e as regras do ciclo de vida (DV-01) já estão na spec de `ticket-purchase`. O João fica com menos uma tarefa.
+**Bloqueia:** `ticket-purchase`, `ticket-validation`.
+**Decisão provisória (8/12, Bruno):** **A**. Aplicada em `backend/contracts/tickets.md` §3 e na spec de `ticket-purchase` (PR #21). Por confirmar pela equipa, sobretudo pelo João.
+
+### DV-20 — Autenticação do validador
+**Origem:** contrato `backend/contracts/auth-token.md` §7.
+**Pergunta:** o `POST /api/v1/validations` do `validation-service` consome bilhetes. As convenções recusam rotas sem papel nem `publicRoute()`. Quem pode chamar esta rota?
+
+| Opção | Descrição |
+|---|---|
+| **A** (proposta) | Só com um token `staff`: o validador simulado (página "Validador") é usado com uma conta de pessoal. O `validation-service` passa a validar o token de utilizador (precisa de `AUTH_JWT_SECRET`). |
+| B | Rota pública (`publicRoute()`), identificando o validador só pelo `validatorId` do corpo. Mais simples, mas qualquer pessoa pode consumir bilhetes de outros se souber o `ticketId`. |
+
+**Recomendação:** A, pelo NFR-5 (autorizar no backend). Não precisa de um papel novo (DV-10).
+**Bloqueia:** `ticket-validation`, `accounts-access` (variáveis do `validation-service`).
+**Decisão:** por decidir. Desempata o João, dono de `ticket-validation`.

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $(id -u) -ne 0 ]]; then
+  echo 'Run this script as root.' >&2
+  exit 1
+fi
+
+source /etc/os-release
+if [[ ${ID:-} != ubuntu ]]; then
+  echo 'This bootstrap supports Ubuntu only.' >&2
+  exit 1
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl ufw unattended-upgrades
+
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  cat > /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: ${UBUNTU_CODENAME:-$VERSION_CODENAME}
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+  apt-get update
+  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+fi
+
+if ! id metro >/dev/null 2>&1; then
+  useradd --create-home --shell /bin/bash metro
+fi
+usermod -aG docker metro
+timedatectl set-timezone Europe/Lisbon
+systemctl enable --now docker unattended-upgrades
+
+install -d -o metro -g metro -m 0750 /srv/metro /srv/metro/state /srv/metro/backups /srv/metro/edge
+ufw allow 22/tcp
+ufw allow 80/tcp
+if [[ $(ufw status | head -n 1) != 'Status: active' ]]; then
+  ufw --force enable
+fi
+
+install -d -m 0755 /etc/needrestart/conf.d
+printf '%s\n' '$nrconf{override_rc}{qr(^actions\.runner\..+\.service$)} = 0;' > /etc/needrestart/conf.d/actions_runner_services.conf
+
+docker compose version
+id metro
+ufw status

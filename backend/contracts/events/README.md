@@ -90,9 +90,17 @@ Com vários alvos, faz-se a união, sem repetidos.
 - **Pelo menos uma vez.** O *relay* volta a publicar um evento enquanto não tiver confirmação do *broker*; um consumidor pode receber o mesmo evento mais do que uma vez.
 - **Ordem não garantida**, nem entre eventos da mesma perturbação.
 - **Deduplicação por `eventId`:** o consumidor regista os `eventId` processados antes de confirmar e ignora os repetidos (princípio 8; convenções).
-- **Versão:** o consumidor guarda a última `version` processada por `disruptionId` e ignora um evento com `version` menor ou igual. Assim, um `registered` que chegue depois de um `updated` não repõe dados antigos.
-- **Tolerância:** o produtor valida contra o schema (estrito, `additionalProperties: false`). O consumidor ignora campos que não conheça, para que acrescentar um campo opcional seja compatível com a versão 1. Uma mudança incompatível cria `schemaVersion` 2 e ficheiros novos; os ficheiros da v1 nunca se editam de forma incompatível (princípio 5).
-- Um evento que não valide contra o schema é rejeitado pelo consumidor para a *dead-letter*, sem *requeue*.
+- **Versão:** o consumidor guarda a última `version` processada por `disruptionId` e ignora um evento com `version` menor ou igual. Assim, um `registered` que chegue depois de um `updated` não repõe dados antigos. Consequência: o primeiro evento que o consumidor vê de uma perturbação pode ser um `updated` ou um `ended`, e o `registered` que chegar depois é descartado. Que notificação se envia nesse caso decide a spec de `notifications`.
+- **Tolerância:** o produtor valida contra o schema (estrito, `additionalProperties: false`). O consumidor ignora campos que não conheça, para que acrescentar um campo opcional seja compatível com a versão 1. Uma mudança incompatível cria `schemaVersion` 2 e ficheiros novos; os ficheiros da v1 nunca se editam de forma incompatível (princípio 5). Como o consumidor valida, ver "Validação no consumidor".
+- Um evento a que falte um campo obrigatório, ou com um valor que viola o schema, é rejeitado pelo consumidor para a *dead-letter*, sem *requeue*. Campos desconhecidos não tornam um evento inválido para o consumidor (ver o ponto anterior). Um `eventType` ou `schemaVersion` que o consumidor não conhece também vai para a *dead-letter*.
+
+### Validação no consumidor
+
+Os schemas têm `additionalProperties: false` em todos os objetos, também dentro dos `if`/`then` e dos `$defs`. Por isso, o consumidor **não** valida com o schema tal como está:
+
+1. Ao arrancar (e no teste de contrato), o consumidor deriva uma **cópia tolerante** de cada schema: percorre o JSON e retira todas as ocorrências de `additionalProperties: false`, a qualquer profundidade. Tudo o resto fica igual (campos obrigatórios, tipos, `pattern`, regras por tipo). Valida o evento com essa cópia.
+2. Não usar a opção `removeAdditional` do `ajv` em vez disso. Com estes schemas, `removeAdditional: "all"` apaga o `payload` inteiro, mesmo num evento válido, e o evento é depois recusado por faltarem campos obrigatórios (verificado a 2026-12-07).
+3. O teste de contrato do consumidor tem de aceitar [`examples/disruption.registered.v1.extra-field.example.json`](examples/disruption.registered.v1.extra-field.example.json). Esse exemplo tem campos que não existem na v1 (no envelope, no `payload` e dentro de `targets.lines`) e por isso o schema estrito **recusa-o**. Serve para provar que o consumidor tolera campos novos.
 
 ## Exemplos
 
@@ -104,8 +112,10 @@ Os IDs de linhas, paragens e viagens dos exemplos são **ilustrativos** (`000000
 | [`examples/disruption.updated.v1.example.json`](examples/disruption.updated.v1.example.json) | O mesmo atraso passa a 15 min e a acabar às 11:00; entra mais uma viagem em `affected` |
 | [`examples/disruption.ended.v1.example.json`](examples/disruption.ended.v1.example.json) | O pessoal termina o atraso às 09:30; `affected` é o da versão 2 |
 | [`examples/disruption.registered.v1.diversion.example.json`](examples/disruption.registered.v1.diversion.example.json) | Desvio de uma viagem que deixa de servir uma paragem, sem `endsAt` |
+| [`examples/disruption.registered.v1.extra-field.example.json`](examples/disruption.registered.v1.extra-field.example.json) | O atraso do primeiro exemplo com três campos que a v1 não tem (`tenant`, `payload.severity`, `colour` numa linha). **Inválido** para o schema estrito, válido para a cópia tolerante (ver "Validação no consumidor") |
 
 ## Verificação
 
 - Os exemplos validam contra os schemas com `ajv` 8 (`ajv/dist/2020`, `strict: true`), e 14 variações inválidas são recusadas (atraso numa paragem, encerramento de uma linha, `delayMinutes = 0`, `occurredAt` sem `Z`, `eventId` que não é v7, campo a mais, `updated` sem `previousAffected`, `ended` sem `endedAt`, entre outras). Corrido a 2026-12-07, fora do repositório; o teste automático entra com a tarefa do publicador.
-- Implementação (`../README.md`, passo 5): cada evento que o *relay* publica valida contra o seu schema num teste de integração (`disruptions`), e o consumidor tem um teste de contrato com estes exemplos (`notifications`). O `ajv` está autorizado só como *devDependency* para estes testes.
+- A 2026-12-07, também fora do repositório: o exemplo `extra-field` é recusado pelo schema estrito e aceite pela cópia tolerante; os outros quatro exemplos passam nas duas; a cópia tolerante continua a recusar um evento sem `version`, com `delayMinutes = 0` e um atraso com paragens. Os `$defs` dos três schemas são idênticos.
+- Implementação (`../README.md`, passo 5): cada evento que o *relay* publica valida contra o seu schema estrito num teste de integração (`disruptions`), e o consumidor tem um teste de contrato com estes exemplos e a cópia tolerante (`notifications`). O teste de `disruptions` confirma também que os `$defs` dos três schemas continuam iguais, porque cada ficheiro tem a sua cópia. O `ajv` está autorizado só como *devDependency* para estes testes.
