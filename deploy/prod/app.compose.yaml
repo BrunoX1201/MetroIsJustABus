@@ -1,0 +1,80 @@
+services:
+  core-api:
+    image: ${IMAGE_PREFIX:?IMAGE_PREFIX is required}/core-api:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: metro-${COLOR:?COLOR is required}-core-api
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://metro_core:${CORE_DB_PASSWORD:?CORE_DB_PASSWORD is required}@metro-prod-postgres:5432/metro_core
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+      RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+      IMAGE_TAG: ${IMAGE_TAG}
+      GITHUB_SHA: ${GITHUB_SHA:?GITHUB_SHA is required}
+    networks: [metro-prod]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  validation-service:
+    image: ${IMAGE_PREFIX:?IMAGE_PREFIX is required}/validation-service:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: metro-${COLOR:?COLOR is required}-validation-service
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://metro_validation:${VALIDATION_DB_PASSWORD:?VALIDATION_DB_PASSWORD is required}@metro-prod-postgres:5432/metro_validation
+      CORE_API_URL: http://metro-${COLOR:?COLOR is required}-core-api:3001
+      CORE_TIMEOUT_MS: 3000
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+    depends_on:
+      core-api: {condition: service_healthy}
+    networks: [metro-prod]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  notification-service:
+    image: ${IMAGE_PREFIX:?IMAGE_PREFIX is required}/notification-service:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: metro-${COLOR:?COLOR is required}-notification-service
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgresql://metro_notifications:${NOTIFICATIONS_DB_PASSWORD:?NOTIFICATIONS_DB_PASSWORD is required}@metro-prod-postgres:5432/metro_notifications
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+      RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+    depends_on:
+      core-api: {condition: service_healthy}
+    networks: [metro-prod]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  frontend:
+    image: ${IMAGE_PREFIX:?IMAGE_PREFIX is required}/frontend:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: metro-${COLOR:?COLOR is required}-frontend
+    environment:
+      CORE_API_UPSTREAM: metro-${COLOR:?COLOR is required}-core-api:3001
+      NOTIFICATIONS_UPSTREAM: metro-${COLOR:?COLOR is required}-notification-service:3003
+    depends_on:
+      core-api: {condition: service_healthy}
+      validation-service: {condition: service_healthy}
+      notification-service: {condition: service_healthy}
+    networks: [metro-prod]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+networks:
+  metro-prod:
+    external: true
