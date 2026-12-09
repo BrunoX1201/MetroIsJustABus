@@ -58,7 +58,7 @@ FD-01 a FD-03 são propostas funcionais desta spec. A equipa deve confirmar ou c
 
 ### 5.1. Herdados do projeto
 
-- D-07/ADR-0008: notificações fora do caminho crítico; parar o consumidor não deve causar falha de validação.
+- D-07 e NFR-1: notificações fora do caminho crítico; parar o consumidor não deve causar falha de validação. O ADR-0008 ainda está por escrever.
 - Os contratos de eventos existentes usam `correlationId`; `eventId` continua a determinar deduplicação.
 
 ### 5.2. Decisões desta funcionalidade
@@ -69,7 +69,7 @@ FD-01 a FD-03 são propostas funcionais desta spec. A equipa deve confirmar ou c
 | FD-02 | Logs JSON em stdout; consulta por `docker logs`. | Diagnóstico mínimo sem nova infraestrutura de traces. |
 | FD-03 | Disponibilidade por serviço e cor, com indicação distinta da cor ativa. | Evita interpretar a cor parada como incidente. |
 
-## 5. Requisitos testáveis
+## 6. Requisitos testáveis
 
 | ID | Requisito | Origem | Prioridade |
 |---|---|---|---|
@@ -80,7 +80,7 @@ FD-01 a FD-03 são propostas funcionais desta spec. A equipa deve confirmar ou c
 | REQ-OBS-05 | Prometheus mantém alvos para ambas as cores, incluindo serviços parados; Grafana mostra pedidos, erros, latência e disponibilidade por serviço e identifica a cor ativa. A configuração e o dashboard são versionados. | NFR-8; plano de deployment | Should |
 | REQ-OBS-06 | Uma falha induzida de dependência pode ser identificada no dashboard e ligada a um pedido falhado pelos logs, sem expor segredos. | NFR-6, NFR-8; alvo mínimo da equipa | Should |
 
-## 6. Cenários de aceitação
+## 7. Cenários de aceitação
 
 | ID | Requisito | Dado / Quando / Então |
 |---|---|---|
@@ -102,10 +102,10 @@ FD-01 a FD-03 são propostas funcionais desta spec. A equipa deve confirmar ou c
 - NFR-8: pedidos, erros e indisponibilidade visíveis por serviço e cor; alvos parados continuam observáveis.
 - NFR-1 e NFR-2: a monitorização não põe notificações no caminho crítico nem altera o prazo/resultado da validação.
 
-## 7. Questões em aberto
+## 9. Questões em aberto
 
 | ID | Questão | Bloqueia? |
 |---|---|---|
 | OQ-1 | FD-01 a FD-03 e o contrato entre serviços foram confirmados pelo revisor? | Sim, antes do código de correlação e do dashboard. |
 | OQ-2 | As funcionalidades de compra, validação, perturbação e notificação estão integradas para AC-03/04/08/10/11? | Sim, apenas para esses testes de sistema; os testes unitários e de middleware podem começar antes. |
-| OQ-3 | O ambiente de produção tem capacidade e acesso para Prometheus/Grafana? | Sim, para AC-07 e AC-08; não impede logs e métricas nos serviços. |
+| OQ-3 | O ambiente de produção tem capacidade e acesso para Prometheus/Grafana? | Sim, para AC-07 a AC-09; não impede logs e métricas nos serviços. |
