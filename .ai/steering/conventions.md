@@ -100,6 +100,7 @@ All error responses follow Problem Details (RFC 9457):
 - Every table has `id` (UUID v7), `created_at` and `updated_at` in UTC.
 - Soft deletion only where history is a requirement (disruptions, validations). Elsewhere, rows are deleted.
 - Migrations are never edited after being applied to a shared environment. Corrections are a new migration.
+- Production migrations run once in a dedicated deployment step, never on application startup. They remain compatible with the previous image; image rollback does not run down migrations (ADR-0010).
 - Uniqueness constraints and foreign keys are declared in the database, not only in the application.
 
 ## Tests
