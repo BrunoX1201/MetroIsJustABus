@@ -2,7 +2,7 @@
 
 Contratos dos eventos publicados no RabbitMQ (princípios 3 a 5; formato em `../README.md`). Cada tipo de evento tem um JSON Schema (draft 2020-12) por versão, `<eventType>.v<schemaVersion>.schema.json`, e pelo menos um exemplo válido em `examples/`.
 
-**Estado:** contrato do Dia 0 de `disruptions`, versão 1, 2026-12-07; revisto a 2026-12-09 (viagens = horários recorrentes do #20, etiqueta com `departureLocalTime` e `dayOffset`), antes de haver produtor ou consumidor. Fontes: `Documentation/Requirements.md` §9.1 (fluxo Notificação), DV-03, DV-08, DV-09 e DV-12 (`Documentation/plans/duvidas.md`), `.ai/steering/conventions.md` (secção Events), plano da equipa ("Dependências entre funcionalidades") e `.ai/sdd/specs/disruptions/requirements.md` (REQ-DIS-09, REQ-DIS-10, FD-01 a FD-06).
+**Estado:** contrato do Dia 0 de `disruptions`, versão 1, 2026-12-07; revisto a 2026-12-09 (viagens = horários recorrentes do #20, etiqueta com `departureLocalTime` e `dayOffset`), antes de haver produtor ou consumidor. Esta revisão é incompatível e foi feita na própria v1, como exceção única (ver "Exceção antes da implementação"). Fontes: `Documentation/Requirements.md` §9.1 (fluxo Notificação), DV-03, DV-08, DV-09 e DV-12 (`Documentation/plans/duvidas.md`), `.ai/steering/conventions.md` (secção Events), plano da equipa ("Dependências entre funcionalidades") e `.ai/sdd/specs/disruptions/requirements.md` (REQ-DIS-09, REQ-DIS-10, FD-01 a FD-06).
 
 ## Lista de eventos
 
@@ -95,8 +95,14 @@ Com vários alvos, faz-se a união, sem repetidos.
 - **Ordem não garantida**, nem entre eventos da mesma perturbação.
 - **Deduplicação por `eventId`:** o consumidor regista os `eventId` processados antes de confirmar e ignora os repetidos (princípio 8; convenções).
 - **Versão:** o consumidor guarda a última `version` processada por `disruptionId` e ignora um evento com `version` menor ou igual. Assim, um `registered` que chegue depois de um `updated` não repõe dados antigos. Consequência: o primeiro evento que o consumidor vê de uma perturbação pode ser um `updated` ou um `ended`, e o `registered` que chegar depois é descartado. Que notificação se envia nesse caso decide a spec de `notifications`.
-- **Tolerância:** o produtor é verificado contra o schema estrito (`additionalProperties: false`) nos testes (TASK-DIS-13); não há validação em *runtime* no produtor (DD-09, R-14 de `disruptions`). O consumidor ignora campos que não conheça, para que acrescentar um campo opcional seja compatível com a versão 1. Uma mudança incompatível cria `schemaVersion` 2 e ficheiros novos; os ficheiros da v1 nunca se editam de forma incompatível (princípio 5). Como o consumidor valida, ver "Validação no consumidor".
+- **Tolerância:** o produtor é verificado contra o schema estrito (`additionalProperties: false`) nos testes (TASK-DIS-13); não há validação em *runtime* no produtor (DD-09, R-14 de `disruptions`). O consumidor ignora campos que não conheça, para que acrescentar um campo opcional seja compatível com a versão 1. Uma mudança incompatível cria `schemaVersion` 2 e ficheiros novos; os ficheiros da v1 nunca se editam de forma incompatível (princípio 5). A única exceção foi a revisão de 2026-12-09, antes da implementação (ver "Exceção antes da implementação"). Como o consumidor valida, ver "Validação no consumidor".
 - Um evento a que falte um campo obrigatório, ou com um valor que viola o schema, é rejeitado pelo consumidor para a *dead-letter*, sem *requeue*. Campos desconhecidos não tornam um evento inválido para o consumidor (ver o ponto anterior). Um `eventType` ou `schemaVersion` que o consumidor não conhece também vai para a *dead-letter*.
+
+### Exceção antes da implementação
+
+A revisão de 2026-12-09 (PR #35) mudou a v1 de forma incompatível: os `tripIds` passaram a ser UUIDs de horários recorrentes, e a etiqueta de viagem trocou `departureTime` por `departureLocalTime` + `dayOffset`. Não se criou a v2 porque, nessa data, não havia produtor nem consumidor, e nenhum evento v1 tinha sido publicado nem gravado num *outbox*. O princípio 5 protege eventos publicados, e uma v2 deixaria uma v1 que ninguém iria produzir.
+
+A exceção vale só esta vez. A partir do primeiro *merge* em `main` de código que produza ou consuma estes eventos (TASK-DIS-13 ou o consumidor de `notifications`), a regra volta a ser estrita: uma mudança incompatível cria `schemaVersion` 2.
 
 ### Validação no consumidor
 
