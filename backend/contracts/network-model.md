@@ -16,7 +16,7 @@ A consulta da rede e o plano original pertencem a `network-consultation` (NET). 
 
 David adotou o modelo de oito tabelas após a [segunda revisão de Miguel no PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20#issuecomment-7525895865). O [ADR-0006](../../Documentation/adr/0006-versioned-schedules-and-operational-overlays.md) regista a decisão técnica submetida à aprovação da equipa. O esquema separa os horários recorrentes das ocorrências concretas, reduz os discriminadores e as verificações entre linhas e preserva as referências e os UUIDs já definidos.
 
-João confirmou as regras de contexto do validador, capacidade e referência da validação. Os limites da janela, as respostas HTTP, a vigência inicial do seed e a revisão de ocorrências materializadas são propostas técnicas do responsável NET submetidas à revisão dos consumidores. A aprovação formal decorre no PR #20.
+João confirmou as regras de contexto do validador, capacidade e referência da validação. Os limites da janela, as previsões sem persistência e respostas HTTP, a vigência inicial do seed e a revisão de ocorrências materializadas são propostas técnicas do responsável NET submetidas à revisão dos consumidores. A aprovação formal decorre no PR #20.
 
 ## Esquema PostgreSQL
 
@@ -170,9 +170,9 @@ A consulta por linha e data seleciona pela data de serviço. A consulta por para
 
 ### Contexto do validador e ocupação
 
-João confirmou que a página web do validador obtém o `tripId` na consulta de viagens por linha e data, e que os testes usam os UUIDs fixos dos conjuntos isolados. O fluxo interno pode resolver ou materializar a ocorrência quando necessário, sem depender de consulta anterior por um passageiro. A validação usa `trips.id` e dispensa guardar ou expor `trip_version_id`. As revisões permanecem no Core e a identidade concreta mantém-se estável.
+João confirmou que a página web do validador obtém o `tripId` na consulta de viagens por linha e data, e que os testes usam os UUIDs fixos dos conjuntos isolados. O fluxo interno pode resolver ou materializar a ocorrência quando necessário, sem depender de consulta anterior por um passageiro. A página só pode selecionar itens com `materialized = true`. A validação exige um `trips.id` existente e dispensa guardar ou expor `trip_version_id`. As revisões permanecem no Core e a identidade concreta mantém-se estável.
 
-A capacidade pertence a `occupancy-usage`, que aplica uma capacidade standard única por omissão associada a `trips.id`. A gestão de frota e a distinção por tipo de veículo ficam fora deste âmbito. O esquema de rede permanece sem colunas ou tabelas de capacidade.
+A capacidade pertence a `occupancy-usage`, que aplica uma capacidade standard única por omissão associada a `trips.id`. Uma previsão sem UUID concreto não é contexto de validação nem de ocupação. Mantêm-se o token de serviço na chamada interna (DV-17), o acesso sem renovação (DV-18), o consumo no módulo `tickets` (DV-19) e o papel `staff` no POST de validação (DV-20). A gestão de frota e a distinção por tipo de veículo ficam fora deste âmbito. O esquema de rede permanece sem colunas ou tabelas de capacidade.
 
 ### Janela de criação e respostas HTTP
 
@@ -180,17 +180,24 @@ A proposta do responsável NET fixa **N = 1 dia** e **M = 30 dias**. A janela in
 
 Os quatro JSON confirmam um `day_offset` máximo de 1. A hora estendida máxima é `25:29:28` em DU. Assim, um dia de recuo cobre as passagens da madrugada de hoje cujo serviço começou ontem.
 
-Na consulta por paragem, o Core pesquisa passagens vigentes persistidas no intervalo civil pedido. Para as ocorrências em falta, usa as datas de serviço candidatas obtidas pelos `day_offset` dos horários potencialmente aplicáveis, incluindo o dia anterior para o conjunto Metrobus, e confirma se as passagens convertidas pertencem ao intervalo. A data civil pedida pode estar fora da janela e ainda ter passagens de uma data de serviço elegível. Inversamente, no limite inferior, a consulta pode incluir passagens de uma data de serviço anterior ao limite. Só são relevantes para a decisão as ocorrências necessárias à resposta completa. Por exemplo, com hoje a 9 de dezembro de 2026, uma passagem em 9 de janeiro de 2027 pode vir do serviço de 8 de janeiro, ainda elegível. Uma passagem em 8 de dezembro pode vir do serviço de 7 de dezembro, já fora da janela. Neste último caso, lê-se a ocorrência se existir, ou devolve-se o erro se o plano aplicável exigir criá-la. Se falta alguma fora da janela, devolver o erro antes de criar ocorrências para esse pedido, mesmo que outras já existam ou possam ser criadas dentro da janela.
+Para uma consulta por linha e data, o Core reúne as ocorrências persistidas e os horários publicados aplicáveis à data de serviço. Por paragem, pesquisa as passagens persistidas no intervalo civil pedido e considera todas as datas de serviço candidatas dos horários publicados, com base nos seus `day_offset`. A conversão DV-11 e o filtro pelo intervalo civil local determinam quais as passagens a incluir. A data civil da passagem decorre do instante em Lisboa, enquanto a ocorrência mantém a data de serviço original.
+
+Para cada par `(scheduleId, serviceDate)`, prevalece o plano persistido vigente, incluindo quando uma revisão posterior do horário teria outro percurso. Para um par sem ocorrência, o Core escolhe a variante e a versão publicada aplicável e calcula todas as passagens. Dentro da janela materializa transacionalmente as ocorrências necessárias. Fora da janela devolve o plano calculado sem escrever ocorrências, versões ou passagens. Uma resposta pode misturar ambos os formatos, sem duplicar o par nem omitir passagens relevantes. Uma previsão é calculada a partir da publicação aplicável na leitura e pode mudar com novas publicações. O histórico de planos persistidos permanece disponível.
+
+Por exemplo, com hoje a 9 de dezembro de 2026, uma passagem em 9 de janeiro de 2027 pode vir do serviço elegível de 8 de janeiro. Uma passagem em 8 de dezembro pode vir do serviço de 7 de dezembro, já fora da janela. Se houver plano aplicável para esse serviço e faltar a ocorrência, o Core inclui a previsão. A janela é avaliada por data de serviço, inclusive numa coleção com passagens provenientes de vários dias de serviço.
+
+O detalhe por `(scheduleId, serviceDate)` usa a mesma resolução: devolve o plano persistido se existir, materializa dentro da janela se necessário e devolve a previsão completa fora da janela sem escritas. O detalhe direto por UUID concreto continua disponível. Os paths definitivos, a forma das coleções e os schemas serão fixados no OpenAPI da spec NET.
 
 | Cenário | Resposta proposta |
 |---|---|
-| Linha e data ou paragem e data com ocorrências em falta, todas de datas de serviço dentro da janela | `200 OK` com a coleção completa após materialização transacional. Pedidos repetidos devolvem os mesmos UUIDs. |
-| Consulta por data com todas as ocorrências necessárias já persistidas | `200 OK` com a coleção completa, inclusive fora da janela. |
-| Recurso existente, data válida e ausência de serviço ou passagens aplicáveis, inclusive antes da vigência inicial sem plano persistido | `200 OK` com coleção vazia. |
-| Consulta por data que precisa de pelo menos uma ocorrência em falta de uma data de serviço fora da janela | `400 Bad Request`, `materialization-window-exceeded`. A resposta não contém uma coleção parcial. |
-| Data de calendário inválida | `400 Bad Request`, `invalid-date`. |
-| Consulta direta de viagem por UUID existente | `200 OK`, independentemente da janela, com o plano publicado e as passagens ordenadas. |
-| UUID válido de viagem inexistente | `404 Not Found`, `trip-not-found`, sem tentativa de materialização. |
+| Consulta pública por linha ou paragem e data com plano aplicável, dentro ou fora da janela | `200 OK`, coleção completa de planos persistidos e previsões. Só são materializadas ocorrências em falta com data de serviço dentro da janela. Repetições preservam os UUIDs já atribuídos. |
+| Consulta pública por data sem serviço ou passagens aplicáveis, para recurso existente e data válida | `200 OK`, coleção vazia. Inclui datas anteriores à vigência inicial sem plano persistido aplicável. |
+| Detalhe por horário e data com plano aplicável | `200 OK`, plano completo persistido ou calculado segundo a regra acima. |
+| Detalhe por horário e data sem ocorrência nem plano aplicável, ou horário inexistente | `404 Not Found`, Problem Details `schedule-occurrence-not-found`. |
+| Data de calendário inválida | `400 Bad Request`, Problem Details `invalid-date`. |
+| Detalhe por UUID de viagem existente | `200 OK`, com o plano e as passagens ordenadas, independentemente da janela. |
+| UUID válido de viagem inexistente | `404 Not Found`, Problem Details `trip-not-found`, sem tentativa de materialização. |
+| Operação que exige uma ocorrência concreta para um horário e data com plano aplicável, sem ocorrência e fora da janela | `400 Bad Request`, Problem Details `materialization-window-exceeded`, sem criar a ocorrência. Este erro é exclusivo de operações que exigem identidade concreta. |
 
 Os erros usam `application/problem+json`. Os códigos estáveis correspondem ao último segmento de `type`. Exemplos ilustrativos, com data civil de Lisboa igual a 9 de dezembro de 2026 no segundo caso:
 
@@ -209,7 +216,7 @@ Os erros usam `application/problem+json`. Os códigos estáveis correspondem ao 
   "type": "https://metroisjustabus.example/problems/materialization-window-exceeded",
   "title": "Data de serviço fora da janela de criação",
   "status": 400,
-  "detail": "A consulta exige uma ocorrência ainda por criar com data de serviço 2027-01-09. A janela de criação vai de 2026-12-08 a 2027-01-08, inclusive.",
+  "detail": "A operação exige uma ocorrência concreta ainda por criar com data de serviço 2027-01-09. A janela de criação vai de 2026-12-08 a 2027-01-08, inclusive.",
   "traceId": "9e3b4b692b8c4a6ba0c0ab631fbefc13"
 }
 ```
@@ -226,9 +233,7 @@ Os erros usam `application/problem+json`. Os códigos estáveis correspondem ao 
 
 ### Compatibilidade com consultas obrigatórias
 
-FR-1 mantém a consulta do catálogo e das sequências ordenadas sem janela. A consulta de horários recorrentes por variante (FR-2) mantém a cobertura das datas com versão publicada aplicável. As respostas completas de viagens e passagens satisfazem a variante de FR-2 e a ordenação de FR-3, incluindo o detalhe por UUID das viagens existentes.
-
-Existe uma incompatibilidade por resolver quando há plano aplicável fora da janela mas falta uma ocorrência. Nesse caso, o `400` proposto limita a entrega do plano por data prevista em §9.1 e nos Must REQ-NET-03 e REQ-NET-05 (FR-2/FR-3). A equipa terá de decidir se aprova um horizonte explícito para a consulta de ocorrências concretas ou exige uma solução que permita consultar o plano completo fora da janela sem criar ocorrências. O contrato não altera esses requisitos. A decisão deve ficar registada antes de fixar os critérios de aceitação e o OpenAPI.
+FR-1 mantém a consulta do catálogo e das sequências ordenadas sem janela. A seleção por variante e vigência preserva FR-2. As coleções completas e o detalhe ordenado por UUID ou por horário e data permitem consultar as viagens planeadas e as horas previstas exigidas por FR-3, incluindo o plano aplicável fora da janela (REQ-NET-03 a REQ-NET-05 e §9.1). A vista efetiva conserva o plano de referência e aplica as perturbações em separado (D-05). A cobertura continua condicionada à existência de um plano publicado aplicável ou persistido. A aprovação da representação, o alinhamento PL6/OpenAPI e a validação da vista efetiva ainda estão pendentes.
 
 ## Dados de origem
 
@@ -383,7 +388,7 @@ As chaves únicas por versão e posição suportam a leitura ordenada. A chave �
 
 ## Representações JSON para consumidores
 
-Os nomes abaixo são a proposta para as interfaces do Core. Os endpoints e schemas OpenAPI serão definidos na respetiva spec. O próprio recurso usa `id`; as referências usam `lineId`, `stopId` e `tripId`. `trip.id` é o mesmo UUID que o validador envia em `tripId`.
+Os nomes abaixo são a proposta para as interfaces do Core. Os endpoints e schemas OpenAPI serão definidos na respetiva spec. Uma ocorrência concreta conserva o campo `id` já publicado, igual a `tripId`. Uma previsão tem `id: null`, `tripId: null` e `materialized: false`. O par `(scheduleId, serviceDate)` identifica o plano datado nas duas formas. Nenhum UUID é atribuído à previsão. Cada passagem inclui `passageLocalDate`, a data civil de `plannedAt` em Lisboa.
 
 | Recurso | Campos públicos |
 |---|---|
@@ -391,61 +396,58 @@ Os nomes abaixo são a proposta para as interfaces do Core. Os endpoints e schem
 | Paragem | `id`, `code`, `name`. |
 | Horário recorrente | `id` lógico, `lineId`, `dayType`, `direction`, `finalDestination` e `stopTimes` ordenadas. |
 | Passagem recorrente | `position`, `stopId`, `localTime` (`HH:MM:SS` em Lisboa), `dayOffset` (dias após a data local de referência). |
-| Viagem concreta | `id` lógico, `lineId`, `serviceDate` (`YYYY-MM-DD`), `direction`, `departureAt` (instante da primeira passagem prevista), `finalDestination` e `stopTimes` ordenadas. |
-| Passagem concreta | `position`, `stopId`, `plannedAt` (instante UTC ISO 8601 com `Z`, tal como `departureAt`). |
+| Plano datado | `id`, `tripId`, `materialized`, `scheduleId`, `lineId`, `serviceDate` (`YYYY-MM-DD`), `direction`, `departureAt` (instante da primeira passagem prevista), `finalDestination` e `stopTimes` ordenadas. Se `materialized` for verdadeiro, `id = tripId` e ambos contêm o UUID concreto. |
+| Passagem de plano datado | `position`, `stopId`, `plannedAt` (instante UTC ISO 8601 com `Z`, tal como `departureAt`) e `passageLocalDate` (`YYYY-MM-DD`, data civil em Lisboa). |
 
 O Core conserva internamente o `scheduleVersionId`, o ID da revisão da viagem e os IDs das linhas de passagem para integridade e histórico. Estes identificadores de revisão ficam fora das representações públicas acima. Um consumidor que precise da revisão exata para auditoria deve acordar essa referência no seu próprio contrato.
 
-Exemplo composto com U3 P-S, Loja de Cidadão, as oito passagens do horário de origem `u3-DU-0-856` e a viagem materializada para D0 (`2026-07-10`). São apresentados os resumos de linha e paragem e as representações completas do horário e da viagem.
+Exemplos completos para U3 P-S, horário `u3-DU-0-856`, com relógio a 10 de julho de 2026 e a mesma versão publicada aplicável nas duas datas. A ocorrência de D0 usa o UUID de referência. A previsão de 14 de agosto é devolvida sem escrita.
 
 ```json
 {
-  "line": {
-    "id": "01900000-0000-7000-8000-000000000103",
-    "code": "U3",
-    "name": "U3",
-    "lineType": "urban"
-  },
-  "stop": {
-    "id": "01900000-0000-7000-8000-000000000432",
-    "code": "cbr_mm032",
-    "name": "Loja de Cidadão"
-  },
-  "schedule": {
-    "id": "01900000-0000-7000-8000-000000000405",
-    "lineId": "01900000-0000-7000-8000-000000000103",
-    "dayType": "weekday",
-    "direction": "P-S",
-    "finalDestination": "República (asc)",
-    "stopTimes": [
-      {"position": 1, "stopId": "01900000-0000-7000-8000-000000000473", "localTime": "05:25:00", "dayOffset": 0},
-      {"position": 2, "stopId": "01900000-0000-7000-8000-000000000472", "localTime": "05:26:18", "dayOffset": 0},
-      {"position": 3, "stopId": "01900000-0000-7000-8000-000000000471", "localTime": "05:27:25", "dayOffset": 0},
-      {"position": 4, "stopId": "01900000-0000-7000-8000-000000000470", "localTime": "05:28:38", "dayOffset": 0},
-      {"position": 5, "stopId": "01900000-0000-7000-8000-000000000432", "localTime": "05:30:10", "dayOffset": 0},
-      {"position": 6, "stopId": "01900000-0000-7000-8000-000000000474", "localTime": "05:31:08", "dayOffset": 0},
-      {"position": 7, "stopId": "01900000-0000-7000-8000-000000000475", "localTime": "05:32:31", "dayOffset": 0},
-      {"position": 8, "stopId": "01900000-0000-7000-8000-000000000476", "localTime": "05:33:35", "dayOffset": 0}
-    ]
-  },
-  "trip": {
-    "id": "01900000-0000-7000-8001-202607100500",
-    "lineId": "01900000-0000-7000-8000-000000000103",
-    "serviceDate": "2026-07-10",
-    "direction": "P-S",
-    "departureAt": "2026-07-10T04:25:00Z",
-    "finalDestination": "República (asc)",
-    "stopTimes": [
-      {"position": 1, "stopId": "01900000-0000-7000-8000-000000000473", "plannedAt": "2026-07-10T04:25:00Z"},
-      {"position": 2, "stopId": "01900000-0000-7000-8000-000000000472", "plannedAt": "2026-07-10T04:26:18Z"},
-      {"position": 3, "stopId": "01900000-0000-7000-8000-000000000471", "plannedAt": "2026-07-10T04:27:25Z"},
-      {"position": 4, "stopId": "01900000-0000-7000-8000-000000000470", "plannedAt": "2026-07-10T04:28:38Z"},
-      {"position": 5, "stopId": "01900000-0000-7000-8000-000000000432", "plannedAt": "2026-07-10T04:30:10Z"},
-      {"position": 6, "stopId": "01900000-0000-7000-8000-000000000474", "plannedAt": "2026-07-10T04:31:08Z"},
-      {"position": 7, "stopId": "01900000-0000-7000-8000-000000000475", "plannedAt": "2026-07-10T04:32:31Z"},
-      {"position": 8, "stopId": "01900000-0000-7000-8000-000000000476", "plannedAt": "2026-07-10T04:33:35Z"}
-    ]
-  }
+  "id": "01900000-0000-7000-8001-202607100500",
+  "tripId": "01900000-0000-7000-8001-202607100500",
+  "materialized": true,
+  "scheduleId": "01900000-0000-7000-8000-000000000405",
+  "lineId": "01900000-0000-7000-8000-000000000103",
+  "serviceDate": "2026-07-10",
+  "direction": "P-S",
+  "departureAt": "2026-07-10T04:25:00Z",
+  "finalDestination": "República (asc)",
+  "stopTimes": [
+    {"position": 1, "stopId": "01900000-0000-7000-8000-000000000473", "plannedAt": "2026-07-10T04:25:00Z", "passageLocalDate": "2026-07-10"},
+    {"position": 2, "stopId": "01900000-0000-7000-8000-000000000472", "plannedAt": "2026-07-10T04:26:18Z", "passageLocalDate": "2026-07-10"},
+    {"position": 3, "stopId": "01900000-0000-7000-8000-000000000471", "plannedAt": "2026-07-10T04:27:25Z", "passageLocalDate": "2026-07-10"},
+    {"position": 4, "stopId": "01900000-0000-7000-8000-000000000470", "plannedAt": "2026-07-10T04:28:38Z", "passageLocalDate": "2026-07-10"},
+    {"position": 5, "stopId": "01900000-0000-7000-8000-000000000432", "plannedAt": "2026-07-10T04:30:10Z", "passageLocalDate": "2026-07-10"},
+    {"position": 6, "stopId": "01900000-0000-7000-8000-000000000474", "plannedAt": "2026-07-10T04:31:08Z", "passageLocalDate": "2026-07-10"},
+    {"position": 7, "stopId": "01900000-0000-7000-8000-000000000475", "plannedAt": "2026-07-10T04:32:31Z", "passageLocalDate": "2026-07-10"},
+    {"position": 8, "stopId": "01900000-0000-7000-8000-000000000476", "plannedAt": "2026-07-10T04:33:35Z", "passageLocalDate": "2026-07-10"}
+  ]
+}
+```
+
+```json
+{
+  "id": null,
+  "tripId": null,
+  "materialized": false,
+  "scheduleId": "01900000-0000-7000-8000-000000000405",
+  "lineId": "01900000-0000-7000-8000-000000000103",
+  "serviceDate": "2026-08-14",
+  "direction": "P-S",
+  "departureAt": "2026-08-14T04:25:00Z",
+  "finalDestination": "República (asc)",
+  "stopTimes": [
+    {"position": 1, "stopId": "01900000-0000-7000-8000-000000000473", "plannedAt": "2026-08-14T04:25:00Z", "passageLocalDate": "2026-08-14"},
+    {"position": 2, "stopId": "01900000-0000-7000-8000-000000000472", "plannedAt": "2026-08-14T04:26:18Z", "passageLocalDate": "2026-08-14"},
+    {"position": 3, "stopId": "01900000-0000-7000-8000-000000000471", "plannedAt": "2026-08-14T04:27:25Z", "passageLocalDate": "2026-08-14"},
+    {"position": 4, "stopId": "01900000-0000-7000-8000-000000000470", "plannedAt": "2026-08-14T04:28:38Z", "passageLocalDate": "2026-08-14"},
+    {"position": 5, "stopId": "01900000-0000-7000-8000-000000000432", "plannedAt": "2026-08-14T04:30:10Z", "passageLocalDate": "2026-08-14"},
+    {"position": 6, "stopId": "01900000-0000-7000-8000-000000000474", "plannedAt": "2026-08-14T04:31:08Z", "passageLocalDate": "2026-08-14"},
+    {"position": 7, "stopId": "01900000-0000-7000-8000-000000000475", "plannedAt": "2026-08-14T04:32:31Z", "passageLocalDate": "2026-08-14"},
+    {"position": 8, "stopId": "01900000-0000-7000-8000-000000000476", "plannedAt": "2026-08-14T04:33:35Z", "passageLocalDate": "2026-08-14"}
+  ]
 }
 ```
 
@@ -466,27 +468,39 @@ As etiquetas de linha e paragem usam `{id, code}` e `{id, name}`. A etiqueta de 
 
 O `id` da etiqueta e os `tripIds` do evento referenciam os UUIDs lógicos dos horários recorrentes, distintos do `tripId` da validação, que referencia `trips.id`. A primeira passagem da versão recorrente fornece `departureLocalTime` e `dayOffset`. A etiqueta permite apresentar o horário e destino sem consulta adicional ao Core.
 
-Segundo AMB-1 e FD-02 de `disruptions`, o alvo por viagem é o horário do tipo de dia. O instante UTC da primeira passagem prevista da ocorrência seleciona o efeito no intervalo `[startsAt, min(endsAt, endedAt))` de FD-04, tratando limites superiores ausentes como infinito. Assim, um intervalo que cubra uma partida pode atingir uma só ocorrência. Uma perturbação sem data de fim continua representável por um conjunto finito de UUIDs de horários. Para alvos de linha e paragem, os critérios de FD-02 aplicam-se também às ocorrências materializadas posteriormente. A vista efetiva sobrepõe os efeitos ao plano original segundo DV-03.
+Segundo AMB-1 e FD-02 de `disruptions`, o alvo por viagem é o horário do tipo de dia. O instante UTC da primeira passagem prevista da ocorrência seleciona o efeito no intervalo `[startsAt, min(endsAt, endedAt))` de FD-04, tratando limites superiores ausentes como infinito. Assim, um intervalo que cubra uma partida pode atingir uma só ocorrência. Uma perturbação sem data de fim continua representável por um conjunto finito de UUIDs de horários. A vista efetiva recebe `scheduleId`, `serviceDate`, `lineId`, `departureAt` e as paragens do plano. Pode receber `tripId` nulo. Aplica FD-02 tanto aos planos persistidos como às previsões, usando o par horário/data para identificar cada resultado. Para alvos de linha e paragem, usa a linha e o percurso aplicável. A comparação temporal usa a primeira passagem prevista no plano original. A avaliação e a expansão de alvos usam apenas leituras, incluindo o cálculo de partidas quando necessário. Os efeitos são devolvidos em separado do plano original segundo DV-03.
 
 A atualização do contrato de eventos é dependência do PR de Miguel, em seguimento do [PR #18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18). Os schemas, exemplos e README existentes ainda usam `departureTime`. Miguel coordena a alteração e o alinhamento de `disruptions` e `notifications`; se a v1 já tiver sido aceite, uma mudança incompatível exige nova versão.
+
+### Integridade do alvo recorrente
+
+`schedule_versions.schedule_id` repete-se por revisão e não serve, sozinho, de destino de FK. As opções abaixo são propostas de coordenação com Miguel. O esquema de rede permanece com oito tabelas.
+
+| Opção | Garantias e custos |
+|---|---|
+| **Recomendada:** ancorar o alvo à primeira revisão retida, com FK composta para `schedule_versions (schedule_id, version)` e valor de versão fixo em 1 na tabela de alvos. | Reutiliza a chave única existente e garante a existência da série sem novas tabelas de rede. A série tem de ter a sua revisão inicial publicada e retida. A transação de registo verifica a publicação e a validade do alvo. O Core coordena a verificação com publicações concorrentes, a FK impede referências pendentes e a retenção sem cascata preserva a âncora. A revisão 1 comprova a existência, enquanto o efeito usa o UUID lógico e o plano aplicável à data. |
+| Guardar a revisão publicada que comprova a existência do alvo, com FK composta para a chave existente `(id, line_id, schedule_id)`. | A FK protege a correspondência entre revisão, linha e horário sob concorrência. Preserva a referência à revisão conhecida no registo, à custa de mais campos e seleção transacional dessa revisão. O efeito continua a ser avaliado pelo horário lógico. |
+| Validar a existência no Core com escritas coordenadas e retenção das revisões. | Mantém só o UUID lógico na tabela de alvos. Para proteger contra corridas, todas as escritas relevantes têm de respeitar a mesma serialização por horário lógico e verificar a existência de publicação na transação. A base não assegura por FK o vínculo e escritas fora desse caminho podem quebrá-lo. |
+
+Proposta para Miguel. Guardar o UUID lógico como alvo, usar a primeira revisão publicada e retida como âncora declarativa e manter os `tripIds` do evento como IDs lógicos. Confirmar esta opção e o invariante da revisão inicial, incluindo a ordem das duas escritas concorrentes de publicação inicial e de registo, antes de alterar o design de `disruptions`. Se a revisão 1 não puder servir de âncora publicada, a segunda opção preserva uma FK declarativa com a revisão publicada verificada no registo.
 
 ## Garantias e questões pendentes
 
 | Responsável | Garantia ou decisão já tomada | Questão pendente |
 |---|---|---|
-| David, consumidores e equipa | Materialização a pedido, calendário e regras de data consolidados. | Rever a janela, o HTTP, a vigência inicial do seed e a revisão automática propostos. Resolver o alcance obrigatório das consultas fora da janela e atualizar a spec NET e o OpenAPI após decisão. |
+| David, consumidores e equipa | Materialização a pedido, calendário e regras de data consolidados. | Rever a janela, o HTTP, a vigência inicial do seed e a revisão automática propostos. Aprovar as previsões e a resolução por horário/data e alinhar a spec NET e o OpenAPI. |
 | David, em `staff-management` | Planos e passagens históricos preservados (DV-12). Autoria e auditoria segundo DV-10. | Detalhar a implementação da revisão de ocorrências e da auditoria, e decidir sobre eventual histórico próprio da topologia corrente. |
-| Miguel | Alvos recorrentes de perturbações e respetiva etiqueta definidos. | Atualizar o contrato de eventos e alinhar a expansão de alvos, a vista efetiva e as subscrições por viagem com esta semântica. |
+| Miguel | Alvos recorrentes de perturbações e respetiva etiqueta definidos. | Atualizar o contrato de eventos e alinhar a expansão, a vista efetiva e as subscrições. Acordar a FK, a chave horário/data em `effectiveFor`, o substituto de `departureTime` e a cobertura da vista efetiva nas listas (REQ-DIS-16). |
 | Equipa | Decisão técnica adotada pelo responsável. | Revisão do contrato e aprovação formal do ADR no PR, com revisão PL6 das alterações às specs. |
 
 ## Verificações previstas para o contrato
 
 - Conferir o seed completo com os quatro JSON: contagens, mapa de UUIDs globalmente único, todos os percursos, sequências, horários, destinos e passagens ao segundo. Repetir a instalação e verificar transação, concorrência e preservação de alterações legítimas.
 - Em base isolada, usar `s1-DU-1-636` (Corvo → Coimbra B, 25 paragens) e `s1-DU-1-851` (Serpins → Coimbra B, 32 paragens), ambas S1, S-P, `weekday`, com partida às `07:30:00` locais. Verificar dois horários e dois `tripId` distintos com a mesma partida UTC, preservando todas as passagens e as posições em cada percurso.
-- Materializar D0/D1 no conjunto reduzido e confirmar 12 viagens e 148 passagens concretas. Testar uma data fora do conjunto D0/D1 com variante de domingo e dentro da janela. Testar os dois limites inclusivos com relógio controlado, os quatro cenários de coleção (criação, leitura histórica, ausência de plano e falta de ocorrência fora da janela), o caso misto por paragem, os códigos de erro e a leitura por UUID. Testar a obtenção pelo fluxo do validador sem consulta pública e dois pedidos concorrentes para uma ocorrência.
+- Materializar D0/D1 no conjunto reduzido e confirmar 12 viagens e 148 passagens concretas. Testar uma data fora do conjunto D0/D1 com variante de domingo e dentro da janela. Testar os dois limites inclusivos com relógio controlado, os quatro cenários de coleção (criação, leitura histórica, ausência de plano e previsão fora da janela sem escritas), o caso misto por paragem, o detalhe por horário/data, os códigos de erro e a leitura por UUID. Testar a obtenção pelo fluxo do validador sem consulta pública e dois pedidos concorrentes para uma ocorrência.
 - Verificar a normalização de `24:00:20` e de uma primeira partida igual ou superior a 24:00, a data civil face à data de serviço e ambas as transições de hora de DV-11.
 - Verificar publicação futura, escolha por vigência, rejeição de retroatividade e de conflito na mesma vigência, FKs compostas e preservação da revisão exata e das passagens de uma viagem já materializada. Cobrir uma ocorrência futura revista, uma partida já ocorrida e uma partida futura que a nova versão colocaria no passado. Repetir o seed com o relógio avançado e verificar que mantém a vigência inicial.
-- Verificar que uma perturbação atua pela partida da ocorrência, inclusive com fim manual ou sem data de fim, e conserva o plano original. Testar a interoperabilidade com o evento após a atualização do respetivo contrato.
+- Verificar que uma perturbação atua pela partida em planos persistidos e previsões sem materialização, inclusive com fim manual ou sem data de fim, e conserva o plano original. Testar a interoperabilidade com o evento após a atualização do respetivo contrato.
 
 ## Referências
 

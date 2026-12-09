@@ -26,9 +26,11 @@ João confirmed that the validator web page looks up the concrete UUID by line a
 
 ### NET owner proposals under consumer review
 
-- Limit creation of new occurrences to the inclusive service-date window from one day before to 30 days after the current civil date in Lisbon. Existing occurrences and their revisions remain readable. A date query returns the complete collection or a `400` Problem Details response if a required occurrence is missing outside that window. No applicable service yields an empty collection. The team must resolve the conflict with mandatory date queries in FR-2/FR-3 and Requirements §9.1 before acceptance.
+- Limit creation of new occurrences to the inclusive service-date window from one day before to 30 days after the current civil date in Lisbon. Return persisted plans when available and calculate missing plans outside the window without writes. Public date queries return complete collections, including both forms when applicable, or an empty collection when there is no plan. A calculated plan carries the logical schedule UUID and service date with null concrete IDs. Its detail can be resolved by that pair without writes outside the window. Reserve `materialization-window-exceeded` for operations requiring a concrete occurrence. This preserves dated plan access under FR-2, FR-3 and Requirements §9.1.
 - Publish the initial operational seed effective from the Lisbon civil date of first installation minus one day. Preserve that effective date on repeated runs. Isolated test fixtures use fixed coverage and a controlled clock.
 - For an existing occurrence affected by a new schedule publication, append an audited concrete revision with the same trip UUID and a reference to the exact applicable schedule version if both the current and recalculated planned departures are after publication. Otherwise keep its published concrete plan. Coordinate publication and materialization to preserve consistency. Keep prior plans and validation semantics under D-05, FR-5, FR-23, DV-10 and DV-12. The detailed operation belongs to `staff-management`.
+
+- Evaluate disruptions for persisted and calculated plans by logical schedule UUID and planned departure. Keep effects separate from the original plan and avoid creating occurrences to evaluate them. The [network contract](../../backend/contracts/network-model.md#integridade-do-alvo-recorrente) proposes anchoring the disruption target to the first retained published schedule revision through the existing composite unique key. This proposal requires coordination with the disruption owner.
 
 ## Alternatives considered
 
@@ -39,11 +41,11 @@ João confirmed that the validator web page looks up the concrete UUID by line a
 
 ## Consequences
 
-The database can enforce reference integrity across the separate entity types. The Core still coordinates publication, materialization and the invariants of each recurring series. First access may write a concrete plan. The operational seed supplies the complete recurring catalogue, and independently prepared test fixtures cover smaller scenarios. Align the affected specs and OpenAPI after the team reviews the scope of date queries. Coordinate the publication policy with staff management and the event contract update with Miguel.
+The database can enforce reference integrity across the separate entity types. The Core still coordinates publication, materialization and the invariants of each recurring series. First access may write a concrete plan. The operational seed supplies the complete recurring catalogue, and independently prepared test fixtures cover smaller scenarios. Align the affected specs and OpenAPI after the team reviews the calculated-plan representation and lookup semantics. Coordinate the publication policy with staff management and the event contract update with Miguel.
 
 ## Verification
 
-Planned integration checks cover concurrent materialization, validation without a prior passenger query, historical lookup, exact schedule references, simultaneous S1 departures, date-based publication and conflict rejection, both Lisbon time changes, window boundaries and mixed stop queries, stable seed effective dates, departure cutoffs for concrete revisions, and restoration of the original plan after a disruption. Task IDs belong to the respective specs. The ticket specs cover acquired rights after catalogue changes.
+Planned integration checks cover concurrent materialization, validation without a prior passenger query, historical lookup, exact schedule references, simultaneous S1 departures, date-based publication and conflict rejection, both Lisbon time changes, window boundaries, calculated plans without writes, mixed stop queries, stable seed effective dates, departure cutoffs for concrete revisions, and restoration of the original plan after a disruption. Task IDs belong to the respective specs. The ticket specs cover acquired rights after catalogue changes.
 
 ## AI use
 
