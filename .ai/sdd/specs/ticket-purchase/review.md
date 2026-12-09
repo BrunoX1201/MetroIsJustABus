@@ -25,7 +25,7 @@
 | R-09 | DD-04 (migrações no arranque) é incompatível com o *blue-green* planeado em produção, porque as duas cores executariam migrações. | IA | **Adiar** | Aceitável em dev/CI. Rever ao especificar o deployment de produção; as migrações devem ser *backward compatible* (convenções). A 7/12 passou para o ADR-0010 (migrações com *blue-green*), segundo a nota da DV-14. |
 | R-10 | Inicialmente ponderou-se publicar `ticket.purchased` através do *outbox* (princípio 6), mas nenhum requisito desta funcionalidade precisa de um consumidor. | IA | **Rejeitar** a introdução agora (DD-05) | O PL6 pede que não se acrescentem componentes desnecessários. Volta a ser considerado com a ocupação e as notificações. |
 | R-20 | A proposta D-Q02 calculava o `expired` só na validação. A carteira mostraria como `active` um passe já caducado até alguém o tentar validar. | IA (Claude, análise das dúvidas no PR #15, 6/12) | **Aceitar** — Equipa (DV-01) | FD-09, REQ-TP-12 e AC-16: `expires_at` gravado na ativação e `expired` calculado na leitura, sem o gravar (decisão de Bruno Sampaio, 7/12). |
-| R-24 | A spec dizia que as transições do bilhete "pertencem a `ticket-validation`", mas o contrato do bilhete põe a escrita na tabela só no módulo `tickets`. Faltava dizer quem implementa `consumeForValidation` e com que regras. | IA (Claude, contrato `tickets.md`, 8/12) | **Aceitar** — Bruno Sampaio (DV-19, provisória) | FD-10, REQ-TP-13, AC-17, AC-18 e TASK-TP-16. A DV-19 está em discussão no PR #24; se a equipa escolher a opção B, isto passa para `ticket-validation`. |
+| R-24 | A spec dizia que as transições do bilhete "pertencem a `ticket-validation`", mas o contrato do bilhete põe a escrita na tabela só no módulo `tickets`. Faltava dizer quem implementa `consumeForValidation` e com que regras. | IA (Claude, contrato `tickets.md`, 8/12) | **Aceitar** — Equipa (DV-19, 9/12) | FD-10, REQ-TP-13, AC-17, AC-18 e TASK-TP-16. A equipa escolheu a opção A da DV-19 no PR #24; o João confirmou que chama a função a partir de `ticket-validation`. |
 
 ### Decisões da TP-01 registadas em 5 de dezembro de 2026
 
@@ -49,7 +49,7 @@ A equipa aceitou as decisões restantes no PR #15 (`Documentation/plans/duvidas.
 | FD-07 | **Aceitar** — Equipa (DV-14) | A repetição devolve `201` e o mesmo corpo, com `Idempotency-Replayed: true`. |
 | FD-08 | **Aceitar** — Equipa (DV-14) | `Idempotency-Key` com 8–128 caracteres `[A-Za-z0-9_-]`. |
 | FD-09 | **Aceitar** — Bruno Sampaio (DV-01) | `expired` calculado na leitura e nunca gravado. Decisão nova de 7/12; fica confirmada pela aprovação do PR que a introduz. |
-| FD-10 | **Aceitar** — Bruno Sampaio (DV-19, provisória) | Transições do bilhete só em `consumeForValidation`, no módulo `tickets`. Decisão de 8/12, em discussão no PR #24; fica confirmada pela aprovação do PR que a introduz e pelo fecho da DV-19. |
+| FD-10 | **Aceitar** — Equipa (DV-19, 9/12) | Transições do bilhete só em `consumeForValidation`, no módulo `tickets`. Proposta a 8/12; confirmada pela aprovação do PR #21 e pelo fecho da DV-19 no PR #24 (opção A). |
 | DD-01 a DD-03, DD-05 a DD-07 | **Aceitar** — Equipa (DV-14) | Ver `design.md` §5. |
 | DD-04 | **Aceitar** — Equipa (DV-14), com nota | Válida em dev/CI. Em produção com *blue-green*, as duas versões partilham a base de dados: as migrações têm de ser compatíveis com a versão anterior (*expand/contract*), e o modo de execução fica no ADR-0010. |
 
