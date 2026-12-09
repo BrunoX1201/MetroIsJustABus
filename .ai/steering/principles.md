@@ -16,7 +16,7 @@ Declarative rules. If a change violates one, the change is wrong, or the rule mu
 7. Every operation that can be repeated (ticket purchase, validation, notification sending) requires an idempotency key.
 8. Every event consumer records the identifiers it has already processed and ignores duplicates.
 9. A failure in one service must not make passenger-facing reads of schedules, lines or stops unavailable. Reads degrade; they never fail in cascade.
-10. Synchronous calls between services have an explicit timeout, bounded exponential backoff retries and a circuit breaker. No call is made without a timeout.
+10. Synchronous calls between services have an explicit timeout, bounded exponential backoff retries and a circuit breaker, except where an NFR defines another policy (see ADR-0001). No call is made without a timeout.
 11. A retry must never produce a duplicate effect. If an operation is not idempotent, it is not retried.
 
 ## Money and time
