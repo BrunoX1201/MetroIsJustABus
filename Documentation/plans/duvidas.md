@@ -2,7 +2,7 @@
 
 > **Estado a 7/12:** as 16 dúvidas estão decididas, a partir dos comentários do PR #15 (prazo: domingo 6/12, 23h; quem não respondeu conta como tendo aceitado a recomendação). A DV-08 e a DV-11 foram fechadas pelo Miguel. Na DV-11, o desempate cabia ao David, que não respondeu: ele confirma ao rever este PR. As specs citam a decisão pelo `DV-nn`.
 
-> **Estado a 8/12:** a Parte C (DV-17 a DV-20) está em discussão. A DV-17, a DV-18 e a DV-19 são decisões provisórias que o Bruno tomou sozinho ao escrever os contratos `auth-token.md` e `tickets.md`; a DV-20 está por decidir. Opiniões até **quarta 9/12 às 12h**, com as mesmas regras de "Como responder".
+> **Estado a 9/12:** a Parte C (DV-17 a DV-20) está decidida, a partir dos comentários do PR #24 (prazo: quarta 9/12, 12h). As quatro ficaram com a opção **A**: Gonçalo e João comentaram A em todas, Miguel concordou com todas, David não respondeu (conta como aceitação). Os contratos `auth-token.md` e `tickets.md` e a spec de `ticket-purchase` já não as marcam como provisórias.
 
 Todas as questões em aberto num só sítio. Cada dúvida tem um ID próprio (`DV-nn`) e indica **de onde vem**: o ID original e o ficheiro.
 
@@ -239,11 +239,11 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 
 ---
 
-## Parte C — decisões provisórias de 8/12 (para opinião)
+## Parte C — decisões de 9/12 (propostas a 8/12)
 
-As DV-17, DV-18 e DV-19 foram decididas pelo Bruno a 8/12, sem consulta à equipa, para não atrasar os contratos do Dia 0 (`auth-token.md` e `tickets.md`). Os contratos já as aplicam, marcadas como provisórias. Se a equipa decidir outra coisa, os contratos mudam antes de haver código. A DV-20 ainda não tem decisão.
+As DV-17, DV-18 e DV-19 foram propostas pelo Bruno a 8/12, sem consulta prévia à equipa, para não atrasar os contratos do Dia 0 (`auth-token.md` e `tickets.md`); a DV-20 ficou para o João decidir. A equipa confirmou as quatro no PR #24 a 9/12.
 
-**Como responder:** igual às Partes A e B. Comentário na linha **Decisão** de cada dúvida no PR destas decisões, ou 👍 num comentário com que concordem. Prazo: **quarta 9/12 às 12h**. Quem não comentar concorda com a decisão provisória. Sem maioria, desempata quem está na coluna "Desempata" do resumo.
+**Como responder:** igual às Partes A e B. Comentário na linha **Decisão** de cada dúvida no PR destas decisões, ou 👍 num comentário com que concordem. Prazo: **quarta 9/12 às 12h**. Quem não comentou concorda com a decisão provisória. Sem maioria, desempata quem está na coluna "Desempata" do resumo.
 
 ### DV-17 — Token de serviço entre backends
 **Origem:** `backend/contracts/README.md` ("Por resolver" do `auth-token.md`).
@@ -257,7 +257,7 @@ As DV-17, DV-18 e DV-19 foram decididas pelo Bruno a 8/12, sem consulta à equip
 
 **Razão da escolha:** é a única chamada HTTP entre backends (as notificações usam o RabbitMQ), e um segredo partilhado é o mais simples de implementar e testar. Um JWT de serviço só compensa com vários serviços chamadores ou com expiração, o que não existe.
 **Bloqueia:** `accounts-access` (`requireServiceToken`), `ticket-validation` (chamada ao Core).
-**Decisão provisória (8/12, Bruno):** **A**. Aplicada em `backend/contracts/auth-token.md` §5 e em `.ai/steering/conventions.md`. Por confirmar pela equipa.
+**Decisão (9/12):** **A**. Aplicada em `backend/contracts/auth-token.md` §5 e em `.ai/steering/conventions.md`. Acréscimo do Gonçalo, já previsto no contrato: a rota interna fica fora do proxy público e testa-se que um token de utilizador é recusado nela. Gonçalo e João (comentários), Miguel concorda; David sem resposta. ([discussão](https://github.com/BrunoX1201/MetroIsJustABus/pull/24#discussion_r4846678102))
 
 ### DV-18 — *Refresh tokens*
 **Origem:** `backend/contracts/README.md` ("Por resolver" do `auth-token.md`).
@@ -270,7 +270,7 @@ As DV-17, DV-18 e DV-19 foram decididas pelo Bruno a 8/12, sem consulta à equip
 
 **Razão da escolha:** nenhum requisito pede sessões longas, e faltam 3 dias. B acrescenta uma tabela, um *endpoint* e testes de segurança sem mudar nenhum fluxo da secção 9.1.
 **Bloqueia:** `accounts-access`, páginas Entrar/Registar da web.
-**Decisão provisória (8/12, Bruno):** **A**. Aplicada em `backend/contracts/auth-token.md` §2 e em `.ai/steering/conventions.md`. Por confirmar pela equipa.
+**Decisão (9/12):** **A**. Aplicada em `backend/contracts/auth-token.md` §2 e em `.ai/steering/conventions.md`. Acréscimo do Gonçalo: o prazo de 15 minutos e o novo login depois de expirar ficam explícitos na interface e no relatório. Gonçalo e João (comentários), Miguel concorda; David sem resposta. ([discussão](https://github.com/BrunoX1201/MetroIsJustABus/pull/24#discussion_r4846685894))
 
 ### DV-19 — Quem implementa `consumeForValidation`
 **Origem:** `backend/contracts/README.md` ("Por resolver" do `tickets.md`); plano da equipa, secção `ticket-purchase` ("decidir na spec de `ticket-validation`").
@@ -283,7 +283,7 @@ As DV-17, DV-18 e DV-19 foram decididas pelo Bruno a 8/12, sem consulta à equip
 
 **Razão da escolha:** só o dono de uma tabela escreve nela (convenções: um módulo não importa o *repository* de outro), e as regras do ciclo de vida (DV-01) já estão na spec de `ticket-purchase`. O João fica com menos uma tarefa.
 **Bloqueia:** `ticket-purchase`, `ticket-validation`.
-**Decisão provisória (8/12, Bruno):** **A**. Aplicada em `backend/contracts/tickets.md` §3 e na spec de `ticket-purchase` (PR #21). Por confirmar pela equipa, sobretudo pelo João.
+**Decisão (9/12):** **A**. Aplicada em `backend/contracts/tickets.md` §3 e na spec de `ticket-purchase` (REQ-TP-13, FD-10, TASK-TP-16). O João confirmou: chama a função dentro da transação do Core, depois do anti-passback por viagem e da idempotência por `Idempotency-Key`, que ficam em `ticket-validation`. Gonçalo e João (comentários), Miguel concorda; David sem resposta. ([discussão](https://github.com/BrunoX1201/MetroIsJustABus/pull/24#discussion_r4846708485))
 
 ### DV-20 — Autenticação do validador
 **Origem:** contrato `backend/contracts/auth-token.md` §7.
@@ -291,9 +291,9 @@ As DV-17, DV-18 e DV-19 foram decididas pelo Bruno a 8/12, sem consulta à equip
 
 | Opção | Descrição |
 |---|---|
-| **A** (proposta) | Só com um token `staff`: o validador simulado (página "Validador") é usado com uma conta de pessoal. O `validation-service` passa a validar o token de utilizador (precisa de `AUTH_JWT_SECRET`). |
+| **A** (escolhida) | Só com um token `staff`: o validador simulado (página "Validador") é usado com uma conta de pessoal. O `validation-service` passa a validar o token de utilizador (precisa de `AUTH_JWT_SECRET`). |
 | B | Rota pública (`publicRoute()`), identificando o validador só pelo `validatorId` do corpo. Mais simples, mas qualquer pessoa pode consumir bilhetes de outros se souber o `ticketId`. |
 
 **Recomendação:** A, pelo NFR-5 (autorizar no backend). Não precisa de um papel novo (DV-10).
 **Bloqueia:** `ticket-validation`, `accounts-access` (variáveis do `validation-service`).
-**Decisão:** por decidir. Desempata o João, dono de `ticket-validation`.
+**Decisão (9/12):** **A**, decidida pelo João (dono de `ticket-validation`): `POST /api/v1/validations` exige `requireRole('staff')`; a página web do validador entra com uma conta de pessoal, e o `validation-service` tem `AUTH_JWT_SECRET` além de `SERVICE_TOKEN`. Os testes cobrem `401` (sem token ou inválido) e `403` (papel `passenger`). Aplicada em `backend/contracts/auth-token.md` §6 e §7. Gonçalo concorda, Miguel concorda; David sem resposta. ([discussão](https://github.com/BrunoX1201/MetroIsJustABus/pull/24#discussion_r4846732806))
