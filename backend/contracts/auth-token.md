@@ -1,0 +1,129 @@
+# Contrato do token de autenticação
+
+**Estado:** proposta para revisão, 2026-12-08. Revêem o João (token de serviço e autenticação do validador) e o Miguel (`notification-service`).
+**Dono:** Bruno (`accounts-access`). **Consumidores:** todas as funcionalidades com rotas autenticadas.
+**Fontes:** FR-18, FR-22, NFR-5, A-01 e A-07 (`Documentation/Requirements.md`); DV-07, DV-10 e DV-12 (`Documentation/plans/duvidas.md`); plano da equipa, secção "Dependências entre funcionalidades"; `.ai/steering/conventions.md` (secções *Authentication and authorization* e *Errors*); FD-04 de `.ai/sdd/specs/ticket-purchase/requirements.md`.
+**Decisões provisórias:** DV-17 (token de serviço) e DV-18 (sem *refresh tokens*) foram tomadas pelo Bruno a 8/12 sem consulta à equipa e estão abertas a opinião no PR das decisões DV-17 a DV-20. Se mudarem, este contrato muda antes de haver código. A DV-20 (autenticação do validador) está **POR DECIDIR**.
+
+## 1. Papéis
+
+| Papel | Como se obtém | O que pode fazer, em termos gerais |
+|---|---|---|
+| `passenger` | Registo público da conta (`accounts-access`) | Comprar bilhetes e consultar só os seus (FR-10, FR-18); gerir as suas subscrições e preferências (FR-19, FR-20, A-01). |
+| `staff` | Conta criada pelo *seed* do Core; não há registo público de pessoal | Operações de pessoal (FR-5 a FR-9, FR-15 a FR-17), sempre auditadas (FR-22). |
+| Sem token | Qualquer pessoa | Consultar a rede, os horários e as viagens (A-01). |
+
+Só existem estes dois papéis, sem subperfis (DV-10). Cada rota declara o papel que aceita; as regras de negócio de cada operação ficam na spec da funcionalidade.
+
+## 2. Token de utilizador
+
+| Aspeto | Regra |
+|---|---|
+| Emissor | Só o `core-api`, no login (`POST /v1/auth/login`, definido na spec de `accounts-access`). |
+| Formato | JWT compacto, assinado com HS256. |
+| Segredo | `AUTH_JWT_SECRET`, com pelo menos 32 bytes aleatórios (por exemplo, `openssl rand -hex 32`). Não tem valor por omissão: um serviço que precise dele não arranca sem ele. Localmente vem de um `.env` não versionado; no CI é gerado em cada job; no deploy vem dos segredos do *environment* do GitHub. |
+| Cabeçalho JOSE | `{"alg": "HS256", "typ": "JWT"}`. Um token com outro `alg`, incluindo `none`, é recusado. |
+| *Claims* | `sub`: UUID v7 da conta. `role`: `passenger` ou `staff`. `iat` e `exp`: segundos desde a época Unix, com `exp = iat + 900` (15 minutos). |
+| Dados pessoais | Nenhuns. O token não leva email nem nome (NFR-5). |
+| Tolerância de relógio | Nenhuma. Os serviços correm na mesma VM. |
+| Envio | Cabeçalho `Authorization: Bearer <token>`. Nunca em *query string* nem em *cookies*. |
+| Renovação | Não há *refresh tokens* (DV-18). Um token expirado dá `401`; a web limpa a sessão e pede um novo login. Sair da sessão é a web esquecer o token, que continua válido até ao `exp` (no máximo 15 minutos). |
+
+Exemplo do cabeçalho e do *payload*, já descodificados:
+
+```json
+{ "alg": "HS256", "typ": "JWT" }
+{
+  "sub": "01a25706-e780-76e9-be30-e36bb274bfe0",
+  "role": "passenger",
+  "iat": 1796756400,
+  "exp": 1796757300
+}
+```
+
+## 3. *Middleware* partilhado
+
+Fica em `backend/shared/src/auth.ts` e importa-se de `@metro/shared/auth`; o caminho `./auth` é acrescentado ao `exports` de `backend/shared/package.json` na implementação. Nenhum serviço implementa a sua própria validação do token (convenções).
+
+| Exportação | Comportamento |
+|---|---|
+| `requireRole(...roles)` | Valida o token. Sem token, ou com um token mal formado, com assinatura errada ou expirado → `401`. Papel fora da lista → `403`. Em caso de sucesso, coloca `req.auth = { accountId, role }` no pedido. |
+| `optionalAuth()` | Sem cabeçalho `Authorization`, segue sem `req.auth`. Com um token inválido → `401`: um token mau nunca é ignorado. Serve para rotas públicas que mostram mais a quem está autenticado (por exemplo, a ocupação na DV-04). |
+| `publicRoute()` | Marca a rota como pública, sem ler o token. As convenções chamam-lhe `public()`, mas `public` é uma palavra reservada do JavaScript em modo estrito. |
+| `requireServiceToken()` | Ver §5. |
+| `signTestToken({ sub, role, expiresInSeconds?, secret? })` | Só para testes. Produz um token com o mesmo algoritmo e as mesmas *claims*; `expiresInSeconds` vale 900 por omissão e pode ser negativo, para testar tokens expirados. |
+
+Uma rota sem `requireRole`, `optionalAuth`, `publicRoute` nem `requireServiceToken` é recusada (convenções). Como isso se garante no Express fica no `design.md` de `accounts-access`.
+
+O `accountId` vem sempre de `req.auth`, nunca do corpo do pedido (convenções). O *middleware* lê os segredos do ambiente uma vez, no arranque, e nunca regista em log o token nem o cabeçalho `Authorization`.
+
+## 4. Respostas de erro (RFC 9457)
+
+`401`, com o cabeçalho `WWW-Authenticate: Bearer`. A resposta é a mesma para token em falta, mal formado, com assinatura errada ou expirado, para não revelar o motivo:
+
+```json
+{
+  "type": "https://metroisjustabus.example/problems/unauthenticated",
+  "title": "Authentication required",
+  "status": 401,
+  "detail": "A valid access token is required.",
+  "instance": "/api/v1/me/tickets",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+`403`, quando o token é válido mas o papel não serve para a rota:
+
+```json
+{
+  "type": "https://metroisjustabus.example/problems/forbidden",
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "This account cannot perform this operation.",
+  "instance": "/api/v1/disruptions",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+O formato do `traceId` é definido em `observability`; aqui é só ilustrativo.
+
+## 5. Token de serviço (DV-17, provisória)
+
+| Aspeto | Regra |
+|---|---|
+| Sentido | Só `validation-service` → `core-api`, nas rotas `/v1/internal/*` (hoje só `POST /v1/internal/validations`, plano da equipa). É a única chamada HTTP entre backends: as notificações usam o RabbitMQ. |
+| Segredo | `SERVICE_TOKEN`, com pelo menos 32 bytes aleatórios e o mesmo valor nos dois serviços. Segue as mesmas regras de `AUTH_JWT_SECRET` (§2) e tem de ser diferente dele. |
+| Envio | `Authorization: Bearer <SERVICE_TOKEN>`. |
+| Validação | `requireServiceToken()` em todas as rotas `/v1/internal/*` do Core. A comparação é feita em tempo constante (`crypto.timingSafeEqual`). |
+| Separação | Um token de utilizador numa rota interna → `401`. O token de serviço numa rota de utilizador → `401`, porque não é um JWT válido. |
+| Exposição | As rotas internas não devem ser alcançáveis pela web pública. Pede-se ao dono da plataforma que o Nginx recuse `/api/v1/internal/` (por exemplo, `return 404`). O `validation-service` chama o Core diretamente na rede Docker. |
+| Rotação | Muda-se nos dois serviços no mesmo deploy. |
+
+## 6. Quem valida o quê
+
+| Serviço | Token de utilizador | Token de serviço | Variáveis |
+|---|---|---|---|
+| `core-api` | Emite e valida | Valida (`/v1/internal/*`) | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
+| `notification-service` | Valida nas rotas de subscrições, preferências e notificações (A-01) | — | `AUTH_JWT_SECRET` |
+| `validation-service` | Depende da DV-20 | Envia | `SERVICE_TOKEN` e, se a DV-20 o exigir, `AUTH_JWT_SECRET` |
+
+## 7. Por decidir
+
+- **DV-20 — autenticação do validador.** O `POST /api/v1/validations` do `validation-service` consome bilhetes, e as convenções recusam rotas sem papel nem `publicRoute()`. Proposta: exigir um token `staff`, porque o validador simulado é usado com uma conta de pessoal. Decide o dono de `ticket-validation` (João); o contrato acompanha a decisão.
+
+## 8. Compatibilidade com a FD-04 de `ticket-purchase`
+
+A FD-04 (JWT interino) usa o mesmo algoritmo, o mesmo segredo e as mesmas *claims* (`sub`, `role`, `exp`). Com este contrato, `role` passa também a aceitar `staff`, e os testes de `ticket-purchase` passam a gerar os seus tokens com `signTestToken`. O *middleware* interino `requirePassenger` (TASK-TP-06) é substituído por `requireRole('passenger')`.
+
+## 9. Verificação prevista
+
+A implementação (`accounts-access`) tem de ter testes para:
+
+- token em falta, mal formado, com assinatura errada, expirado e com `alg: none` → `401`, sempre com o mesmo corpo;
+- papel errado → `403`;
+- `optionalAuth`: sem cabeçalho segue sem `req.auth`; com um token inválido → `401`;
+- `publicRoute` sem token → a rota responde;
+- token de serviço certo → passa; errado ou em falta → `401`; um token de utilizador numa rota interna → `401`;
+- um token criado com `signTestToken` é aceite por `requireRole`.
+
+Para o NFR-5: uma pesquisa no repositório e nas imagens confirma que não há segredos, e os logs não contêm o cabeçalho `Authorization`. O resultado fica no `validation.md` de `accounts-access`.

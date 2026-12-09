@@ -19,6 +19,10 @@ if [[ ! -e /swapfile ]]; then
   mkswap /swapfile.metro.tmp
   mv /swapfile.metro.tmp /swapfile
 fi
+if [[ $(stat -c %s /swapfile) -ne 2147483648 ]] || [[ $(blkid -o value -s TYPE /swapfile) != swap ]]; then
+  echo '/swapfile must be a valid 2 GiB swap area; inspect it before rerunning bootstrap.' >&2
+  exit 1
+fi
 chmod 600 /swapfile
 if ! swapon --show=NAME --noheadings | grep -Fxq /swapfile; then
   swapon /swapfile

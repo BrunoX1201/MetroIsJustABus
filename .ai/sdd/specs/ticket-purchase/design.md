@@ -1,6 +1,6 @@
 # Design preliminar — Aquisição de bilhetes (`ticket-purchase`)
 
-**Estado:** preliminar (PL6), 2026-11-24. Deriva de `requirements.md` desta pasta e de `.ai/steering/` (rev. 1.1).
+**Estado:** preliminar (PL6), 2026-11-24. Atualizado a 2026-12-07 com o ciclo de vida do bilhete (DV-01, FD-09) e a 2026-12-08 com a função `consumeForValidation` (DV-19, FD-10). Deriva de `requirements.md` desta pasta e de `.ai/steering/` (rev. 1.1).
 Não é um desenho completo. Fixa apenas o necessário para orientar as tarefas do PL7. As escolhas novas estão identificadas como **DD-xx**; as decisões funcionais **FD-xx** estão em `requirements.md` §5.2.
 
 ## 1. Componentes e responsabilidades
@@ -36,7 +36,7 @@ backend/core-api/src/
 backend/core-api/migrations/
   001_ticketing.sql               # tabelas + seed FD-03
 backend/core-api/test/integration/
-  ticket-purchase.acceptance.test.ts   # AC-01..AC-10 e AC-13..AC-15 (TP-05); AC-11 e AC-12 podem ficar em ficheiros próprios
+  ticket-purchase.acceptance.test.ts   # AC-01..AC-10 e AC-13..AC-16 (TP-05); AC-11 e AC-12 podem ficar em ficheiros próprios
   tickets.service.integration.test.ts  # serviço + repositório real no PostgreSQL de teste (DD-06)
 backend/contracts/openapi/
   core-api.yaml                   # OpenAPI 3.1 do Core, partilhado; esta funcionalidade acrescenta os seus paths (contract-first, princípio 4)
@@ -68,7 +68,12 @@ id uuid PK, passenger_id uuid, purchase_id uuid UNIQUE FK -> ticket_purchases,
 ticket_type_id uuid FK, ticket_type_version integer, name text,
 price_paid_cents integer, currency char(3),
 validity_kind text, journeys integer NULL, duration_minutes integer NULL,
-status text CHECK (status IN ('issued')),  -- FD-02; Q-02 acrescenta estados
+status text CHECK (status IN ('issued','active','exhausted')),  -- DV-01; 'expired' não se grava (FD-09)
+journeys_used integer NOT NULL DEFAULT 0 CHECK (journeys_used >= 0),
+activated_at timestamptz NULL, expires_at timestamptz NULL,   -- preenchidos na 1.ª validação (ticket-validation)
+CHECK (journeys IS NULL OR journeys_used <= journeys),
+CHECK ((status = 'issued') = (activated_at IS NULL)),
+CHECK ((expires_at IS NOT NULL) = (validity_kind = 'duration' AND activated_at IS NOT NULL)),
 purchased_at timestamptz, created_at, updated_at
 INDEX (passenger_id, purchased_at DESC, id DESC)   -- carteira paginada
 ```
@@ -77,6 +82,7 @@ INDEX (passenger_id, purchased_at DESC, id DESC)   -- carteira paginada
 - **`passenger_id`**: sem chave estrangeira, porque ainda não existe a tabela de contas (FR-18). Quando existir, acrescenta-se a FK numa migração nova.
 - **`request_hash`**: SHA-256 do JSON canónico (chaves ordenadas) do corpo validado, por exemplo `{"ticketTypeId":"…"}`.
 - **DD-01**: o catálogo é versionado com um número de versão na própria linha, e o bilhete guarda uma cópia das condições. A alternativa era uma tabela `ticket_type_versions`, que daria um histórico completo do catálogo, mas a gestão do catálogo está fora do âmbito. A cópia no bilhete é suficiente para REQ-TP-03 e NFR-7. A decisão pode ser revista quando se especificar a gestão do catálogo.
+- **Ciclo de vida (DV-01, FD-09)**: esta funcionalidade só cria bilhetes `issued`, com `journeys_used = 0` e sem `activated_at`/`expires_at`. As transições (`issued` → `active` → `exhausted`, `activated_at` e `expires_at = activated_at + duration_minutes`) fazem-se só na função `ticketsService.consumeForValidation(tx, ticketId, at)`, implementada no módulo `tickets` (REQ-TP-13, FD-10) e chamada só por `ticket-validation`, dentro da sua transação. A assinatura, os motivos de recusa e a tabela de regras estão no contrato `backend/contracts/tickets.md` §3; a função lê o bilhete com `SELECT … FOR UPDATE` e não faz `COMMIT` nem `ROLLBACK`. O `expired` não se grava: calcula-se na leitura (§3).
 
 ## 3. Interfaces (resumo; o contrato completo é o OpenAPI da tarefa TASK-TP-02)
 
@@ -96,9 +102,12 @@ Caminhos tal como o browser os usa. O `core-api` monta-os sem `/api` (convençõ
 // Ticket
 { "id": "0193…", "ticketTypeId": "0193…", "ticketTypeVersion": 1, "name": "Viagem simples",
   "pricePaidCents": 200, "currency": "EUR", "validity": { "kind": "journeys", "journeys": 1 },
-  "status": "issued", "purchasedAt": "2026-11-24T15:00:00.000Z" }
+  "status": "issued", "journeysUsed": 0, "activatedAt": null, "expiresAt": null,
+  "purchasedAt": "2026-11-24T15:00:00.000Z" }
 ```
 
+- **Estado efetivo (FD-09, REQ-TP-12)**: na lista e no detalhe, `status` é `expired` quando o valor guardado é `active` e `expires_at <= now`; caso contrário, é o valor guardado. O serviço passa `now` (relógio do Core, DV-02; injetável nos testes) à consulta, que calcula o estado com `CASE` no SQL, sem escrever. Os valores possíveis na API são `issued`, `active`, `exhausted` e `expired`.
+- **Repetição e estado**: a repetição de uma compra (FD-07) devolve o corpo original, por isso mostra `issued` mesmo que o bilhete já tenha sido ativado. O estado atual lê-se na carteira.
 - **Paginação**: o cursor é opaco, codificado em base64url a partir de `(purchased_at, id)` do último item. `limit` vai de 1 a 100 (por omissão, 20).
 - **DD-02**: o `GET` do detalhe de um bilhete alheio devolve `404` e não `403`, para não revelar que o bilhete existe (REQ-TP-07).
 
@@ -157,7 +166,7 @@ Notas:
 | DD-06 | Testes de integração com o PostgreSQL real, via `TEST_DATABASE_URL`. Localmente usa-se o Postgres do `compose.yaml`; no CI, um *service container* `postgres:17-alpine` no job `source-checks`. | Testcontainers (planeado); mocks de BD | Princípio 19 (tech-stack: os mocks não validam transações). Evita uma dependência nova. |
 | DD-07 | Validação com `zod` | Validação manual | tech-stack (Zod planeado) |
 
-Questões em aberto relevantes para o desenho: OQ-2 (preço vigente), OQ-3 (retenção) e OQ-5 (autenticação definitiva). Ver `requirements.md` §9.
+Questões relevantes para o desenho: OQ-2 (preço vigente) e OQ-3 (retenção) foram fechadas pela DV-15 e pela DV-12; continua OQ-5 (autenticação definitiva). Ver `requirements.md` §9.
 
 ## 6. Falhas, segurança e consistência
 
