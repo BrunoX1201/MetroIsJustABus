@@ -40,7 +40,7 @@ Números já atribuídos, para que pessoas a trabalhar em paralelo não escolham
 
 | ADR | Decisão | Origem | Dono (sugestão) | Depende de | Escrever antes de | Estado |
 |---|---|---|---|---|---|---|
-| 0001 | A chamada validation-service → Core faz uma tentativa com prazo de 3 s, sem *retry* automático com outra chave e sem *circuit breaker*; quem repete é o cliente de validação, com a mesma chave. Exceção ao princípio 10. | NFR-2; princípio 10; análise E-3 | João | DV-05 | 1.ª tarefa de código de `ticket-validation` | em PR |
+| 0001 | A chamada validation-service → Core faz uma tentativa com prazo de 3 s, sem *retry* automático com outra chave e sem *circuit breaker*; quem repete é o cliente de validação, com a mesma chave. Exceção ao princípio 10. | NFR-2; princípio 10; análise E-3 | João | DV-05 | 1.ª tarefa de código de `ticket-validation` | em PR ([#36](https://github.com/BrunoX1201/MetroIsJustABus/pull/36)) |
 | 0002 | Monorepositório com web e três backends implantáveis separadamente. | D-01 | Gonçalo | — | — (já implementado: registo posterior) | por escrever |
 | 0003 | HTTP/JSON para consultas e decisões de validação; RabbitMQ para notificações e projeções. | D-02 | Miguel | — | 1.ª tarefa de mensageria (`@metro/shared/events`) | por escrever |
 | 0004 | Dados privados por serviço; a autoridade sobre validação e consumo de direitos fica no Core, na mesma transação. | D-03; FR-13, FR-14; NFR-4 | João | — | 1.ª tarefa de código de `ticket-validation` | por escrever |
