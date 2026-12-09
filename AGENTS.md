@@ -79,7 +79,7 @@ docker compose --profile container down
 - Dinheiro em cêntimos inteiros + `currency`; datas em UTC, ISO 8601 com `Z`; IDs UUID v7; erros em Problem Details (RFC 9457).
 - Autorização sempre no backend; o `userId` vem do token, nunca do corpo do pedido.
 - Nunca coloques segredos no repositório, nos logs ou nas imagens (princípio 17).
-- Dependências novas permitidas: `pg`, `@types/pg`, `node-pg-migrate`, `zod`, `jose`, `uuid`, `amqplib`, `prom-client`, e `ajv` só como *devDependency* (validar eventos contra o JSON Schema nos testes; autorizado a 7/12). Outras só com autorização.
+- Dependências novas permitidas: `pg`, `@types/pg`, `node-pg-migrate`, `zod`, `jose`, `uuid`, `amqplib`, `@types/amqplib`, `prom-client`, e `ajv` só como *devDependency* (validar eventos contra o JSON Schema nos testes; autorizado a 7/12). Outras só com autorização.
 - Língua: código, identificadores, commits e ADRs em inglês; interface e mensagens para passageiros em português europeu; documentação do projeto e specs em português.
 - Conventional Commits (`feat(core-api): ...`), com o *trailer* `Agent-Session: <id>` em commits de agente. Trabalha em branch e integra só por PR com o pipeline verde e aprovação de outro membro (princípio 18).
 
