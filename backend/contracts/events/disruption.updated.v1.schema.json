@@ -327,17 +327,20 @@
       }
     },
     "tripLabel": {
+      "description": "Recurring schedule (network-model.md: schedule_versions.schedule_id), not a dated trip occurrence. Display fields come from the schedule version in force when the event is written.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "id",
         "lineId",
         "dayType",
-        "departureTime",
+        "departureLocalTime",
+        "dayOffset",
         "finalDestination"
       ],
       "properties": {
         "id": {
+          "description": "Recurring schedule UUID (schedule_id), the same ID used in affected.tripIds.",
           "$ref": "#/$defs/uuid"
         },
         "lineId": {
@@ -350,10 +353,15 @@
             "sunday"
           ]
         },
-        "departureTime": {
-          "description": "Lisbon local service time of the first stop, HH:MM:SS; may exceed 24:00 for trips that end after midnight (DV-11).",
+        "departureLocalTime": {
+          "description": "Europe/Lisbon local time of the first stop, HH:MM:SS, below 24:00:00 (network-model.md: schedule_stop_times.local_time).",
           "type": "string",
-          "pattern": "^[0-9]{2}:[0-5][0-9]:[0-5][0-9]$"
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+        },
+        "dayOffset": {
+          "description": "Days after the service date on which the first stop is served (network-model.md: schedule_stop_times.day_offset; DV-11).",
+          "type": "integer",
+          "minimum": 0
         },
         "finalDestination": {
           "type": "string",
@@ -408,6 +416,7 @@
           "$ref": "#/$defs/idList"
         },
         "tripIds": {
+          "description": "Recurring schedule UUIDs (schedule_id), as in targets.trips[].id.",
           "$ref": "#/$defs/idList"
         }
       }
