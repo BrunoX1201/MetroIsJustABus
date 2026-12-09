@@ -18,10 +18,10 @@ São as únicas dependências reais entre funcionalidades (plano da equipa, "Dep
 
 | Contrato | Ficheiro(s) | Produz (dono) | Consome (revê o PR) | Depende de | Estado |
 |---|---|---|---|---|---|
-| Token de autenticação | `auth-token.md` | `accounts-access` (Bruno) | todas; revêem João (token de serviço da validação) e Miguel | DV-07, DV-10; DV-17, DV-18 (provisórias) | em PR |
+| Token de autenticação | `auth-token.md` | `accounts-access` (Bruno) | todas; revêem João (token de serviço da validação) e Miguel | DV-07, DV-10; DV-17, DV-18, DV-20 | aceite ([#25](https://github.com/BrunoX1201/MetroIsJustABus/pull/25)) |
 | Modelo de rede e *seed* | `network-model.md` | `network-consultation` (David) | `ticket-validation` (João), `disruptions` (Miguel), `staff-management` (David) | DV-11; ADR-0006 (versionamento, D-05), que depende de DV-03 | por escrever |
-| Bilhete | `tickets.md` | `ticket-purchase` (Bruno) | `ticket-validation` (João) | DV-01, DV-02; DV-19 (provisória) | em PR |
-| Evento de perturbação | `events/disruption.*.v1.schema.json` + `events/README.md` | `disruptions` (Miguel) | `notifications` (Miguel); como o dono é o mesmo, revê David (par de revisão do Miguel) | DV-03, DV-09 | em PR ([#18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18)) |
+| Bilhete | `tickets.md` | `ticket-purchase` (Bruno) | `ticket-validation` (João) | DV-01, DV-02; DV-19 | aceite ([#26](https://github.com/BrunoX1201/MetroIsJustABus/pull/26)) |
+| Evento de perturbação | `events/disruption.*.v1.schema.json` + `events/README.md` | `disruptions` (Miguel) | `notifications` (Miguel); como o dono é o mesmo, revê David (par de revisão do Miguel) | DV-03, DV-09 | aceite ([#18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18)) |
 
 Valores de "Estado": `por escrever` · `em PR` (com ligação) · `aceite` · `alterado` (com ligação ao PR da alteração).
 
@@ -36,8 +36,8 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 - Como chega o token (`Authorization: Bearer`) e as respostas `401`/`403` em Problem Details.
 - *Middleware* partilhado: `requireRole(role)`, `optionalAuth()` e o marcador `publicRoute()` das convenções (rotas sem papel nem `publicRoute()` são recusadas), em `backend/shared/src/auth.ts`. Para testes: `signTestToken({ sub, role })`.
 - Compatibilidade com o JWT interino de `ticket-purchase` (FD-04).
-- **Resolvido no contrato (DV-17, provisória):** o token de serviço. `conventions.md` dizia que os serviços internos aceitam chamadas **vindas do** `core-api`; o plano da equipa tem o `validation-service` a chamar o Core (`POST /v1/internal/validations`). Fica só esse sentido, com o segredo partilhado `SERVICE_TOKEN` (`auth-token.md` §5).
-- **Resolvido no contrato (DV-18, provisória):** *refresh tokens*. Não entram na entrega: só o token de 15 minutos (`auth-token.md` §2).
+- **Resolvido (DV-17):** o token de serviço. `conventions.md` dizia que os serviços internos aceitam chamadas **vindas do** `core-api`; o plano da equipa tem o `validation-service` a chamar o Core (`POST /v1/internal/validations`). Fica só esse sentido, com o segredo partilhado `SERVICE_TOKEN` (`auth-token.md` §5).
+- **Resolvido (DV-18):** *refresh tokens*. Não entram na entrega: só o token de 15 minutos (`auth-token.md` §2).
 
 ### `network-model.md` (David)
 
@@ -61,7 +61,7 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 - A tabela `tickets` (base em `ticket-purchase/design.md` §2), com `status`, `journeys_used`, `activated_at` e `expires_at`, e as transições de estado permitidas. Pela DV-01, `activated_at` e `expires_at` são preenchidos na 1.ª validação; `expires_at` só existe nos passes com duração. A coluna `status` guarda só `issued`/`active`/`exhausted`. O `expired` é **calculado, não gravado**: a API devolve `expired` quando `expires_at` ≤ hora do Core (DV-02), tanto na validação como na leitura da carteira (FR-10). É a mesma abordagem da FD-06 de `disruptions`; assim nunca há dois valores que discordem.
 - A função `ticketsService.consumeForValidation(tx, ticketId, at)`: entradas, resultado (aceite, ou recusado com um código de motivo estável), erros, e o facto de correr dentro da transação de quem chama. É a única forma de `ticket-validation` mudar o estado de um bilhete.
 - O significado de `at`: a hora do Core (DV-02).
-- **Resolvido no contrato (DV-19, provisória):** quem implementa a função. Fica no módulo `tickets`, implementada em `ticket-purchase` (REQ-TP-13); `ticket-validation` chama-a (`tickets.md` §3).
+- **Resolvido (DV-19):** quem implementa a função. Fica no módulo `tickets`, implementada em `ticket-purchase` (REQ-TP-13); `ticket-validation` chama-a (`tickets.md` §3).
 
 ### `events/` (Miguel)
 

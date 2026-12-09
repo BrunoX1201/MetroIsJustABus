@@ -1,6 +1,6 @@
 # Requisitos — Aquisição de bilhetes (`ticket-purchase`)
 
-**Estado:** rascunho revisto (PL6), 2026-11-24. Atualizado a 2026-12-07 com as decisões da equipa DV-01, DV-02, DV-07, DV-12, DV-14, DV-15 e DV-16 (`Documentation/plans/duvidas.md`), e a 2026-12-08 com a DV-19 (provisória, PR #24): REQ-TP-13, FD-10, AC-17 e AC-18. Serve de base a `design.md`, `tasks.md` e à implementação no PL7.
+**Estado:** rascunho revisto (PL6), 2026-11-24. Atualizado a 2026-12-07 com as decisões da equipa DV-01, DV-02, DV-07, DV-12, DV-14, DV-15 e DV-16 (`Documentation/plans/duvidas.md`), e a 2026-12-08 com a DV-19 (decidida pela equipa a 9/12, PR #24): REQ-TP-13, FD-10, AC-17 e AC-18. Serve de base a `design.md`, `tasks.md` e à implementação no PL7.
 **Fonte autoritativa:** enunciado v1.1 (`Automated_Software_Development_Project_Complete.v1.1.pdf`), secção *Technical Description – MetroIsJustABus* (pp. 7–8) e *Communication and Integration* (pp. 8–9).
 **Contexto do projeto:** `Documentation/Requirements.md` (IDs FR/NFR/A/Q/D) e `.ai/steering/*.md`.
 
@@ -98,7 +98,7 @@ O estado de confirmação da equipa está em [`review.md` §1](review.md#decisõ
 | FD-07 | Uma repetição bem-sucedida devolve o **mesmo** código (`201`) e o **mesmo** corpo da resposta original, com o cabeçalho `Idempotency-Replayed: true`. | Para o cliente, o resultado é igual ao original; o cabeçalho torna a repetição observável nos testes e nos logs. |
 | FD-08 | A chave `Idempotency-Key` tem de ter entre 8 e 128 caracteres de `[A-Za-z0-9_-]`. O frontend gera um UUID por intenção de compra. | Formato verificável e suficiente para UUIDs. |
 | FD-09 | O estado `expired` é **calculado, não gravado**. A coluna `status` guarda `issued`, `active` ou `exhausted`. Ao ler a carteira, um bilhete `active` com `expires_at` menor ou igual ao instante atual do Core é devolvido como `expired`. Ler a carteira não escreve na base de dados. | Acréscimo da DV-01: a carteira nunca mostra como ativo um passe caducado. Com um só valor de referência (`expires_at`) não há dois estados que possam discordar; é a mesma abordagem da FD-06 de `disruptions`. A hora é a do Core (DV-02). Decisão de Bruno Sampaio, 7/12. |
-| FD-10 | As transições de estado do bilhete são implementadas no módulo `tickets`, na função `ticketsService.consumeForValidation(tx, ticketId, at)` do contrato `backend/contracts/tickets.md`. Corre dentro da transação de quem chama, com `at` = hora do Core (DV-02), e bloqueia a linha do bilhete. Só `ticket-validation` a chama. | DV-19 (provisória, PR #24): só o dono de uma tabela escreve nela (convenções), e as regras do ciclo de vida (DV-01) estão nesta spec. Decisão de Bruno Sampaio, 8/12, em discussão com a equipa. |
+| FD-10 | As transições de estado do bilhete são implementadas no módulo `tickets`, na função `ticketsService.consumeForValidation(tx, ticketId, at)` do contrato `backend/contracts/tickets.md`. Corre dentro da transação de quem chama, com `at` = hora do Core (DV-02), e bloqueia a linha do bilhete. Só `ticket-validation` a chama. | DV-19 (opção A, decidida pela equipa a 9/12, PR #24): só o dono de uma tabela escreve nela (convenções), e as regras do ciclo de vida (DV-01) estão nesta spec. Proposta de Bruno Sampaio a 8/12; o João (`ticket-validation`) confirmou. |
 
 ## 6. Requisitos da funcionalidade
 

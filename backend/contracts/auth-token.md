@@ -1,9 +1,9 @@
 # Contrato do token de autenticação
 
-**Estado:** proposta para revisão, 2026-12-08. Revêem o João (token de serviço e autenticação do validador) e o Miguel (`notification-service`).
+**Estado:** aceite, 2026-12-09 (PR #25, aprovado pelo Gonçalo e pelo João). Proposto a 2026-12-08.
 **Dono:** Bruno (`accounts-access`). **Consumidores:** todas as funcionalidades com rotas autenticadas.
 **Fontes:** FR-18, FR-22, NFR-5, A-01 e A-07 (`Documentation/Requirements.md`); DV-07, DV-10 e DV-12 (`Documentation/plans/duvidas.md`); plano da equipa, secção "Dependências entre funcionalidades"; `.ai/steering/conventions.md` (secções *Authentication and authorization* e *Errors*); FD-04 de `.ai/sdd/specs/ticket-purchase/requirements.md`.
-**Decisões provisórias:** DV-17 (token de serviço) e DV-18 (sem *refresh tokens*) foram tomadas pelo Bruno a 8/12 sem consulta à equipa e estão abertas a opinião no PR das decisões DV-17 a DV-20. Se mudarem, este contrato muda antes de haver código. A DV-20 (autenticação do validador) está **POR DECIDIR**.
+**Decisões:** DV-17 (token de serviço), DV-18 (sem *refresh tokens*) e DV-20 (autenticação do validador), todas com a opção A, decididas pela equipa a 9/12 no PR #24 (`Documentation/plans/duvidas.md`, Parte C).
 
 ## 1. Papéis
 
@@ -87,7 +87,7 @@ O `accountId` vem sempre de `req.auth`, nunca do corpo do pedido (convenções).
 
 O formato do `traceId` é definido em `observability`; aqui é só ilustrativo.
 
-## 5. Token de serviço (DV-17, provisória)
+## 5. Token de serviço (DV-17)
 
 | Aspeto | Regra |
 |---|---|
@@ -105,11 +105,11 @@ O formato do `traceId` é definido em `observability`; aqui é só ilustrativo.
 |---|---|---|---|
 | `core-api` | Emite e valida | Valida (`/v1/internal/*`) | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
 | `notification-service` | Valida nas rotas de subscrições, preferências e notificações (A-01) | — | `AUTH_JWT_SECRET` |
-| `validation-service` | Depende da DV-20 | Envia | `SERVICE_TOKEN` e, se a DV-20 o exigir, `AUTH_JWT_SECRET` |
+| `validation-service` | Valida em `POST /v1/validations`: só `staff` (DV-20, §7) | Envia | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
 
-## 7. Por decidir
+## 7. Autenticação do validador (DV-20)
 
-- **DV-20 — autenticação do validador.** O `POST /api/v1/validations` do `validation-service` consome bilhetes, e as convenções recusam rotas sem papel nem `publicRoute()`. Proposta: exigir um token `staff`, porque o validador simulado é usado com uma conta de pessoal. Decide o dono de `ticket-validation` (João); o contrato acompanha a decisão.
+O `POST /api/v1/validations` do `validation-service` consome bilhetes, por isso exige um token `staff`: a rota usa `requireRole('staff')`. A página web do validador simulado entra com uma conta de pessoal e envia esse token. O `validation-service` precisa de `AUTH_JWT_SECRET` para validar o token de utilizador e de `SERVICE_TOKEN` para chamar o Core (§5). Decidido pelo João, dono de `ticket-validation`, a 9/12.
 
 ## 8. Compatibilidade com a FD-04 de `ticket-purchase`
 
@@ -125,5 +125,7 @@ A implementação (`accounts-access`) tem de ter testes para:
 - `publicRoute` sem token → a rota responde;
 - token de serviço certo → passa; errado ou em falta → `401`; um token de utilizador numa rota interna → `401`;
 - um token criado com `signTestToken` é aceite por `requireRole`.
+
+Em `ticket-validation` (DV-20): `POST /api/v1/validations` sem token ou com um token inválido → `401`; com um token `passenger` → `403`.
 
 Para o NFR-5: uma pesquisa no repositório e nas imagens confirma que não há segredos, e os logs não contêm o cabeçalho `Authorization`. O resultado fica no `validation.md` de `accounts-access`.
