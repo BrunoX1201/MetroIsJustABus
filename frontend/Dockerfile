@@ -10,7 +10,8 @@ COPY backend/notification-service/package.json backend/notification-service/pack
 RUN npm ci
 
 COPY frontend/ frontend/
-RUN npm run build --workspace frontend
+ARG VITE_COMMIT_SHA=dev
+RUN VITE_COMMIT_SHA="$VITE_COMMIT_SHA" npm run build --workspace frontend
 
 FROM nginx:stable-alpine
 ENV CORE_API_UPSTREAM=core-api:3001 NOTIFICATIONS_UPSTREAM=notification-service:3003

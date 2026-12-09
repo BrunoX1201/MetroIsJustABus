@@ -2,6 +2,8 @@
 
 Esta configuração segue o **blue-green** de `Documentation/plans/2026-12-05-plano-deployment.md`. A cor anterior fica parada depois da troca, devido à memória limitada da VM. Durante o deploy, as duas cores correm por pouco tempo. PostgreSQL e RabbitMQ ficam em volumes persistentes e não são recriados com a aplicação.
 
+O frontend mostra no rodapé os primeiros 12 caracteres do commit usado para construir a imagem. O workflow de publicação passa o SHA completo como `VITE_COMMIT_SHA`; compare o rodapé com a tag `sha-<commit>` da versão instalada ao gravar a demonstração. As imagens locais mostram `dev`.
+
 ## GitHub
 
 O ambiente `production` já existe, exige revisão humana diferente do autor e só permite `main`. Criar **segredos nesse ambiente**: `POSTGRES_PASSWORD`, `CORE_DB_PASSWORD`, `VALIDATION_DB_PASSWORD`, `NOTIFICATIONS_DB_PASSWORD`, `RABBITMQ_PASSWORD`, `AUTH_JWT_SECRET` e `SERVICE_TOKEN`. Gerar cada valor de forma independente com `openssl rand -hex 32`. As quatro passwords de base de dados e broker têm de ser 64 caracteres hexadecimais minúsculos. Não partilhar estes valores no chat nem guardá-los no repositório.
