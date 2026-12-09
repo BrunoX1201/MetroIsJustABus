@@ -16,6 +16,8 @@ A consulta da rede e o plano original pertencem a `network-consultation` (NET). 
 
 David adotou o modelo de oito tabelas após a [segunda revisão de Miguel no PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20#issuecomment-7525895865). O [ADR-0006](../../Documentation/adr/0006-versioned-schedules-and-operational-overlays.md) regista a decisão técnica submetida à aprovação da equipa. O esquema separa os horários recorrentes das ocorrências concretas, reduz os discriminadores e as verificações entre linhas e preserva as referências e os UUIDs já definidos.
 
+João confirmou as regras de contexto do validador, capacidade e referência da validação. Os limites da janela, as respostas HTTP, a vigência inicial do seed e a revisão de ocorrências materializadas são propostas técnicas do responsável NET submetidas à revisão dos consumidores. A aprovação formal decorre no PR #20.
+
 ## Esquema PostgreSQL
 
 Todas as tabelas incluem as três colunas comuns abaixo. A tabela indica a obrigatoriedade de cada campo específico. «Sem default» significa que o valor é fornecido por quem escreve. Os UUIDs são do tipo PostgreSQL `uuid` e os identificadores são fornecidos em UUID v7 conforme as convenções.
@@ -141,7 +143,15 @@ As chaves e FKs compostas suportam as quatro identidades. Dois horários da mesm
 
 - Para cada horário lógico da variante aplicável, selecionar a versão com `published_at IS NOT NULL` e maior `effective_from <= service_date`. Uma versão publicada para data futura entra em vigor nessa data.
 - A publicação normal rejeita `effective_from` anterior à data civil em Lisboa no momento de publicar. A publicação e a materialização são coordenadas por horário lógico para ordenar escritas concorrentes e obter uma revisão consistente. O índice parcial único rejeita uma segunda publicação para o mesmo horário e vigência. Uma repetição da publicação já confirmada pode devolver a revisão existente, preservando-a.
-- Uma publicação e as suas passagens ficam confirmadas em conjunto. O plano publicado e a respetiva vigência conservam-se com as versões anteriores. Se for revista uma viagem concreta, a nova revisão e as suas passagens são publicadas numa transação com o mesmo `tripId`, um novo ID interno e a FK para a versão de horário efetivamente usada. `trip_versions.is_current` seleciona o plano concreto publicado e a troca é atómica. A política de revisão automática de ocorrências existentes permanece pendente.
+- Uma publicação e as suas passagens ficam confirmadas em conjunto. O plano publicado e a respetiva vigência conservam-se com as versões anteriores. Se for revista uma viagem concreta, a nova revisão e as suas passagens são publicadas numa transação com o mesmo `tripId`, um novo ID interno e a FK para a versão de horário efetivamente usada. `trip_versions.is_current` seleciona o plano concreto publicado e a troca é atómica.
+
+### Revisão de ocorrências materializadas
+
+Proposta NET para revisão dos consumidores. Uma publicação afeta as ocorrências para as quais a nova versão se torna aplicável pela data de serviço e cuja partida prevista no plano concreto vigente ainda é posterior ao instante da publicação. Cada ocorrência afetada já materializada recebe nova revisão concreta, com o mesmo `trips.id`, todas as passagens recalculadas e a referência exata à versão de horário publicada. As revisões e passagens anteriores são preservadas.
+
+Se a partida vigente já ocorreu, ou se a nova partida calculada for anterior ou igual ao instante da publicação, a ocorrência mantém a revisão vigente e as respetivas passagens. Neste segundo caso, o horário publicado continua aplicável às outras ocorrências elegíveis. O Core coordena publicação e materialização concorrentes por horário lógico para que uma ocorrência elegível use a versão aplicável ou receba a revisão correspondente. A mudança de versão e as passagens são atómicas e a auditoria da publicação regista o resultado relevante segundo DV-10. A implementação e os pormenores da auditoria serão definidos em `staff-management`.
+
+A revisão altera o plano original apenas para ocorrências elegíveis. As perturbações continuam a sobrepor efeitos operacionais segundo DV-03, preservando o plano publicado. As validações já registadas mantêm o significado e o UUID da ocorrência. A publicação autorizada com histórico recuperável concretiza D-05, FR-5 e FR-23, com auditoria DV-10 e retenção DV-12.
 
 ## Data de serviço e representação temporal (NET OQ-3)
 
@@ -156,11 +166,69 @@ A consulta por linha e data seleciona pela data de serviço. A consulta por para
 1. Obter uma ocorrência existente pela chave `(schedule_id, service_date)` ou resolver pelo seu UUID se este já for conhecido. A data de serviço determina a variante semanal.
 2. Para criar uma ocorrência, verificar a janela de admissão e selecionar a revisão publicada aplicável por vigência. Criar a identidade concreta em UUID v7, preservando os UUIDs já definidos para as ocorrências de referência.
 3. Na mesma transação, persistir a ocorrência, a primeira revisão concreta com a referência exata ao horário e todas as passagens previstas. A restrição única da ocorrência arbitra pedidos concorrentes. A tentativa concorrente recupera a ocorrência confirmada e devolve o mesmo `tripId`. Uma falha reverte a escrita completa.
-4. Entregar o UUID concreto depois da confirmação. O Core pode preparar a ocorrência a partir do horário lógico e data para o fluxo do validador, mesmo sem consulta pública anterior. A preparação e a atribuição do contexto são decididas com João. Uma vez atribuído, o UUID é resolvido no Core; o UUID por si só é insuficiente para reconstruir uma ocorrência desconhecida.
+4. Entregar o UUID concreto depois da confirmação. O Core pode resolver ou materializar a partir do horário lógico e da data no fluxo interno. O UUID de uma ocorrência desconhecida, por si só, não identifica o horário e a data necessários à materialização.
 
-A criação de novas ocorrências fica limitada a uma janela móvel por data de serviço. Com a data civil de Lisboa como referência, uma opção é `[hoje − N, hoje + M]`, inclusiva, para acomodar operações recentes e consultas futuras. Uma opção mais restrita limita o recuo ao necessário para passagens da madrugada com data de serviço anterior e dimensiona o avanço pelo horizonte de consulta. Uma opção com recuo mais amplo permite preparar ocorrências atrasadas ou recuperar operações recentes, caso a validação precise desse fluxo. David deve acordar N e M com os consumidores, incluindo o recuo necessário para a consulta por paragem e para o validador.
+### Contexto do validador e ocupação
 
-O calendário permite calcular o plano semanal para qualquer data com uma versão aplicável. A janela separa essa cobertura da criação de um UUID concreto. As viagens existentes são consultáveis fora da janela, com o seu histórico. Para datas fora da janela sem ocorrência persistida, a apresentação de uma previsão sem UUID concreto e a resposta dos endpoints que exigem esse UUID ficam a especificar. O plano da equipa deve explicitar esta distinção para que a promessa de disponibilidade por data seja verificável. A janela roda com o calendário independentemente das datas do seed e DV-12 continua a exigir a retenção durante o projeto.
+João confirmou que a página web do validador obtém o `tripId` na consulta de viagens por linha e data, e que os testes usam os UUIDs fixos dos conjuntos isolados. O fluxo interno pode resolver ou materializar a ocorrência quando necessário, sem depender de consulta anterior por um passageiro. A validação usa `trips.id` e dispensa guardar ou expor `trip_version_id`. As revisões permanecem no Core e a identidade concreta mantém-se estável.
+
+A capacidade pertence a `occupancy-usage`, que aplica uma capacidade standard única por omissão associada a `trips.id`. A gestão de frota e a distinção por tipo de veículo ficam fora deste âmbito. O esquema de rede permanece sem colunas ou tabelas de capacidade.
+
+### Janela de criação e respostas HTTP
+
+A proposta do responsável NET fixa **N = 1 dia** e **M = 30 dias**. A janela inclusiva `[hoje − 1 dia, hoje + 30 dias]` avança automaticamente. O Core determina hoje pela data civil em `Europe/Lisbon`, uma vez por pedido, e aplica os limites à **data de serviço original** de cada ocorrência por criar. Os testes usam relógio controlado. A janela limita exclusivamente novas ocorrências. As ocorrências persistidas e as respetivas versões continuam consultáveis e conservadas fora da janela (DV-12).
+
+Os quatro JSON confirmam um `day_offset` máximo de 1. A hora estendida máxima é `25:29:28` em DU. Assim, um dia de recuo cobre as passagens da madrugada de hoje cujo serviço começou ontem.
+
+Na consulta por paragem, o Core pesquisa passagens vigentes persistidas no intervalo civil pedido. Para as ocorrências em falta, usa as datas de serviço candidatas obtidas pelos `day_offset` dos horários potencialmente aplicáveis, incluindo o dia anterior para o conjunto Metrobus, e confirma se as passagens convertidas pertencem ao intervalo. A data civil pedida pode estar fora da janela e ainda ter passagens de uma data de serviço elegível. Inversamente, no limite inferior, a consulta pode incluir passagens de uma data de serviço anterior ao limite. Só são relevantes para a decisão as ocorrências necessárias à resposta completa. Por exemplo, com hoje a 9 de dezembro de 2026, uma passagem em 9 de janeiro de 2027 pode vir do serviço de 8 de janeiro, ainda elegível. Uma passagem em 8 de dezembro pode vir do serviço de 7 de dezembro, já fora da janela. Neste último caso, lê-se a ocorrência se existir, ou devolve-se o erro se o plano aplicável exigir criá-la. Se falta alguma fora da janela, devolver o erro antes de criar ocorrências para esse pedido, mesmo que outras já existam ou possam ser criadas dentro da janela.
+
+| Cenário | Resposta proposta |
+|---|---|
+| Linha e data ou paragem e data com ocorrências em falta, todas de datas de serviço dentro da janela | `200 OK` com a coleção completa após materialização transacional. Pedidos repetidos devolvem os mesmos UUIDs. |
+| Consulta por data com todas as ocorrências necessárias já persistidas | `200 OK` com a coleção completa, inclusive fora da janela. |
+| Recurso existente, data válida e ausência de serviço ou passagens aplicáveis, inclusive antes da vigência inicial sem plano persistido | `200 OK` com coleção vazia. |
+| Consulta por data que precisa de pelo menos uma ocorrência em falta de uma data de serviço fora da janela | `400 Bad Request`, `materialization-window-exceeded`. A resposta não contém uma coleção parcial. |
+| Data de calendário inválida | `400 Bad Request`, `invalid-date`. |
+| Consulta direta de viagem por UUID existente | `200 OK`, independentemente da janela, com o plano publicado e as passagens ordenadas. |
+| UUID válido de viagem inexistente | `404 Not Found`, `trip-not-found`, sem tentativa de materialização. |
+
+Os erros usam `application/problem+json`. Os códigos estáveis correspondem ao último segmento de `type`. Exemplos ilustrativos, com data civil de Lisboa igual a 9 de dezembro de 2026 no segundo caso:
+
+```json
+{
+  "type": "https://metroisjustabus.example/problems/invalid-date",
+  "title": "Data inválida",
+  "status": 400,
+  "detail": "2026-02-30 não é uma data de calendário válida.",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+```json
+{
+  "type": "https://metroisjustabus.example/problems/materialization-window-exceeded",
+  "title": "Data de serviço fora da janela de criação",
+  "status": 400,
+  "detail": "A consulta exige uma ocorrência ainda por criar com data de serviço 2027-01-09. A janela de criação vai de 2026-12-08 a 2027-01-08, inclusive.",
+  "traceId": "9e3b4b692b8c4a6ba0c0ab631fbefc13"
+}
+```
+
+```json
+{
+  "type": "https://metroisjustabus.example/problems/trip-not-found",
+  "title": "Viagem não encontrada",
+  "status": 404,
+  "detail": "Não existe uma viagem com o identificador indicado.",
+  "traceId": "dfe1ea470f7142d6ae1c2be41e7e192a"
+}
+```
+
+### Compatibilidade com consultas obrigatórias
+
+FR-1 mantém a consulta do catálogo e das sequências ordenadas sem janela. A consulta de horários recorrentes por variante (FR-2) mantém a cobertura das datas com versão publicada aplicável. As respostas completas de viagens e passagens satisfazem a variante de FR-2 e a ordenação de FR-3, incluindo o detalhe por UUID das viagens existentes.
+
+Existe uma incompatibilidade por resolver quando há plano aplicável fora da janela mas falta uma ocorrência. Nesse caso, o `400` proposto limita a entrega do plano por data prevista em §9.1 e nos Must REQ-NET-03 e REQ-NET-05 (FR-2/FR-3). A equipa terá de decidir se aprova um horizonte explícito para a consulta de ocorrências concretas ou exige uma solução que permita consultar o plano completo fora da janela sem criar ocorrências. O contrato não altera esses requisitos. A decisão deve ficar registada antes de fixar os critérios de aceitação e o OpenAPI.
 
 ## Dados de origem
 
@@ -193,7 +261,7 @@ A hora estendida é uma representação da origem. Por exemplo, `24:00:20` de `s
 
 ## Seed operacional
 
-O script de seed do Core importa a rede completa dos quatro JSON do Metrobus fornecidos por Miguel. Os originais foram analisados localmente em `metrobus-json-filtrados/`. O local previsto para os originais na implementação é `backend/core-api/seed/metrobus/`. As migrações criam o esquema. O script valida e importa os dados numa transação idempotente, preservando a sequência e a precisão de todas as passagens. A data de publicação e a vigência original do conjunto estão por confirmar. A primeira publicação do seed usa uma data de início de vigência definida para a instalação, independente das datas D0/D1 dos testes. A configuração dessa data e a sua cobertura inicial ficam a acordar por ambiente.
+O script de seed do Core importa a rede completa dos quatro JSON do Metrobus fornecidos por Gonçalo. Os originais foram analisados localmente em `metrobus-json-filtrados/`. O local previsto para os originais na implementação é `backend/core-api/seed/metrobus/`. As migrações criam o esquema. O script valida e importa os dados numa transação idempotente, preservando a sequência e a precisão de todas as passagens. A data de publicação e a vigência original do conjunto estão por confirmar. Como proposta NET, o seed operacional publica as versões iniciais com vigência desde a data civil de Lisboa da primeira instalação menos N dias (um dia). Este carregamento inicial numa base vazia é distinto da publicação operacional normal. O seed isolado usa vigência fixa e relógio controlado, cobrindo D0, D1 e as restantes datas de serviço dos cenários, incluindo as candidatas às passagens da madrugada.
 
 | Variante | Linhas | Paragens servidas | Percursos | Entradas de percurso | Horários | Passagens recorrentes |
 |---|---:|---:|---:|---:|---:|---:|
@@ -298,7 +366,7 @@ Neste conjunto isolado, as versões iniciais têm `version = 1` e as versões co
 ### Transação e idempotência
 
 1. A primeira execução insere o catálogo completo, as primeiras versões recorrentes publicadas e as passagens numa transação. No arranque inicial, o início de vigência do conjunto define a data a partir da qual o calendário está disponível. O carregamento inicial numa base vazia é distinto da operação normal de publicação.
-2. Numa repetição, o script verifica pelos IDs fixos as identidades, os vínculos estáveis, as versões iniciais imutáveis e as suas passagens. Uma instalação compatível termina sem escritas. Uma instalação incompatível falha integralmente. Nomes editáveis e composição corrente de `line_stops` podem divergir legitimamente da origem; a repetição preserva as alterações operacionais e as revisões posteriores.
+2. Numa repetição, o script verifica pelos IDs fixos as identidades, os vínculos estáveis, as versões iniciais imutáveis e as suas passagens. Uma instalação compatível termina sem escritas e mantém a vigência inicial persistida, sem a recalcular a cada arranque. Uma instalação incompatível falha integralmente. Nomes editáveis e composição corrente de `line_stops` podem divergir legitimamente da origem; a repetição preserva as alterações operacionais e as revisões posteriores.
 3. As chaves únicas impedem duplicação quando duas inicializações concorrem. A tentativa em conflito reverte e pode verificar o conjunto já confirmado. Datas de referência diferentes para cenários de teste usam bases isoladas.
 
 ## Índices previstos
@@ -406,9 +474,8 @@ A atualização do contrato de eventos é dependência do PR de Miguel, em segui
 
 | Responsável | Garantia ou decisão já tomada | Questão pendente |
 |---|---|---|
-| David e consumidores | Materialização a pedido, calendário e regras de data e vigência consolidados. | Acordar N e M, a cobertura inicial do seed por ambiente e a resposta das consultas fora da janela para ocorrências por criar. |
-| David, em `staff-management` | Planos e passagens históricos preservados (DV-12). Autoria e auditoria segundo DV-10. | Política de revisão de viagens já materializadas após publicação e eventual histórico próprio da topologia corrente. |
-| João, com `network-consultation` e `occupancy-usage` | Validação e ocupação usam a identidade concreta; o Core recupera o plano e a referência histórica. DV-01, DV-02 e DV-05 regem a validação e DV-04 estabelece capacidade fixa. | Preparação e atribuição do contexto do validador, origem e localização da capacidade fixa e necessidade de guardar a versão do plano usada na validação. |
+| David, consumidores e equipa | Materialização a pedido, calendário e regras de data consolidados. | Rever a janela, o HTTP, a vigência inicial do seed e a revisão automática propostos. Resolver o alcance obrigatório das consultas fora da janela e atualizar a spec NET e o OpenAPI após decisão. |
+| David, em `staff-management` | Planos e passagens históricos preservados (DV-12). Autoria e auditoria segundo DV-10. | Detalhar a implementação da revisão de ocorrências e da auditoria, e decidir sobre eventual histórico próprio da topologia corrente. |
 | Miguel | Alvos recorrentes de perturbações e respetiva etiqueta definidos. | Atualizar o contrato de eventos e alinhar a expansão de alvos, a vista efetiva e as subscrições por viagem com esta semântica. |
 | Equipa | Decisão técnica adotada pelo responsável. | Revisão do contrato e aprovação formal do ADR no PR, com revisão PL6 das alterações às specs. |
 
@@ -416,9 +483,9 @@ A atualização do contrato de eventos é dependência do PR de Miguel, em segui
 
 - Conferir o seed completo com os quatro JSON: contagens, mapa de UUIDs globalmente único, todos os percursos, sequências, horários, destinos e passagens ao segundo. Repetir a instalação e verificar transação, concorrência e preservação de alterações legítimas.
 - Em base isolada, usar `s1-DU-1-636` (Corvo → Coimbra B, 25 paragens) e `s1-DU-1-851` (Serpins → Coimbra B, 32 paragens), ambas S1, S-P, `weekday`, com partida às `07:30:00` locais. Verificar dois horários e dois `tripId` distintos com a mesma partida UTC, preservando todas as passagens e as posições em cada percurso.
-- Materializar D0/D1 no conjunto reduzido e confirmar 12 viagens e 148 passagens concretas. Testar uma data fora do conjunto D0/D1 com variante de domingo e dentro da janela. Testar limites da janela, leitura histórica fora da janela, obtenção pelo fluxo do validador sem consulta pública e dois pedidos concorrentes para uma ocorrência.
+- Materializar D0/D1 no conjunto reduzido e confirmar 12 viagens e 148 passagens concretas. Testar uma data fora do conjunto D0/D1 com variante de domingo e dentro da janela. Testar os dois limites inclusivos com relógio controlado, os quatro cenários de coleção (criação, leitura histórica, ausência de plano e falta de ocorrência fora da janela), o caso misto por paragem, os códigos de erro e a leitura por UUID. Testar a obtenção pelo fluxo do validador sem consulta pública e dois pedidos concorrentes para uma ocorrência.
 - Verificar a normalização de `24:00:20` e de uma primeira partida igual ou superior a 24:00, a data civil face à data de serviço e ambas as transições de hora de DV-11.
-- Verificar publicação futura, escolha por vigência, rejeição de retroatividade e de conflito na mesma vigência, FKs compostas e preservação da revisão exata e das passagens de uma viagem já materializada.
+- Verificar publicação futura, escolha por vigência, rejeição de retroatividade e de conflito na mesma vigência, FKs compostas e preservação da revisão exata e das passagens de uma viagem já materializada. Cobrir uma ocorrência futura revista, uma partida já ocorrida e uma partida futura que a nova versão colocaria no passado. Repetir o seed com o relógio avançado e verificar que mantém a vigência inicial.
 - Verificar que uma perturbação atua pela partida da ocorrência, inclusive com fim manual ou sem data de fim, e conserva o plano original. Testar a interoperabilidade com o evento após a atualização do respetivo contrato.
 
 ## Referências
