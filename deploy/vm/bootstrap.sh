@@ -12,6 +12,27 @@ if [[ ${ID:-} != ubuntu ]]; then
   exit 1
 fi
 
+# Both application colors run briefly during a blue-green deployment.
+if [[ ! -e /swapfile ]]; then
+  fallocate -l 2G /swapfile.metro.tmp
+  chmod 600 /swapfile.metro.tmp
+  mkswap /swapfile.metro.tmp
+  mv /swapfile.metro.tmp /swapfile
+fi
+if [[ $(stat -c %s /swapfile) -ne 2147483648 ]] || [[ $(blkid -o value -s TYPE /swapfile) != swap ]]; then
+  echo '/swapfile must be a valid 2 GiB swap area; inspect it before rerunning bootstrap.' >&2
+  exit 1
+fi
+chmod 600 /swapfile
+if ! swapon --show=NAME --noheadings | grep -Fxq /swapfile; then
+  swapon /swapfile
+fi
+if ! grep -Eq '^[[:space:]]*/swapfile[[:space:]]+' /etc/fstab; then
+  printf '%s\n' '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+printf '%s\n' 'vm.swappiness=10' > /etc/sysctl.d/99-metro-swappiness.conf
+sysctl -w vm.swappiness=10
+
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y ca-certificates curl ufw unattended-upgrades
