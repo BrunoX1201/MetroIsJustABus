@@ -125,6 +125,8 @@ Verificação: parar o notification-service em produção aparece no dashboard e
 
 ### Fase 5 — Testes de sistema em dev como gate (Qua 9/12)
 
+**Estado em 9/12:** o job já existe e corre o smoke, mas `scripts/e2e/` ainda não contém cenários da secção 9.1. O gate deve falhar quando não houver nenhum cenário; integrar esta proteção só junto com os testes reais, para não bloquear todos os deploys de produção sem um caminho de validação.
+
 - [ ] `scripts/e2e/*.mjs` (Node puro com `fetch`, ou Playwright se houver tempo): cenários da demo 1–6 do plano da equipa, que correspondem aos testes de aceitação da secção 9.1 de `Documentation/Requirements.md` e à verificação prevista de NFR-1 e NFR-2, contra a stack de dev.
 - [ ] Job `system-tests` em `runs-on: [self-hosted, linux, metro-dev]`, depois de `deploy-development`. `deploy-production` tem `needs: system-tests`.
 - [ ] Os cenários de falha (parar o notification-service, parar o Core) correm na VM de dev com `docker compose stop/start` e repõem o estado no fim.
