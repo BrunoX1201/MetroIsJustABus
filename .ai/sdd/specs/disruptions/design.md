@@ -3,7 +3,7 @@
 **Requisitos do projeto cobertos:** FR-4, FR-6, FR-7, FR-8 · **Estado:** preliminar (PL6) · 2026-12-07; decisões da revisão (`review.md`, R-01 a R-16) aplicadas a 2026-12-09
 Deriva de `requirements.md` desta pasta, de `.ai/steering/` e dos contratos em `backend/contracts/` (evento de perturbação, em `main` desde o PR #18). Decisões novas de desenho: **DD-xx**; as decisões funcionais **FD-xx** estão em `requirements.md` §5.2.
 
-**Contratos de que depende e que ainda não estão em `main`:** `auth-token.md` (Bruno, PR #25) e `network-model.md` (David, PR #20). Onde este design precisa deles, usa os nomes desses PRs ou do plano da equipa e marca a dependência. Se esses contratos escolherem outros nomes, muda este design, não o contrato deles.
+**Contratos de que depende:** `auth-token.md` (Bruno, aceite no PR #25, já em `main`) e `network-model.md` (David, PR #20, ainda não em `main`). Onde este design precisa do `network-model.md`, usa os nomes desse PR ou do plano da equipa e marca a dependência. Se esses contratos escolherem outros nomes, muda este design, não o contrato deles.
 
 ## 1. Mapeamento requisito → design
 
@@ -37,7 +37,7 @@ Cada elemento serve um REQ ou uma DD; não há componentes novos fora do Core, d
 | `@metro/shared/events` | Tipos do envelope, `createEvent()`, ligação AMQP, `publish()` com *publisher confirms* e `consume()` com *ack* manual e *dead-letter* (o `consume` é usado por `notifications`). | Novo (P-F1 cria o workspace, PR #17) |
 | `core-api`, módulo `network` (David) | Exporta funções de leitura da rede de que este módulo precisa (§4.3). Chama `disruptionsService.effectiveFor()` no endpoint da viagem e, se aceitar o REQ-DIS-16, nas listas de viagens de uma linha e de uma paragem. | Alterado por `network-consultation` (combinar, OQ-3) |
 | `core-api`, plataforma (David) | `config.ts`, pool `pg`, `withTransaction`, `node-pg-migrate`, `http/problem.ts`. | Usada, não criada aqui |
-| `@metro/shared/auth` e `audit` (Bruno) | `requireRole('staff')`, `optionalAuth()`, `signTestToken` (contrato `auth-token.md`, PR #25); `audit.record(tx, …)` e tabela `audit_log` (DV-10). | Usados, não criados aqui |
+| `@metro/shared/auth` e `audit` (Bruno) | `requireRole('staff')`, `optionalAuth()`, `signTestToken` (contrato `auth-token.md`, aceite no PR #25); `audit.record(tx, …)` e tabela `audit_log` (DV-10). | Usados, não criados aqui |
 | PostgreSQL `metro_core` | Tabelas de §3. | Novas tabelas |
 | RabbitMQ | *Exchange* `metro.events` (*topic*). | Passa a ser usado |
 | `frontend` | Página "Perturbações" do pessoal (REQ-DIS-14); bloco da alteração na página da viagem (REQ-DIS-15). | Novo / alterado |
