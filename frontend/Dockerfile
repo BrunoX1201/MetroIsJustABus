@@ -3,6 +3,7 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/package.json
+COPY backend/shared/package.json backend/shared/package.json
 COPY backend/core-api/package.json backend/core-api/package.json
 COPY backend/validation-service/package.json backend/validation-service/package.json
 COPY backend/notification-service/package.json backend/notification-service/package.json
@@ -12,6 +13,7 @@ COPY frontend/ frontend/
 RUN npm run build --workspace frontend
 
 FROM nginx:stable-alpine
-COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+ENV CORE_API_UPSTREAM=core-api:3001 NOTIFICATIONS_UPSTREAM=notification-service:3003
+COPY frontend/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 80
