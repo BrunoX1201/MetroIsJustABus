@@ -95,9 +95,12 @@ INDEX (starts_at), INDEX (ended_at)
 -- alvos e paragens não servidas (DD-01): substituídos numa alteração (R-09)
 disruption_lines        (id uuid PK, disruption_id uuid FK → disruptions, line_id uuid FK → lines, created_at timestamptz NOT NULL, UNIQUE (disruption_id, line_id))
 disruption_stops        (id uuid PK, disruption_id uuid FK → disruptions, stop_id uuid FK → stops, created_at timestamptz NOT NULL, UNIQUE (disruption_id, stop_id))
-disruption_trips        (id uuid PK, disruption_id uuid FK → disruptions, trip_id uuid FK → (ver nota), created_at timestamptz NOT NULL, UNIQUE (disruption_id, trip_id))
+disruption_trips        (id uuid PK, disruption_id uuid FK → disruptions, schedule_id uuid NOT NULL,
+                         schedule_version integer NOT NULL DEFAULT 1 CHECK (schedule_version = 1),
+                         FOREIGN KEY (schedule_id, schedule_version) REFERENCES schedule_versions (schedule_id, version),  -- âncora na revisão 1 (ver nota)
+                         created_at timestamptz NOT NULL, UNIQUE (disruption_id, schedule_id))
 disruption_not_served_stops (id uuid PK, disruption_id uuid FK → disruptions, stop_id uuid FK → stops, created_at timestamptz NOT NULL, UNIQUE (disruption_id, stop_id))
-INDEX em line_id, stop_id e trip_id (procura da vista efetiva)
+INDEX em line_id, stop_id e schedule_id (procura da vista efetiva)
 
 -- disruption_operations: idempotência por operação (DD-02); nunca apagada
 -- a linha é inserida no INÍCIO da transação e serve de bloqueio da chave (R-01, §5.1)
@@ -122,8 +125,12 @@ created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
 INDEX parcial (created_at) WHERE published_at IS NULL
 ```
 
-- As chaves estrangeiras para `lines`, `stops` e `trips` dependem do contrato `network-model.md` (nomes das tabelas e das chaves). A migração só corre depois das migrações do modelo de rede.
-- **Alvos de viagem:** pela decisão do PR #20 (D1), os `tripIds` de uma perturbação são os UUID lógicos dos **horários recorrentes**, não as viagens concretas da validação. A FK de `disruption_trips.trip_id` aponta para a tabela desses horários, com o nome que o `network-model.md` fixar (ainda por alinhar nesta spec: ver o seguimento da D1 no plano).
+- As chaves estrangeiras para `lines`, `stops` e `schedule_versions` seguem o contrato `network-model.md` (PR #20). A migração só corre depois das migrações do modelo de rede.
+- **Alvos de viagem = horários recorrentes.** Pela decisão do PR #20, os `tripIds` de uma perturbação (na API, no evento e em `targets`) são os UUIDs lógicos dos **horários recorrentes** (`schedule_versions.schedule_id`), não as viagens concretas da validação (`trips.id`). Nesta spec, "viagem" como alvo quer dizer horário recorrente; na base, a coluna chama-se `schedule_id`. Os nomes da API e do evento (`tripIds`) não mudam.
+- **FK ancorada na revisão 1 (PR #20, `network-model.md` "Integridade do alvo recorrente", opção recomendada).** `schedule_id` repete-se por revisão e não serve, sozinho, de destino de uma FK, por isso a FK composta aponta para `schedule_versions (schedule_id, version)` com `schedule_version` fixo em 1. A revisão 1 só prova que o horário existe; o efeito usa o UUID lógico e o plano aplicável a cada data (§5.4). Regras:
+  - **Validação no registo e na alteração:** na transação, `SELECT 1 FROM schedule_versions WHERE schedule_id = $1 AND version = 1 AND published_at IS NOT NULL FOR SHARE`. Sem linha (horário inexistente, ou revisão 1 ainda em rascunho) → `422`, como um alvo desconhecido (FD-01).
+  - **Concorrência com a publicação inicial:** o `FOR SHARE` bloqueia um `UPDATE` concorrente da revisão 1 até ao `COMMIT` da perturbação, e espera pelo `COMMIT` de uma publicação em curso. Assim, ou a perturbação vê a revisão 1 publicada, ou é recusada. Nunca fica a apontar para um rascunho.
+  - **Retenção:** a FK é sem cascata (`NO ACTION`, como as do modelo de rede), por isso a revisão 1 de um horário com perturbações não pode ser apagada (DV-12).
 - **Tabelas de alvos e convenções (R-09):** têm `id` (UUID v7) e `created_at`, como pedem as convenções; não têm `updated_at`, porque nunca são atualizadas (só inseridas). Numa alteração, os alvos são **substituídos** (DELETE + INSERT). Isto não contraria a *soft deletion* das convenções ("*disruptions, validations*"): a perturbação nunca é apagada, e os alvos de cada versão ficam no `after` do `audit_log`, que é o corpo `Disruption` completo (DD-11, R-08). É uma interpretação da convenção registada aqui; se o revisor humano não a aceitar, passa a ADR.
 - O `description` tem limite de 500 caracteres (FD-10 deixava o limite para o design). O mesmo limite entra no OpenAPI.
 
@@ -202,15 +209,20 @@ Proposta, para combinar com o David e fixar no ADR-0006 ou neste ficheiro. `db` 
 // exportado por modules/network (David) — leitura apenas
 networkService.findLines(db, ids)  → { id, code }[]
 networkService.findStops(db, ids)  → { id, name }[]
-networkService.findTrips(db, ids)  → { id, lineId, dayType, departureTime, finalDestination, stopIds }[]
+// "horário" = horário recorrente; id = schedule_versions.schedule_id (PR #20)
+// etiquetas e stopIds vêm da versão publicada em vigor no instante da operação (contrato do evento)
+networkService.findTrips(db, scheduleIds) → { id, lineId, dayType, departureLocalTime, dayOffset, finalDestination, stopIds }[]
+//   departureLocalTime 'HH:MM:SS' < 24:00:00 e dayOffset ≥ 0: da primeira passagem da versão (DV-11)
 networkService.lineStopIds(db, lineId) → uuid[]                 // ordem da linha
-networkService.tripsOfLine(db, lineId) → uuid[]
-networkService.tripsServingStop(db, stopId) → { tripId, lineId }[]
-networkService.occurrences(db, tripIds, from, to) → { tripId, serviceDate, departureAt }[]  // partida em UTC (DV-11)
+networkService.tripsOfLine(db, lineId) → uuid[]                 // scheduleIds da linha
+networkService.tripsServingStop(db, stopId) → { scheduleId, lineId }[]
+networkService.occurrences(db, scheduleIds, from, to) → { scheduleId, serviceDate, departureAt }[]
+//   partida em UTC (DV-11); só leituras: inclui planos não materializados, sem criar trips (network-model.md)
 
 // exportado por modules/disruptions (Miguel) — chamado pelo endpoint da viagem
-disruptionsService.effectiveFor(db, occurrences: { tripId, lineId, serviceDate, departureAt, stopIds }[])
-  → Map<`${tripId}|${serviceDate}`, EffectiveView>
+disruptionsService.effectiveFor(db, plans: { scheduleId, tripId: uuid | null, lineId, serviceDate, departureAt, stopIds }[])
+  → Map<`${scheduleId}|${serviceDate}`, EffectiveView>
+//   tripId = trips.id se o plano estiver materializado, null numa previsão; não entra no cálculo (FD-02 usa scheduleId)
 // EffectiveView = { status: 'scheduled'|'delayed'|'diverted'|'cancelled', delayMinutes: number|null,
 //                   notServedStopIds: uuid[], applied: { id, type, version }[] }
 ```
@@ -278,7 +290,7 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 
 `effective-view.ts` é uma função pura `computeEffectiveView(occurrence, disruptions)`:
 
-1. Filtra as perturbações que afetam a ocorrência (FD-02): alvo viagem = `tripId`, alvo linha = `lineId`, encerramento com paragem em `stopIds`; um desvio só se pelo menos uma das suas `notServedStopIds` estiver em `stopIds` (R-05); e `startsAt ≤ departureAt < min(endsAt, endedAt)`.
+1. Filtra as perturbações que afetam a ocorrência (FD-02): alvo viagem = `scheduleId` (horário recorrente, §3), alvo linha = `lineId`, encerramento com paragem em `stopIds`; um desvio só se pelo menos uma das suas `notServedStopIds` estiver em `stopIds` (R-05); e `startsAt ≤ departureAt < min(endsAt, endedAt)`.
 2. Estado = o de maior precedência: `cancellation` → `cancelled`; `diversion` ou `closure` → `diverted`; `delay` → `delayed`; nenhuma → `scheduled`.
 3. `delayMinutes` = máximo dos atrasos, só se o estado for `delayed`; `notServedStopIds` = união das paragens não servidas dos desvios e das paragens encerradas, **limitada às que a viagem serve** (`stopIds`), só se o estado for `diverted`.
 4. `applied` = todas as perturbações filtradas em 1, ordenadas por `startsAt`.
