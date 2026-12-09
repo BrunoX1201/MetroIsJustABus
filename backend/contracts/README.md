@@ -18,10 +18,10 @@ São as únicas dependências reais entre funcionalidades (plano da equipa, "Dep
 
 | Contrato | Ficheiro(s) | Produz (dono) | Consome (revê o PR) | Depende de | Estado |
 |---|---|---|---|---|---|
-| Token de autenticação | `auth-token.md` | `accounts-access` (Bruno) | todas; revêem João (token de serviço da validação) e Miguel | DV-07, DV-10 | por escrever |
+| Token de autenticação | `auth-token.md` | `accounts-access` (Bruno) | todas; revêem João (token de serviço da validação) e Miguel | DV-07, DV-10; DV-17, DV-18, DV-20 | aceite ([#25](https://github.com/BrunoX1201/MetroIsJustABus/pull/25)) |
 | Modelo de rede e *seed* | `network-model.md` | `network-consultation` (David) | `ticket-validation` (João), `disruptions` (Miguel), `staff-management` (David) | DV-11; ADR-0006 (versionamento, D-05), que depende de DV-03 | [em PR](https://github.com/BrunoX1201/MetroIsJustABus/pull/20) |
-| Bilhete | `tickets.md` | `ticket-purchase` (Bruno) | `ticket-validation` (João) | DV-01, DV-02 | por escrever |
-| Evento de perturbação | `events/disruption.*.v1.schema.json` + `events/README.md` | `disruptions` (Miguel) | `notifications` (Miguel); como o dono é o mesmo, revê David (par de revisão do Miguel) | DV-03, DV-09 | em PR ([#18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18)) |
+| Bilhete | `tickets.md` | `ticket-purchase` (Bruno) | `ticket-validation` (João) | DV-01, DV-02; DV-19 | aceite ([#26](https://github.com/BrunoX1201/MetroIsJustABus/pull/26)) |
+| Evento de perturbação | `events/disruption.*.v1.schema.json` + `events/README.md` | `disruptions` (Miguel) | `notifications` (Miguel); como o dono é o mesmo, revê David (par de revisão do Miguel) | DV-03, DV-09 | aceite ([#18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18)) |
 
 Valores de "Estado": `por escrever` · `em PR` (com ligação) · `aceite` · `alterado` (com ligação ao PR da alteração).
 
@@ -34,17 +34,17 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 - Algoritmo e segredo: HS256, variável `AUTH_JWT_SECRET` (nunca o valor). Claims (`sub` UUID, `role`, `exp`) e tempo de vida (15 min, plano da equipa).
 - Papéis válidos (DV-10) e o que cada um pode fazer em termos gerais.
 - Como chega o token (`Authorization: Bearer`) e as respostas `401`/`403` em Problem Details.
-- *Middleware* partilhado: `requireRole(role)`, `optionalAuth()` e o marcador `public()` das convenções (rotas sem papel nem `public()` são recusadas), em `backend/shared/src/auth.ts`. Para testes: `signTestToken({ sub, role })`.
+- *Middleware* partilhado: `requireRole(role)`, `optionalAuth()` e o marcador `publicRoute()` das convenções (rotas sem papel nem `publicRoute()` são recusadas), em `backend/shared/src/auth.ts`. Para testes: `signTestToken({ sub, role })`.
 - Compatibilidade com o JWT interino de `ticket-purchase` (FD-04).
-- **Por resolver:** o token de serviço. `conventions.md` diz que os serviços internos aceitam chamadas **vindas do** `core-api` com token de serviço; o plano da equipa tem o `validation-service` a chamar o Core (`POST /v1/internal/validations`) com token de serviço, ou seja, no sentido inverso. O contrato diz em que sentido, como se emite e como se valida.
-- **Por resolver:** *refresh tokens*. As convenções falam em *refresh tokens* rotativos; FD-04 e o plano não. Dizer se entram na entrega.
+- **Resolvido (DV-17):** o token de serviço. `conventions.md` dizia que os serviços internos aceitam chamadas **vindas do** `core-api`; o plano da equipa tem o `validation-service` a chamar o Core (`POST /v1/internal/validations`). Fica só esse sentido, com o segredo partilhado `SERVICE_TOKEN` (`auth-token.md` §5).
+- **Resolvido (DV-18):** *refresh tokens*. Não entram na entrega: só o token de 15 minutos (`auth-token.md` §2).
 
 ### `network-model.md` (David)
 
 - O [contrato do modelo de rede](network-model.md) descreve as oito tabelas adotadas no [ADR-0006](../../Documentation/adr/0006-versioned-schedules-and-operational-overlays.md): `lines`, `stops`, `line_stops`, `trips`, `trip_stop_times`, `schedule_versions`, `schedule_stop_times` e `trip_versions`. A aprovação formal pela equipa continua pendente no [PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20). Aplicam-se as convenções da base de dados, incluindo UUID v7, datas de auditoria em UTC e nomes de tabela no plural em *snake_case*.
 - A versão publicada com início de vigência mais recente até à data de serviço determina o horário. A operação normal rejeita publicações retroativas e conflitos na mesma vigência. Cada versão de viagem preserva o vínculo à versão exata do horário. As perturbações sobrepõem-se ao plano e o histórico é preservado (DV-03 e DV-12).
 - O horário recorrente usa a variante semanal da data de serviço original, também para viagens noturnas. Os feriados seguem a variante normal. As horas locais, ao segundo, usam `local_time` e `day_offset`. Os instantes concretos são convertidos de `Europe/Lisbon` para UTC segundo DV-11. A consulta por linha usa a data de serviço e a consulta por paragem usa a data civil local da passagem.
-- O **seed operacional** importa os quatro JSON reais do Metrobus fornecidos por Gonçalo: `stops.json`, `trips-DU.json`, `trips-Sab.json` e `trips-Dom.json`. São 5 linhas (U1, U2, U3, S1 e S2), 39 paragens, 1 025 horários recorrentes e 16 162 passagens. O contrato preserva os UUIDs de referência e define a extensão reprodutível do mapa. Os conjuntos reduzidos de teste são isolados. Na implementação, os originais ficam em `backend/core-api/seed/metrobus/`, as migrações criam o esquema e um script do Core faz a importação transacional e idempotente. A data de publicação e a vigência original dos horários continuam por confirmar.
+- O **seed operacional** importa os quatro JSON reais do Metrobus fornecidos por Gonçalo: `stops.json`, `trips-DU.json`, `trips-Sab.json` e `trips-Dom.json`. São 5 linhas (U1, U2, U3, S1 e S2), 39 paragens, 18 percursos, 412 entradas no catálogo de percursos, 1 025 horários recorrentes e 16 162 passagens. O contrato preserva os UUIDs de referência e define a extensão reprodutível do mapa. Os conjuntos reduzidos de teste são isolados. Na implementação, os originais ficam em `backend/core-api/seed/metrobus/`, as migrações criam o esquema e um script do Core faz a importação transacional e idempotente. A data de publicação e a vigência original dos horários continuam por confirmar.
 - O calendário recorrente cobre as datas com uma versão aplicável. A proposta NET limita a criação a pedido à janela inclusiva `[hoje − 1 dia, hoje + 30 dias]`, pela data de serviço e com hoje em Lisboa. As ocorrências existentes continuam consultáveis fora da janela. Se faltar uma ocorrência necessária fora da janela, a consulta por data devolve `400` sem coleção parcial. A ausência de plano aplicável devolve uma coleção vazia. A vigência inicial proposta começa na primeira instalação menos um dia e é preservada nas repetições do seed.
 - Nas perturbações, os `tripIds` dos eventos referenciam os UUIDs dos horários recorrentes. O intervalo efetivo seleciona as ocorrências pela partida prevista. A etiqueta usa `departureLocalTime` e `dayOffset` da primeira passagem. Na validação, `tripId` é o UUID da ocorrência concreta.
 - João confirmou que a página do validador obtém `tripId` por linha e data, os testes usam UUIDs fixos e o fluxo interno pode resolver ou materializar a ocorrência. A validação usa `trips.id` sem guardar ou expor `trip_version_id`. `occupancy-usage` aplica uma capacidade standard única por omissão associada à viagem concreta, fora do esquema de rede.
@@ -56,8 +56,8 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 
 - A tabela `tickets` (base em `ticket-purchase/design.md` §2), com `status`, `journeys_used`, `activated_at` e `expires_at`, e as transições de estado permitidas. Pela DV-01, `activated_at` e `expires_at` são preenchidos na 1.ª validação; `expires_at` só existe nos passes com duração. A coluna `status` guarda só `issued`/`active`/`exhausted`. O `expired` é **calculado, não gravado**: a API devolve `expired` quando `expires_at` ≤ hora do Core (DV-02), tanto na validação como na leitura da carteira (FR-10). É a mesma abordagem da FD-06 de `disruptions`; assim nunca há dois valores que discordem.
 - A função `ticketsService.consumeForValidation(tx, ticketId, at)`: entradas, resultado (aceite, ou recusado com um código de motivo estável), erros, e o facto de correr dentro da transação de quem chama. É a única forma de `ticket-validation` mudar o estado de um bilhete.
-- O significado de `at`: hora do validador, do Core ou com tolerância (DV-02).
-- **Por resolver:** quem implementa a função. O plano deixa em aberto se é um REQ novo em `ticket-purchase` ou uma tarefa de `ticket-validation`. O contrato diz quem.
+- O significado de `at`: a hora do Core (DV-02).
+- **Resolvido (DV-19):** quem implementa a função. Fica no módulo `tickets`, implementada em `ticket-purchase` (REQ-TP-13); `ticket-validation` chama-a (`tickets.md` §3).
 
 ### `events/` (Miguel)
 

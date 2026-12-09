@@ -81,10 +81,10 @@ All error responses follow Problem Details (RFC 9457):
 
 ## Authentication and authorization
 
-- JWT issued by core-api, short validity (15 min), rotating refresh tokens.
-- The token is validated at each service boundary by a shared Express middleware (location to be decided when authentication is implemented; see Q-09 in `Documentation/Requirements.md`). No service implements its own token validation logic.
-- Roles: `passenger` and `staff` (with sub-roles `operator` and `admin`). Roles are checked with an explicit middleware on each router: `requireRole('staff')`. Routes without an explicit role or an explicit `public()` marker are rejected by default, not accepted. Sub-roles `operator`/`admin` are a proposal pending Q-09.
-- Internal services (validation-service and notification-service) accept calls from core-api using a service token, distinct from user tokens.
+- JWT issued by core-api (HS256, 15 min validity). No refresh tokens in this delivery: when the token expires, the user logs in again (DV-18; `backend/contracts/auth-token.md`).
+- The token is validated at each service boundary by the shared Express middleware in `backend/shared/src/auth.ts`, imported from `@metro/shared/auth` (`backend/contracts/auth-token.md`). No service implements its own token validation logic.
+- Roles: `passenger` and `staff`, with no sub-roles (DV-10). Roles are checked with an explicit middleware on each router: `requireRole('staff')`. Routes without an explicit role or an explicit `publicRoute()` marker are rejected by default, not accepted (`public` is a reserved word in strict-mode JavaScript).
+- Internal HTTP calls between backends use a service token, distinct from user tokens. Today the only one is validation-service → core-api on `/v1/internal/*`, with the shared secret `SERVICE_TOKEN` (DV-17; `backend/contracts/auth-token.md`).
 - User identifiers from the request body are never trusted. `userId` is always extracted from the token.
 
 ## Events

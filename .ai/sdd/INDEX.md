@@ -37,7 +37,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `accounts-access` | — | — | — | — | — |
 | `network-consultation` | — | — | — | — | — |
 | `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | — |
-| `disruptions` | — | — | — | — | — |
+| `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 (David) e DD por confirmar | — |
 | `ticket-validation` | — | — | — | — | — |
 | `notifications` | — | — | — | — | — |
 | `occupancy-usage` | — | — | — | — | — |
