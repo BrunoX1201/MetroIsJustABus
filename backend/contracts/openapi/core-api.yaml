@@ -25,6 +25,8 @@ info:
       for their `/api` equivalents (TASK-OBS-06).
 
     Features covered so far:
+    - `accounts-access` (TASK-ACC-02): registration, login and `GET /v1/me`
+      (`.ai/sdd/specs/accounts-access/`, REQ-ACC-01, 03, 04, 11; `design.md` §4).
     - `ticket-purchase` (TASK-TP-02): ticket catalogue, idempotent purchase and the passenger's
       wallet (`.ai/sdd/specs/ticket-purchase/`, `requirements.md` REQ-TP-01 to REQ-TP-12 and
       `design.md` §3).
@@ -44,6 +46,8 @@ security:
 tags:
   - name: tickets
     description: Ticket catalogue, purchase and wallet (`ticket-purchase`).
+  - name: accounts
+    description: Registration, login and the account of the token (`accounts-access`).
   - name: network
     description: Public network catalogue, dated plans and trip details.
   - name: observability
@@ -247,6 +251,137 @@ paths:
               examples:
                 databaseDown:
                   $ref: '#/components/examples/ServiceUnavailableProblem'
+  /v1/auth/register:
+    post:
+      tags: [accounts]
+      operationId: registerAccount
+      summary: Create a passenger account
+      description: |
+        Public registration (REQ-ACC-01). The account always gets `role = passenger`; staff accounts
+        are created only by the `create-staff` script (FD-07). The email is trimmed and lower-cased
+        before it is stored and compared (FD-01). No token is returned: the client logs in next
+        (FD-04).
+
+        No `Idempotency-Key` (FD-03, ADR-0013): the unique email is the natural key, so repeating a
+        registration whose response was lost returns `409` and never creates a second account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            examples:
+              ana:
+                value:
+                  email: ana@example.test
+                  password: pw-valida-1
+      responses:
+        '201':
+          description: Account created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredAccount'
+              examples:
+                ana:
+                  value:
+                    accountId: 01a25706-e780-76e9-be30-e36bb274bfe0
+                    email: ana@example.test
+                    role: passenger
+                    createdAt: '2026-12-10T15:00:00.000Z'
+        '400':
+          $ref: '#/components/responses/InvalidAccountRequest'
+        '409':
+          description: |
+            The normalised email is already registered (FD-05). Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                emailTaken:
+                  value:
+                    type: https://metroisjustabus.example/problems/email-already-registered
+                    title: Email already registered
+                    status: 409
+                    detail: An account with this email already exists.
+                    instance: /api/v1/auth/register
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/auth/login:
+    post:
+      tags: [accounts]
+      operationId: login
+      summary: Log in and receive an access token
+      description: |
+        Returns the token of `auth-token.md` §2 (HS256, `sub`, `role`, `iat`, `exp = iat + 900`)
+        (REQ-ACC-03, FD-11). The email is normalised as on registration; the password only needs 1
+        to 128 characters here, so a short password gives `401` and not `400`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Credentials accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessToken'
+        '400':
+          $ref: '#/components/responses/InvalidAccountRequest'
+        '401':
+          description: |
+            Unknown email or wrong password: the same body in both cases, except `instance` and
+            `traceId` (FD-06). No `WWW-Authenticate`, because the request carries no token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                invalidCredentials:
+                  value:
+                    type: https://metroisjustabus.example/problems/invalid-credentials
+                    title: Invalid credentials
+                    status: 401
+                    detail: The email or the password is wrong.
+                    instance: /api/v1/auth/login
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/me:
+    get:
+      tags: [accounts]
+      operationId: getMe
+      summary: Data of the account of the token
+      description: |
+        For `passenger` and `staff` (FD-08). The account comes only from the token; query
+        parameters are ignored (REQ-ACC-04, AC-10). A valid token whose `sub` has no account gets
+        the same `401` as a missing token (FD-12).
+      responses:
+        '200':
+          description: The account of the token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/me/tickets:
     get:
       tags: [tickets]
@@ -901,6 +1036,24 @@ components:
                 title: Internal Server Error
                 status: 500
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    InvalidAccountRequest:
+      description: |
+        Malformed JSON, a missing field, an extra field (such as `role`), an email that is not
+        valid or longer than 254 characters, or a password outside its length (FD-01, FD-02,
+        REQ-ACC-01). Nothing is recorded.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            invalidBody:
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The request body is not valid.
+                instance: /api/v1/auth/register
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     InvalidId:
       description: "O identificador do caminho é inválido (invalid-id)."
       headers:
@@ -1051,6 +1204,80 @@ components:
         traceId:
           type: string
           description: Correlation id of the request; its format is defined by `observability`.
+    Role:
+      type: string
+      enum: [passenger, staff]
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Trimmed and lower-cased before validation and storage (FD-01, FD-02).
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: 8 to 128 characters (code points), no composition rules, not trimmed (FD-02).
+      additionalProperties: false
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+      additionalProperties: false
+    RegisteredAccount:
+      type: object
+      required: [accountId, email, role, createdAt]
+      properties:
+        accountId:
+          $ref: '#/components/schemas/Uuid'
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          const: passenger
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    AccessToken:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+          description: Compact HS256 JWT (`auth-token.md` §2).
+        tokenType:
+          type: string
+          const: Bearer
+        expiresIn:
+          type: integer
+          const: 900
+          description: Lifetime in seconds (15 minutes, DV-18).
+      additionalProperties: false
+    Me:
+      type: object
+      required: [accountId, email, role]
+      properties:
+        accountId:
+          $ref: '#/components/schemas/Uuid'
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+      additionalProperties: false
     Uuid:
       type: string
       format: uuid

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { after, before, test } from 'node:test';
 import express, { type RequestHandler } from 'express';
-import { SignJWT, UnsecuredJWT } from 'jose';
+import { decodeJwt, decodeProtectedHeader, SignJWT, UnsecuredJWT } from 'jose';
 import {
   configureAuth,
   createRouter,
+  issueAccessToken,
   loadAuthConfig,
   optionalAuth,
   publicRoute,
@@ -222,4 +223,25 @@ test('should reject a missing, short or reused secret without echoing it when lo
     serviceToken: token,
   });
   assert.deepEqual(loadAuthConfig({ AUTH_JWT_SECRET: secret }, { serviceToken: 'none' }), { jwtSecret: secret });
+});
+
+test('should accept the Bearer scheme in any letter case (RFC 7235, review of #59)', async () => {
+  for (const scheme of ['bearer', 'BEARER', 'bEaReR']) {
+    const response = await call('/passenger', { authorization: `${scheme} ${tA}` });
+    assert.equal(response.status, 200, scheme);
+  }
+});
+
+test('should issue the login token of the contract with the configured secret (auth-token.md §2, AC-06)', async () => {
+  const token = await issueAccessToken({ sub: ID_A, role: 'passenger' });
+
+  assert.equal(token.split('.').length, 3, 'a compact JWS');
+  assert.deepEqual(decodeProtectedHeader(token), { alg: 'HS256', typ: 'JWT' });
+  const payload = decodeJwt(token);
+  assert.deepEqual(Object.keys(payload).sort(), ['exp', 'iat', 'role', 'sub']);
+  assert.equal(payload.sub, ID_A);
+  assert.equal(payload.role, 'passenger');
+  assert.equal(payload.exp, payload.iat! + 900);
+  const response = await call('/passenger', { authorization: `Bearer ${token}` });
+  assert.equal(response.status, 200);
 });

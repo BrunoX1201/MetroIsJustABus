@@ -1,4 +1,8 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+
+// AUTH_JWT_SECRET and SERVICE_TOKEN have no default (principle 17): read them from .env when it exists.
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 const workspaces = [
   'frontend',
