@@ -19,7 +19,7 @@ Painel das funcionalidades especificadas em `.ai/sdd/specs/`. **Não é fonte de
 | 3 | `ticket-purchase` *(existe, PR #1)* | TP | Bruno | FR-9 (catálogo para o passageiro), FR-10, FR-11; NFR-3 (compra), NFR-7 | Compra | `accounts-access` (só para a web; a API usa o JWT interino FD-04) | Must |
 | 4 | `disruptions` | DIS | Miguel | FR-4, FR-6, FR-7, FR-8 | Registo de perturbação; Consulta da operação | `network-consultation` (modelo e *seed*), `accounts-access` (papel `staff`) | Must |
 | 5 | `ticket-validation` | VAL | João | FR-12, FR-13, FR-14; NFR-2, NFR-4 | Validação | `ticket-purchase` (tabela `tickets`), `network-consultation` (viagens) | Must |
-| 6 | `notifications` | NOT | Miguel | FR-19, FR-20, FR-21; NFR-1; NFR-3 (eventos) | Notificação | `disruptions` (contrato do evento) | Must (FR-20: Should) |
+| 6 | `notifications` | NOT | Miguel | FR-19, FR-20, FR-21; NFR-1; NFR-3 (eventos) | Notificação | `disruptions` (contrato do evento) | Must (FR-20: preferências Should) |
 | 7 | `occupancy-usage` | OCC | João | FR-15, FR-16, FR-17 | — | `ticket-validation` | Should |
 | 8 | `staff-management` | STF | David | FR-5, FR-9 (gestão do catálogo pelo pessoal), FR-22 (consulta da auditoria), FR-23 | — | `network-consultation`, `accounts-access` | Should (FR-23 extra: Could) |
 | 9 | `observability` | OBS | Gonçalo | NFR-6, NFR-8 | Todos (correlação entre serviços) | Plataforma (fora do SDD, ver plano de deployment) | Should |
@@ -39,7 +39,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | — |
 | `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 (David) e DD por confirmar | — |
 | `ticket-validation` | — | — | — | — | — |
-| `notifications` | — | — | — | — | — |
+| `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | — | — | — | — | — |
 | `staff-management` | — | — | — | — | — |
 | `observability` | rascunho | rascunho | rascunho | rascunho (revisão humana pendente) | — |

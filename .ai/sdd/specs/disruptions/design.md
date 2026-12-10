@@ -50,7 +50,7 @@ backend/shared/src/events/
   envelope.ts            # tipos EventEnvelope<T>, createEvent() (uuid v7, occurredAt UTC)
   amqp.ts                # connect(url), assertTopology(): exchange metro.events
   publish.ts             # publish(confirmChannel, event) → espera confirmação do broker
-  consume.ts             # consume(queue, handler): ack manual, nack sem requeue → dead-letter (usado por notifications)
+  consume.ts             # consume(queue, handler): ack manual; o handler devolve ack | retry(delayMs) | deadLetter(reason) (usado por notifications, R-04 de notifications)
 backend/core-api/src/modules/disruptions/
   disruptions.routes.ts
   disruptions.service.ts       # regras FD-01..FD-08, idempotência, versão, estado, effectiveFor()
