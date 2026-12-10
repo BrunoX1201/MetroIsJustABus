@@ -1,7 +1,7 @@
 # Design preliminar — Validação de bilhetes (`ticket-validation`)
 
-**Requisitos do projeto cobertos:** FR-12, FR-13, FR-14; NFR-2, NFR-4 (e transversalmente NFR-3, NFR-5, NFR-6, FR-23 e escrita atómica do contador de FR-16) · **Estado:** revisto (PL6; findings R-01..R-12 aplicados) · 2026-12-10
-Deriva de `requirements.md` desta pasta (FD-01 a FD-09; OQ-1 proposta fechada pelo dono, a confirmar pelo par), de `.ai/steering/` (rev. 1.1), dos ADRs aceites (`ADR-0001`, `ADR-0003`, `ADR-0004`, `ADR-0010`), de `.ai/sdd/specs/observability/design.md` (`DD-01` e eventual `ADR-0011` quando existir) e dos contratos em `backend/contracts/` (`auth-token.md`, `tickets.md`, `network-model.md`). Decisões novas de desenho: **DD-01** a **DD-09**; decisões funcionais **FD-xx** estão em `requirements.md` §5.2.
+**Requisitos do projeto cobertos:** FR-12, FR-13, FR-14; NFR-2, NFR-4 (e transversalmente NFR-3, NFR-5, NFR-6, FR-22, FR-23 e escrita atómica do contador de FR-16) · **Estado:** revisto (PL6; findings R-01..R-12 e revisão PR #45 aplicados) · 2026-12-10
+Deriva de `requirements.md` desta pasta (FD-01 a FD-09; OQ-1 proposta fechada pelo dono, a confirmar pelo par), de `.ai/steering/` (rev. 1.1), dos ADRs aceites (`ADR-0001`, `ADR-0003`, `ADR-0004`, `ADR-0010`, `ADR-0012`), de `.ai/sdd/specs/observability/design.md` (`DD-01` e `ADR-0011`) e dos contratos em `backend/contracts/` (`auth-token.md`, `tickets.md`, `network-model.md`). Decisões novas de desenho: **DD-01** a **DD-09**; decisões funcionais **FD-xx** estão em `requirements.md` §5.2.
 
 ## 1. Mapeamento requisito → design
 
@@ -27,10 +27,12 @@ Deriva de `requirements.md` desta pasta (FD-01 a FD-09; OQ-1 proposta fechada pe
 |---|---|---|
 | `frontend` (React 19 SPA) | Página **Validador** (acessível apenas com sessão `staff`; bloqueada para visitantes/passageiros): consulta linhas e viagens por data (`materialized = true`), gera `Idempotency-Key` + `clientTime` UTC (reiniciando a chave ao alterar campos do formulário), chama `POST /api/validation/v1/validations`, apresenta decisão e permite **"Repetir mesma operação"** com a mesma chave e `clientTime` (inclusive após `503`/erro de rede, R-11). | Novo (página + chamadas em `api.ts`) |
 | Nginx (`frontend/nginx.conf`, `frontend/Dockerfile`) e proxy Vite (`frontend/vite.config.ts`) | Encaminha `/api/validation/*` → `validation-service` (retirando `/api/validation`, FD-07) e bloqueia `/api/v1/internal` (com ou sem `/`) com `404` (`auth-token.md` §5, R-01). | Alterado (coordenação com plataforma, OQ-3) |
-| `validation-service` (Express 5) | Fronteira pública `POST /v1/validations`: valida JWT `staff`, `Idempotency-Key` e corpo (`zod` *strict*), gera sempre um novo `X-Trace-Id` (`observability` DD-01, R-07), regista tentativa técnica em `metro_validation` (sem regressão de `completed`, R-03), faz 1 chamada síncrona ao `core-api` (prazo `CORE_TIMEOUT_MS=3000`, `SERVICE_TOKEN`, `X-Trace-Id`), devolve resposta + `X-Trace-Id` ou `503` + `Retry-After`, e fornece comando *one-shot* de migração (`ADR-0010`, R-02). Sem saldo autoritativo. | Novo (infra + módulo `validations` + `migrate-cli`) |
-| `core-api` (Express 5), módulo `validations` | Fronteira interna `POST /v1/internal/validations` (`requireServiceToken()`): executa a transação ACID de idempotência, verificação de `trips.id`, anti-passback por viagem, chamada a `ticketsService.consumeForValidation(tx, ticketId, coreNow)`, registo em `ticket_validations` e incremento em `trip_occupancy`. | Novo (módulo `validations` + migração) |
+| `validation-service` (Express 5) | Fronteira pública `POST /v1/validations`: usa `createRouter()` e `requireRole('staff')` (`@metro/shared/auth`), erros via `configureProblem({ publicPathPrefix: '/api/validation' })` + `sendProblem` (`@metro/shared/problem`, `ADR-0012`), valida `Idempotency-Key` e corpo (`zod` *strict*), gera sempre um novo `X-Trace-Id` (`observability` DD-01, R-07), regista tentativa técnica em `metro_validation` (incluindo `core_error` em `500`, sem regressão de `completed`, R-03), faz 1 chamada síncrona ao `core-api` (prazo `CORE_TIMEOUT_MS=3000`, `SERVICE_TOKEN`, `X-Trace-Id`), devolve resposta + `X-Trace-Id` ou `503` + `Retry-After`, e fornece comando *one-shot* de migração (`ADR-0010`, R-02). Sem saldo autoritativo. | Novo (infra + módulo `validations` + `migrate-cli`) |
+| `core-api` (Express 5), módulo `validations` | Fronteira interna `POST /v1/internal/validations` (`createRouter()` + `requireServiceToken()`, erros via `@metro/shared/problem`): executa a transação ACID de idempotência, verificação de `trips.id` através do serviço NET com `tx`, anti-passback por viagem, chamada a `ticketsService.consumeForValidation(tx, ticketId, coreNow)`, registo em `ticket_validations`, registo em `audit_log` via `audit.record(tx, ...)` (FD-09) e incremento em `trip_occupancy`. | Novo (módulo `validations` + migração) |
+| `core-api`, módulo `network` | Encapsula a leitura de existência de `trips.id` através do serviço NET passando o cliente da transação `tx` (sem commit próprio), preservando a posse da tabela `trips`. | Consumido (alinhado com PR #46) |
 | `core-api`, módulo `tickets` | Exporta `ticketsService.consumeForValidation(tx, ticketId, at)` (`backend/contracts/tickets.md` §3, DV-19). | Nenhuma (consumido; implementado em `ticket-purchase` TASK-TP-16) |
-| `@metro/shared/auth` | `requireRole('staff')`, `requireServiceToken()`, `signTestToken` (`backend/contracts/auth-token.md`). | Nenhuma (consumido; implementado em `accounts-access`) |
+| `core-api`, módulo `audit` | Exporta `audit.record(tx, entry)` para gravar em `audit_log` na mesma transação ACID (`accounts-access` DD-07/DD-08). | Nenhuma (consumido; `accounts-access`) |
+| `@metro/shared/auth` e `@metro/shared/problem` | `createRouter`, `requireRole('staff')`, `requireServiceToken()`, `signTestToken`, `configureProblem`, `sendProblem` (`backend/contracts/auth-token.md`, `ADR-0012`). | Nenhuma (consumido; implementado em `accounts-access` `TASK-ACC-04`) |
 | PostgreSQL `metro_validation` | Tabela técnica `validation_attempts` (`operation_id` único). | Novo esquema |
 | PostgreSQL `metro_core` | Tabelas `ticket_validations` e `trip_occupancy` (FK para `trips(id)` de `network-consultation`). | Novas tabelas (migração *expand-only*) |
 | `notification-service`, RabbitMQ | Não participam (`DV-09`, `ADR-0008`). | Nenhuma |
@@ -46,21 +48,19 @@ backend/validation-service/
   migrations/
     <timestamp>_validation_attempts.sql
   src/
-    app.ts                                # monta /v1 com router de validations + error handler Problem Details
-    index.ts                              # lê config, corre migrações se MIGRATE_ON_START=true (dev/CI), arranca
+    app.ts                                # monta /v1 com router de validations + gestor de erros com sendProblem (@metro/shared/problem)
+    index.ts                              # lê config, corre migrações se MIGRATE_ON_START=true (dev/CI), configureAuth, configureProblem({ publicPathPrefix: '/api/validation' }), arranca
     migrate-cli.ts                        # comando one-shot dedicado de migração para produção (ADR-0010, R-02)
     config.ts                             # PORT, HOST, DATABASE_URL, CORE_API_URL, CORE_TIMEOUT_MS, AUTH_JWT_SECRET, SERVICE_TOKEN, MIGRATE_ON_START
     infra/
       db.ts                               # Pool pg com timeouts, withTransaction, isConnectionError
       migrate.ts                          # wrapper node-pg-migrate
       core-client.ts                      # fetch nativo + AbortSignal.timeout(CORE_TIMEOUT_MS), 1 tentativa (DD-04)
-    http/
-      problem.ts                          # DomainError -> RFC 9457 Problem Details
     modules/validations/
       validations.schemas.ts              # zod strict: Idempotency-Key + body (FD-05, FD-06) + hash canónico (R-08)
-      validations.repository.ts           # acesso exclusivo a validation_attempts (não-regressão de completed, R-03)
+      validations.repository.ts           # acesso exclusivo a validation_attempts (não-regressão de completed, core_error, R-03)
       validations.service.ts              # orquestra X-Trace-Id (DD-01 obs), registo técnico + chamada ao Core
-      validations.routes.ts               # requireRole('staff'), validação, mapeamento HTTP + X-Trace-Id
+      validations.routes.ts               # createRouter(), requireRole('staff'), validação, sendProblem + X-Trace-Id
       validations.test.ts                 # unit: schemas, hash canónico, mapeamento de timeout/erros
   test/integration/
     validation-service.acceptance.test.ts # AC-01, AC-06, AC-07, AC-10, AC-11, AC-14, AC-16, AC-21, AC-22
@@ -73,9 +73,9 @@ backend/core-api/
     app.ts                                # acrescenta app.use('/v1', validationsRouter)
     modules/validations/
       validations.schemas.ts              # zod strict: pedido interno + headers + hash canónico (R-08)
-      validations.repository.ts           # acesso exclusivo a ticket_validations, trip_occupancy e leitura de existência em trips
-      validations.service.ts              # transação ACID: idempotência, anti-passback, consumeForValidation, ocupação
-      validations.routes.ts               # requireServiceToken(), validação, resposta HTTP + X-Trace-Id
+      validations.repository.ts           # acesso exclusivo a ticket_validations e trip_occupancy (sem SQL direto em trips ou audit_log)
+      validations.service.ts              # transação ACID: idempotência, NET tripExists(tx, tripId), anti-passback, consumeForValidation, ocupação, audit.record(tx, ...)
+      validations.routes.ts               # createRouter(), requireServiceToken(), validação, sendProblem + X-Trace-Id
       validations.test.ts                 # unit: hash canónico, relógio injetado, mapeamento de resultados
   test/integration/
     ticket-validation.acceptance.test.ts  # AC-01..07, AC-08a/08b, AC-09, AC-12, AC-13, AC-15 (interno), AC-17, AC-20
@@ -106,7 +106,7 @@ CREATE TABLE validation_attempts (
   staff_account_id uuid NOT NULL,            -- claim sub do JWT staff (DV-20)
   client_time timestamptz NOT NULL,
   attempt_count integer NOT NULL DEFAULT 1 CHECK (attempt_count >= 1),
-  status text NOT NULL CHECK (status IN ('pending', 'completed', 'rejected_request', 'core_timeout', 'core_unavailable')),
+  status text NOT NULL CHECK (status IN ('pending', 'completed', 'rejected_request', 'core_timeout', 'core_unavailable', 'core_error')),
   last_http_status integer NULL,
   last_validation_id uuid NULL,
   last_outcome text NULL CHECK (last_outcome IS NULL OR last_outcome IN ('accepted', 'rejected')),
@@ -120,7 +120,8 @@ CREATE TABLE validation_attempts (
 - Não contém chaves estrangeiras para `metro_core` nem saldos de bilhetes (princípio 1, `ADR-0004`).
 - **Regra de não-regressão e conflito em `validation_attempts` (DD-03, R-03):**
   - `operation_id` único regista tecnicamente a operação e incrementa `attempt_count` em repetições do cliente.
-  - Uma vez atingido `status = 'completed'` (`200`), a linha **nunca regride** de estado: repetições (`200`), conflitos (`409`) ou falhas posteriores (`503`) atualizam apenas `attempt_count = attempt_count + 1`, `last_trace_id` e `updated_at`, preservando `status`, `last_http_status`, `last_validation_id`, `last_outcome`, `last_reason`, `request_hash` e os dados originais.
+  - Uma vez atingido `status = 'completed'` (`200`), a linha **nunca regride** de estado: repetições (`200`), conflitos (`409`) ou falhas posteriores (`500` ou `503`) atualizam apenas `attempt_count = attempt_count + 1`, `last_trace_id` e `updated_at`, preservando `status`, `last_http_status`, `last_validation_id`, `last_outcome`, `last_reason`, `request_hash` e os dados originais.
+  - Se o Core responder HTTP `500` (erro interno inesperado dentro do prazo de 3 s), `validation_attempts` grava `status = 'core_error'` e `last_http_status = 500` (se ainda não estiver `'completed'`) e devolve `500` Problem Details (`internal-error`) ao cliente sem registo em `ticket_validations`.
   - Mesmo após um `404` não persistido no Core (`status = 'rejected_request'`), `operation_id` mantém-se ligada ao `request_hash` original: se chegar um pedido com a mesma `operation_id` e `request_hash` diferente (ex.: outro `tripId`), o `validation-service` devolve `409 idempotency-key-reused` sem alterar os campos originais nem chamar o Core.
 
 **Regra de canonicalização do `request_hash` (FD-05, R-08 — igual em `validation-service` e `core-api`):**
@@ -173,8 +174,9 @@ CREATE TABLE trip_occupancy (
 );
 ```
 
-- `trips` é propriedade de `network-consultation` (`network-model.md`); `ticket-validation` referencia `trips(id)` por FK (`NO ACTION`) e não adiciona colunas às tabelas de rede (FD-08).
+- `trips` é propriedade de `network-consultation` (`network-model.md`); `ticket-validation` referencia `trips(id)` por FK (`NO ACTION`) sem adicionar colunas às tabelas de rede (FD-08), e verifica a existência de `tripId` dentro da transação através do serviço NET passando `tx` (sem SQL direto sobre `trips` em `validations.repository.ts`).
 - `tickets` é propriedade de `ticket-purchase` (`tickets.md`); `ticket-validation` nunca escreve nem lê diretamente em `tickets`, chamando apenas `ticketsService.consumeForValidation(tx, ticketId, coreNow)` (DV-19).
+- `audit_log` é propriedade de `accounts-access` (`accounts_and_audit.sql`); em validações avaliadas e gravadas em `ticket_validations` (`accepted` ou `rejected`), o módulo `validations` chama `audit.record(tx, { actorId: staffAccountId, action: 'validation.record', entity: 'ticket_validation', entityId: validationId, after: ... })` na mesma transação `tx` (sem repetir em *replays* nem gravar em `404`/`409`/`500`; FK `actor_id -> accounts(id)` exige `createTestAccount` nos testes de integração, `accounts-access` DD-08).
 - `trip_occupancy` é criada e atualizada por *upsert* atómico em `ticket-validation` (DD-05) e será lida por `occupancy-usage` (FR-16/FR-17).
 
 ## 4. Interfaces e interações
@@ -184,7 +186,9 @@ CREATE TABLE trip_occupancy (
 | `POST /v1/validations` (web: `POST /api/validation/v1/validations`) | HTTP síncrono (web/cliente → `validation-service`) | `backend/contracts/openapi/validation-service.yaml` | `400` (input/chave inválidos), `401` (sem/inválido JWT ou `SERVICE_TOKEN`), `403` (papel ≠ `staff`), `404` (`trip-not-found`), `409` (`idempotency-key-reused`), `500` (erro interno de BD propagado do Core, R-08), `503` + `Retry-After` (Core indisponível/timeout > 3 s ou BD `metro_validation`/`metro_core` indisponível) |
 | `POST /v1/internal/validations` | HTTP síncrono interno (`validation-service` → `core-api`, prazo 3 s, 1 tentativa) | `backend/contracts/openapi/core-api.yaml` | `400` (payload interno inválido), `401` (`SERVICE_TOKEN` inválido/em falta ou JWT de utilizador), `404` (`trip-not-found`), `409` (`idempotency-key-reused`), `500` (erro interno de BD durante transação, R-08), `503` + `Retry-After` (BD `metro_core` indisponível) |
 | `ticketsService.consumeForValidation(tx, ticketId, at)` | Chamada interna de módulo no `core-api` (na mesma transação `tx`) | `backend/contracts/tickets.md` §3 | Devolve `accepted` ou `rejected` (`ticket-not-found`, `ticket-exhausted`, `ticket-expired`); erros de BD propagam-se e provocam `ROLLBACK` |
-| `GET /api/v1/lines` e `GET /api/v1/lines/{id}/trips?date=` | HTTP síncrono (web Validador → `core-api`) | Contrato `network-model.md` / futuro OpenAPI de `network-consultation` | `400` (`invalid-date`), `404`, `503`; a página Validador filtra apenas itens com `materialized = true` |
+| Verificação de `trips.id` pelo serviço NET (`tx`) | Chamada interna de módulo no `core-api` (na mesma transação `tx`, sem gerir `COMMIT`) | Interface do serviço NET (`network-consultation` `design.md` §4; assinatura exata a fechar com o David) | `boolean`; `false` → `404 trip-not-found`; erros de BD provocam `ROLLBACK` |
+| `audit.record(tx, entry)` | Chamada interna ao módulo `audit` no `core-api` (na mesma transação `tx`) | `accounts-access/design.md` §2/§3 (`DD-07`, `DD-08`) | `foreign_key_violation` em `actor_id` (conta inexistente) reverte transação e falha o pedido |
+| `GET /api/v1/lines` e `GET /api/v1/lines/{id}/trips?date=` | HTTP síncrono (web Validador → `core-api`) | Contrato `network-model.md` / OpenAPI de `network-consultation` | `400` (`invalid-date`), `404`, `503`; a página Validador filtra apenas itens com `materialized = true` e obtém `trips.id` diretamente (confirmado no PR #45 que não precisa de endpoint adicional para resolver `scheduleId`/`serviceDate`) |
 
 ### Pedido e respostas principais
 
@@ -203,7 +207,7 @@ Pedido público (`POST /api/validation/v1/validations`):
 
 Pedido interno (`POST /v1/internal/validations`):
 - Cabeçalhos: `Authorization: Bearer <SERVICE_TOKEN>`, `Idempotency-Key: <mesma chave>`, `X-Trace-Id: <mesmo traceId>`.
-- Corpo: os mesmos 4 campos + `"staffAccountId": "<req.auth.accountId>"`.
+- Corpo: os mesmos 4 campos + `"staffAccountId": "<req.auth.accountId>"` (exceção explícita documentada em `backend/contracts/auth-token.md` §§5–6: apenas o `validation-service` valida o JWT do staff e encaminha o identificador nesta rota interna protegida por `SERVICE_TOKEN`).
 
 Resposta `200 OK` (aceite — devolve cabeçalho `X-Trace-Id` e, na repetição, `Idempotency-Replayed: true`; timestamps normalizados com `toISOString()`):
 ```json
@@ -253,6 +257,7 @@ sequenceDiagram
   participant V as validation-service
   participant VDB as PostgreSQL metro_validation
   participant C as core-api
+  participant NET as Modulo NET
   participant CDB as PostgreSQL metro_core
 
   W->>P: POST /api/validation/v1/validations (Bearer JWT staff, Idempotency-Key K, body)
@@ -263,10 +268,13 @@ sequenceDiagram
     V-->>W: 409 idempotency-key-reused + X-Trace-Id (sem alterar estado terminal nem chamar Core)
   else request_hash coincide (ou K nova)
     V->>C: POST /v1/internal/validations (Bearer SERVICE_TOKEN, Idempotency-Key K, X-Trace-Id, AbortSignal.timeout(3000ms))
-    alt Core sem resposta / timeout 3s / erro de rede
+    alt Core sem resposta / timeout 3s / erro de rede ou 503
       V->>VDB: UPDATE validation_attempts SET status='core_timeout'|'core_unavailable', last_http_status=503 WHERE operation_id=K AND status <> 'completed'
       V-->>W: 503 Problem Details + Retry-After + X-Trace-Id (<= 3.5s, 0 aceitacoes locais)
-    else Core responde
+    else Core responde 500 (erro interno inesperado)
+      V->>VDB: UPDATE validation_attempts SET status='core_error', last_http_status=500 WHERE operation_id=K AND status <> 'completed'
+      V-->>W: 500 Problem Details (sendProblem) + X-Trace-Id
+    else Core responde (200 / 404 / 409)
       C->>C: requireServiceToken(); zod strict; requestHash canonico
       C->>CDB: (1) SELECT request_hash, response_body FROM ticket_validations WHERE operation_id=K
       alt K ja existe
@@ -276,7 +284,8 @@ sequenceDiagram
           C-->>V: 409 idempotency-key-reused + X-Trace-Id
         end
       else K nova
-        C->>CDB: (2) BEGIN; SELECT 1 FROM trips WHERE id=tripId
+        C->>CDB: (2) BEGIN
+        C->>NET: servico NET verifica trips.id usando cliente tx
         alt tripId inexistente
           C->>CDB: ROLLBACK
           C-->>V: 404 trip-not-found + X-Trace-Id
@@ -285,6 +294,7 @@ sequenceDiagram
           C->>CDB: (3) SELECT 1 FROM ticket_validations WHERE ticket_id=... AND trip_id=... AND outcome='accepted'
           alt ja validado nesta viagem (anti-passback)
             C->>CDB: INSERT ticket_validations (outcome='rejected', reason='already-validated-on-trip', response_body)
+            C->>CDB: audit.record(tx, ...)
             C->>CDB: COMMIT
             C-->>V: 200 rejected (already-validated-on-trip, ticket=null) + X-Trace-Id
           else nao validado nesta viagem
@@ -292,10 +302,12 @@ sequenceDiagram
             alt outcome = accepted
               C->>CDB: INSERT ticket_validations (outcome='accepted', response_body)
               C->>CDB: UPSERT trip_occupancy (accepted_validations + 1)
+              C->>CDB: audit.record(tx, ...)
               C->>CDB: COMMIT
               C-->>V: 200 accepted (+ ticket) + X-Trace-Id
             else outcome = rejected (not-found / exhausted / expired)
               C->>CDB: INSERT ticket_validations (outcome='rejected', reason, response_body)
+              C->>CDB: audit.record(tx, ...)
               C->>CDB: COMMIT
               C-->>V: 200 rejected (+ reason, ticket=null) + X-Trace-Id
             end
@@ -316,7 +328,7 @@ sequenceDiagram
 |---|---|---|---|
 | DD-01 | Guardar a resposta JSON original em `ticket_validations.response_body` (`jsonb`) para servir repetições idempotentes. | Reconstruir a resposta a partir de `ticket_validations` + `tickets`. | Em passes, `tickets.journeys_used` muda em validações futuras; guardar `response_body` garante devolução exata da decisão original (REQ-VAL-07, FD-05, alinhado com `ticket-purchase` DD-03). |
 | DD-02 | Concorrência no Core garantida por 3 mecanismos combinados: (a) `UNIQUE (operation_id)` com *rollback* + releitura para a mesma chave; (b) `pg_advisory_xact_lock(hashtextextended(ticket_id::text || ':' || trip_id::text, 0))` (chave `bigint` válida em PostgreSQL, R-04) + índice único parcial `WHERE outcome = 'accepted'` (com tratamento defensivo de `unique_violation`) para anti-passback concorrente; (c) `SELECT … FOR UPDATE` sobre `tickets` dentro de `consumeForValidation` para concorrência entre viagens distintas no último direito. | Apenas verificação em aplicação; ou apenas `UNIQUE` sem *advisory lock* (chamaria `consumeForValidation` duas vezes num passe antes de colidir no `INSERT`). | Ordem fixa de bloqueios (`advisory(ticketId, tripId)` → `tickets(ticketId)` → `trip_occupancy(tripId)`) impede *deadlocks*, evita consumir `journeys_used` num passe em anti-passback concorrente e mantém os invariantes declarados na BD (`conventions.md`, REQ-VAL-09). |
-| DD-03 | `validation_attempts` (`metro_validation`) usa `operation_id` único com *upsert* (`attempt_count + 1` em repetições), **não-regressão de `status = 'completed'`** (repetições, `409` ou `503` nunca sobrescrevem o estado concluído, atualizando só `attempt_count`, `last_trace_id` e `updated_at`), conservação do `request_hash` original mesmo após `404` (reutilização da chave com outro `tripId` devolve `409`, R-03), e encaminha sempre repetições válidas para o `core-api` (sem cache autoritativa local). | Guardar uma linha por pedido HTTP sem unicidade; ou servir replays diretamente de `metro_validation` sem chamar o Core. | Cumpre `plano-equipa.md` (`operation_id` único), preserva integridade histórica (`DV-12`, `REQ-VAL-11`), mantém o Core como única autoridade (ADR-0004) e permite recuperar normalmente após um `503` em que o Core já tinha feito *commit* (AC-11). |
+| DD-03 | `validation_attempts` (`metro_validation`) usa `operation_id` único com *upsert* (`attempt_count + 1` em repetições), **não-regressão de `status = 'completed'`** (repetições, `409`, `500` `core_error` ou `503` nunca sobrescrevem o estado concluído, atualizando só `attempt_count`, `last_trace_id` e `updated_at`), conservação do `request_hash` original mesmo após `404` (reutilização da chave com outro `tripId` devolve `409`, R-03), e encaminha sempre repetições válidas para o `core-api` (sem cache autoritativa local). | Guardar uma linha por pedido HTTP sem unicidade; ou servir replays diretamente de `metro_validation` sem chamar o Core. | Cumpre `plano-equipa.md` (`operation_id` único), preserva integridade histórica (`DV-12`, `REQ-VAL-11`), mantém o Core como única autoridade (ADR-0004) e permite recuperar normalmente após um `503` em que o Core já tinha feito *commit* (AC-11). |
 | DD-04 | Chamada `validation-service` → `core-api` com `fetch` nativo do Node 24 e `AbortSignal.timeout(CORE_TIMEOUT_MS)` (`3000` ms por omissão), exatamente 1 tentativa, sem *retry* e sem *circuit breaker*. | Instalar cliente HTTP terceiro (`axios`, `got`) ou usar *circuit breaker*. | Sem dependências fora da lista autorizada (`AGENTS.md`); implementa exatamente `NFR-2` e `ADR-0001`. |
 | DD-05 | Tabela própria `trip_occupancy` em `metro_core` (`id`, `trip_id UNIQUE FK -> trips(id)`, `accepted_validations`), atualizada por *upsert* na mesma transação ACID da validação aceite. | Contar `ticket_validations` com `COUNT(*)` a cada leitura; ou alterar a tabela `trips` de `network-consultation`. | Respeita `network-model.md` (sem colunas de capacidade/ocupação na rede), cumpre `DV-04`/`ADR-0004` sem exigir pré-registo de ocupação na materialização de viagens e prepara `occupancy-usage` (FD-08). |
 | DD-06 | Testes de integração contra PostgreSQL real: `core-api` usa `TEST_DATABASE_URL`; `validation-service` usa `TEST_VALIDATION_DATABASE_URL` com *fallback* para um *schema* PostgreSQL isolado (`validation_test`) em `TEST_DATABASE_URL` quando corre no CI `source-checks`. | Segundo *service container* PostgreSQL no CI; ou *mocks* de BD. | Mantém isolamento estrito entre serviços (princípio 1) sem duplicar contentores no CI nem recorrer a *mocks* que não testam transações (`tech-stack.md`). |
@@ -334,7 +346,7 @@ Questões em aberto (`requirements.md` §9): `OQ-1` (proposta fechada pelo dono,
 | Resposta perdida após *commit* no Core | Cliente recebe `503` e repete com a mesma `Idempotency-Key` e mesmo corpo; `validation-service` encaminha para o Core, que devolve `200` com `response_body` original e `Idempotency-Replayed: true`, sem segundo consumo nem segundo incremento de ocupação. | REQ-VAL-07, 10; FR-14; NFR-2, 3 |
 | Concorrência no último direito ou anti-passback (chaves distintas) | `pg_advisory_xact_lock(hashtextextended(ticket_id::text \|\| ':' \|\| trip_id::text, 0))` + `SELECT … FOR UPDATE` em `consumeForValidation` + índice único parcial de anti-passback garantem ≤ 1 aceitação e motivo determinístico (`ticket-exhausted` em viagens distintas; `already-validated-on-trip` na mesma viagem, inclusive em passes, R-04). | REQ-VAL-09; NFR-4; ADR-0004 |
 | Concorrência com a mesma `Idempotency-Key` | `UNIQUE (operation_id)` arbitra em BD; o pedido concorrente faz `ROLLBACK` e relê a decisão confirmada (replay `200` ou `409`). | REQ-VAL-08, 09; D-08 |
-| BD `metro_core` ou `metro_validation` indisponível vs erro interno em transação | Pool `pg` com `connectionTimeoutMillis: 2000` e `statement_timeout: 2500` (no Core, garantindo margem dentro dos 3 s do NFR-2); erros de ligação/indisponibilidade mapeados para `503` + `Retry-After: 5` (sem chamar o Core se `metro_validation` falhar, `AC-21`, R-09). Falhas internas de BD durante a transação fazem `ROLLBACK` total e devolvem `500` Problem Details genérico (sem *stack trace* nem nomes de tabelas; propagado pelo `validation-service` como `500`, `AC-17`, R-08). | REQ-VAL-01, 05, 10; princípio 10; `conventions.md` |
+| BD `metro_core` ou `metro_validation` indisponível vs erro interno em transação | Pool `pg` no Core configurado com `connectionTimeoutMillis: 1000` e `statement_timeout: 1500` (reduzidos para falhar mais cedo quando a BD está congestionada, **sem garantia matemática** de caber nos 3 s do NFR-2 porque uma transação executa várias *queries* sequenciais — o corte duro dos 3 s é imposto por `AbortSignal.timeout(CORE_TIMEOUT_MS)` no `validation-service`, devolvendo `503` recuperável por repetição idempotente); erros de ligação/indisponibilidade mapeados para `503` + `Retry-After: 5` (sem chamar o Core se `metro_validation` falhar, `AC-21`, R-09). Falhas internas de BD durante a transação fazem `ROLLBACK` total (incluindo `audit_log`) e devolvem `500` Problem Details genérico via `sendProblem` (`@metro/shared/problem`, sem *stack trace* nem nomes de tabelas); o `validation-service` regista `status = 'core_error'` e `last_http_status = 500` em `validation_attempts` (sem regredir `'completed'`) e propaga `500` (`AC-17`, R-08). | REQ-VAL-01, 05, 10; princípio 10; `conventions.md`; `ADR-0012` |
 | Autenticação, autorização e `X-Trace-Id` | Público (`validation-service`): `requireRole('staff')` (`401` sem/inválido/expirado ou com `SERVICE_TOKEN`, `403` papel `passenger`); gera sempre novo `X-Trace-Id` ignorando cabeçalho externo e devolve-o na resposta (`observability` DD-01, R-07). Interno (`core-api`): `requireServiceToken()` com `crypto.timingSafeEqual` (`401` para qualquer JWT de utilizador ou token errado); `/api/v1/internal` (com ou sem `/`) bloqueado no Nginx (`404`, R-01). `staffAccountId` vem só do token (`zod` `.strict()` rejeita campo no corpo público). | REQ-VAL-01, 02, 03; DV-17, DV-20; NFR-5, 6; `auth-token.md` |
 | Segredos e dados pessoais | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` (obrigatoriamente distintos e ≥ 32 bytes) e `DATABASE_URL` vêm do ambiente sem valor por omissão; arranque falha se faltarem. Logs em JSON estruturado incluem `service`, `level`, `traceId`, `operationId`, `validationId`, `ticketId`, `outcome`/`reason`, mas **nunca** cabeçalhos `Authorization`, tokens ou dados pessoais (`AC-22`). | REQ-VAL-11; NFR-5, 6; princípio 17 |
 
@@ -352,7 +364,7 @@ Questões em aberto (`requirements.md` §9): `OQ-1` (proposta fechada pelo dono,
 ## 9. Impacto em configuração, CI e deployment
 
 - **Alinhamento prévio de contratos e steering (R-01, princípio 4):**
-  - Atualizar `backend/contracts/auth-token.md` (§7, §9) e `.ai/steering/conventions.md` (*HTTP routes*) para documentar o prefixo de proxy `/api/validation/v1/...` (análogo a `/api/notifications/...`) antes da implementação (`TASK-VAL-02`).
+  - Atualizar `backend/contracts/auth-token.md` (§7, §9; a exceção de `staffAccountId` em §§5–6 já fica registada no PR #45) e `.ai/steering/conventions.md` (*HTTP routes*) para documentar o prefixo de proxy `/api/validation/v1/...` (análogo a `/api/notifications/...`) antes da implementação (`TASK-VAL-02`), após o que `validation-service` usa `configureProblem({ publicPathPrefix: '/api/validation' })` (`ADR-0012`).
 - **Dependências novas (todas autorizadas em `AGENTS.md`, R-06):**
   - `backend/validation-service/package.json`: adicionar `@metro/shared`, `pg`, `node-pg-migrate`, `zod`, `uuid` em `dependencies`, `@types/pg` e `ajv` em `devDependencies`; adicionar script `"migrate": "node dist/migrate-cli.js"` (`ADR-0010`, R-02); atualizar script `test` para `"tsx --conditions=development --test \"src/**/*.test.ts\" \"test/integration/**/*.test.ts\""` (e o mesmo glob `src/**/*.test.ts` em `backend/core-api/package.json`, acrescentando `ajv` em `devDependencies`). Sem `yaml`/`js-yaml` nem `ajv-formats` (DD-07).
 - **Variáveis de ambiente:**

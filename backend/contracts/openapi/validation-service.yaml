@@ -1,0 +1,71 @@
+openapi: 3.1.0
+info:
+  title: MetroIsJustABus validation-service
+  version: 0.1.0
+  description: |
+    Internal operational routes for the validation-service (TASK-OBS-02). Domain paths are
+    added by ticket-validation before their implementation. All responses return X-Trace-Id;
+    public supplied IDs are ignored (`backend/contracts/observability.md`, ADR-0011).
+servers:
+  - url: /
+    description: Direct Docker-network access. The public proxy must block monitor paths.
+paths:
+  /metrics:
+    get:
+      operationId: getValidationMetrics
+      summary: Internal Prometheus metrics
+      responses:
+        '200':
+          description: Prometheus exposition text with normalized route labels and no personal data.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            text/plain:
+              schema: {type: string}
+              example: "# HELP http_requests_total Total HTTP requests.\nhttp_requests_total{service=\"validation-service\",method=\"POST\",route=\"/v1/validations\",status_code=\"200\"} 1\n"
+  /ready:
+    get:
+      operationId: getValidationReadiness
+      summary: Internal dependency readiness
+      responses:
+        '200':
+          description: Real dependencies used by this service are responsive.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              example: {status: ready, service: validation-service}
+        '503':
+          description: At least one real dependency is unavailable; names are generic.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              example: {status: not_ready, service: validation-service, dependencies: [core-api]}
+components:
+  headers:
+    TraceId:
+      description: Effective request correlation ID, generated or accepted under ADR-0011.
+      schema:
+        type: string
+        pattern: '^(?!0{32}$)[0-9a-f]{32}$'
+      example: 4bf92f3577b34da6a3ce929d0e0e4736
+  schemas:
+    Readiness:
+      type: object
+      required: [status, service]
+      properties:
+        status: {type: string, enum: [ready, not_ready]}
+        service: {type: string, const: validation-service}
+        dependencies:
+          type: array
+          description: Generic names of unavailable dependencies; present on a 503 response.
+          items: {type: string}
+      additionalProperties: false

@@ -34,15 +34,15 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 
 | Pasta | requirements | design | tasks | review | validation |
 |---|---|---|---|---|---|
-| `accounts-access` | — | — | — | — | — |
+| `accounts-access` | revisto | revisto | revisto | findings R-01..R-19 decididos pelo dono (10/12; R-18 e R-19 da revisão humana do PR #49, OQ-1 fechada); DD-08 aceite pelo Miguel em `disruptions` (R-20); FD-01..12 e DD-01..10 por confirmar pelo revisor (João); ADR-0012 e ADR-0013 por escrever (bloqueiam TASK-ACC-04 e ACC-09) | — |
 | `network-consultation` | — | — | — | — | — |
-| `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | — |
-| `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 (David) e DD por confirmar | — |
-| `ticket-validation` | revisto | revisto | revisto | findings R-01..R-12 decididos (10/12); FD/DD por confirmar pelo par em TASK-VAL-01 | — |
+| `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | em curso (TP-02 com merge; TP-03, TP-04 e TP-05 em revisão a 10/12) |
+| `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 e DD-01..13 confirmadas (10/12); R-17..R-19 da revisão do PR #41 aplicados | — |
+| `ticket-validation` | revisto | revisto | revisto | findings R-01..R-12 decididos (10/12); revisão PR #45 aplicada (ADR-0012, audit_log, encapsulamento trips); FD/DD por confirmar pelo par em TASK-VAL-01 | — |
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | — | — | — | — | — |
 | `staff-management` | — | — | — | — | — |
-| `observability` | rascunho | rascunho | rascunho | rascunho (revisão humana pendente) | — |
+| `observability` | revisto (PR #53) | revisto (PR #53) | ordem revista (PR #53) | revisão humana de Miguel (PR #53); R-07 a R-10 alinhados | implementação por iniciar |
 
 ## Trabalho anterior
 
