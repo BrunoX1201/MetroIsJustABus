@@ -273,7 +273,7 @@ Segue a tabela do contrato (`backend/contracts/events/README.md`). Para uma linh
 
 O encerramento de uma paragem S usa `tripsServingStop(S)` com o mesmo critério. O cálculo corre dentro da transação, com o plano desse momento.
 
-**Desvio (R-05):** às viagens obtidas acima só ficam as que servem pelo menos uma das `notServedStopIds` (pelos `stopIds` de `findTrips`). Os percursos de uma linha diferem por sentido e por variante (`line_stops.direction`, `pattern_no` no `network-model.md`). **Dependência:** o contrato do evento em `main` diz "desvio de uma linha → todas as viagens de L"; esta regra só se implementa depois do PR que muda o contrato (princípio 4; `requirements.md` OQ-6).
+**Desvio (R-05):** às viagens obtidas acima só ficam as que servem pelo menos uma das `notServedStopIds` (pelos `stopIds` de `findTrips`). Os percursos de uma linha diferem por sentido e por variante (`line_stops.direction`, `pattern_no` no `network-model.md`). O contrato do evento ("Expansão dos alvos") já tem esta regra (OQ-6, resolvida).
 
 ### 5.3. *Relay* do *outbox* (DD-07)
 
@@ -314,7 +314,7 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 | DD-11 | Histórico das versões pelo `audit_log`: o estado novo (`after`) é o corpo `Disruption` completo da resposta (R-08); os alvos são substituídos na alteração (justificação face às convenções em §3, R-09). | Tabela `disruption_versions`; *soft deletion* dos alvos (`removed_at`) | DV-10 já grava o estado novo; evita duplicar. Cumpre REQ-DIS-13 (AC-24). |
 | DD-12 | Testes de integração com PostgreSQL e RabbitMQ reais (`TEST_DATABASE_URL`, `TEST_AMQP_URL`, PR #17). | Testcontainers; *mocks* | Igual a `ticket-purchase` DD-06; o CI já os fornece. |
 
-Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (§4.3, combinar com o David), OQ-4 (ADR-0003, 0005, 0006, 0009), OQ-5 (listas por linha e paragem, REQ-DIS-16), OQ-6 (contrato do evento para o desvio, §5.2).
+Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (§4.3, combinar com o David), OQ-4 (ADR-0003, 0005, 0006, 0009), OQ-5 (listas por linha e paragem, REQ-DIS-16), OQ-6 (resolvida: contrato do evento com a regra do desvio, §5.2).
 
 ## 7. Falhas, segurança e consistência
 

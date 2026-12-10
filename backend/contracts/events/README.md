@@ -74,10 +74,13 @@ Calculada pelo Core **dentro da transação** da operação, com o plano em vigo
 |---|---|---|---|
 | `delay` ou `cancellation` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: todas as viagens de L) | Todas as paragens de L |
 | `delay` ou `cancellation` de uma viagem T | A linha de T | T | Todas as paragens de T |
-| `diversion` de uma linha L ou viagem T | Como nas linhas acima | Como nas linhas acima | Só as paragens de `notServedStops` |
+| `diversion` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: todas as viagens de L) **e que servem pelo menos uma paragem de `notServedStops`** | Só as paragens de `notServedStops` |
+| `diversion` de uma viagem T | A linha de T | T | Só as paragens de `notServedStops` |
 | `closure` de uma paragem S | Linhas com viagens que servem S no intervalo efetivo | Essas viagens | S |
 
 Com vários alvos, faz-se a união, sem repetidos.
+
+Num desvio de uma linha, as viagens que não passam em nenhuma paragem não servida (outro sentido ou outra variante do percurso, `line_stops.direction` e `pattern_no` no `network-model.md`) não são afetadas e não entram em `tripIds` (R-05 de `disruptions`).
 
 **Em `disruption.ended`**, `affected` é o da versão anterior, calculado **sem** `endedAt`. Terminar encolhe o intervalo efetivo, mas são precisamente as viagens que deixam de ser afetadas que interessam a quem recebe o aviso do fim.
 

@@ -100,7 +100,7 @@ Cada registo, alteração ou fim de uma perturbação grava a auditoria e um eve
 
 ### 5.2. Decisões desta funcionalidade
 
-Propostas pelo agente e aceites pelo Miguel a 7/12, salvo indicação; ajustadas a 9/12 pelas decisões da revisão (`review.md`, indicadas com R-nn). **FD-01, FD-02 e FD-03 têm de ser confirmadas pelo revisor (David) em `review.md`**, porque definem regras de negócio que a DV-03 não fixou e o que o endpoint da viagem dele mostra (a FD-02 entrou nesta lista pelo R-11).
+Propostas pelo agente e aceites pelo Miguel a 7/12, salvo indicação; ajustadas a 9/12 pelas decisões da revisão (`review.md`, indicadas com R-nn). FD-01, FD-02 e FD-03 confirmadas pelo Miguel a 2026-12-10 (`review.md`).
 
 | ID | Decisão | Justificação |
 |---|---|---|
@@ -208,6 +208,6 @@ Teste "Registo de perturbação" da §9.1: AC-01, AC-07 e AC-11 (alvo, intervalo
 | OQ-3 | Assinatura da função da vista efetiva (FD-09), a combinar com o David. | Sim: REQ-DIS-11 até estar no `design.md` ou no ADR-0006. |
 | OQ-4 | ADR-0003 e ADR-0005 (dono: Miguel; escritos no branch `docs/adr-messaging`, por aceitar), ADR-0006 (David com Miguel; rascunho no PR #20) e ADR-0009 (Bruno; idempotência ligada ao *payload* com `UNIQUE`, D-08; por escrever). | Sim: mensageria (ADR-0003), *outbox* (ADR-0005), vista efetiva (ADR-0006, TASK-DIS-08/11/12) e idempotência (ADR-0009, TASK-DIS-09/10), princípio 21 (R-04). Não bloqueia a spec. |
 | OQ-5 | O David aceita que as listas de viagens de uma linha e de uma paragem chamem `effectiveFor()` (REQ-DIS-16, R-03)? | Não bloqueia o alvo mínimo. Se recusar, o REQ-DIS-16 passa para §1.2 (fora do âmbito) com a justificação. |
-| OQ-6 | O contrato do evento diz que um desvio de uma linha afeta todas as viagens dessa linha; a decisão do R-05 limita-o às viagens que servem pelo menos uma paragem não servida. Pelo princípio 4, o contrato muda primeiro (PR pequeno ao contrato do evento, revisto pelo David). | Sim: a parte do desvio do REQ-DIS-09 e o AC-34, até esse PR entrar. |
+| OQ-6 | ~~O contrato do evento diz que um desvio de uma linha afeta todas as viagens dessa linha.~~ **Resolvida a 2026-12-10:** o contrato do evento ("Expansão dos alvos") limita o desvio de uma linha às viagens que servem pelo menos uma paragem não servida (R-05). | Não. |
 
-**A confirmar pela equipa:** FD-01, FD-02 e FD-03 (revisor David, em `review.md`). As restantes FD foram aceites pelo Miguel a 7/12 (FD-11 e FD-12 a 9/12, na revisão); a FD-04 e a FD-06 vêm da decisão tomada numa sessão lateral.
+**Confirmações:** FD-01, FD-02 e FD-03 confirmadas pelo Miguel a 2026-12-10 (`review.md`). As restantes FD foram aceites pelo Miguel a 7/12 (FD-11 e FD-12 a 9/12, na revisão); a FD-04 e a FD-06 vêm da decisão tomada numa sessão lateral.

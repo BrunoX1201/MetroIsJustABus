@@ -57,7 +57,7 @@ A TASK-DIS-08 (função pura) e a TASK-DIS-04 (biblioteca de eventos) não depen
 
 | ID | Tarefa | Requisitos / AC | Área | Depende de | Concluída quando… |
 |---|---|---|---|---|---|
-| TASK-DIS-01 | **Confirmar decisões (humano).** O Miguel decide os findings de `review.md` (feito a 9/12: R-01 a R-16); o revisor (David) confirma FD-01, FD-02 e FD-03; decidem-se as DD-01 a DD-12. | Todos | `.ai/sdd/specs/disruptions/` | — | Cada finding, FD-01, FD-02, FD-03 e cada DD têm decisão humana registada em `review.md`. |
+| TASK-DIS-01 | **Confirmar decisões (humano).** O Miguel decide os findings de `review.md` (feito a 9/12: R-01 a R-16); o revisor (David) confirma FD-01, FD-02 e FD-03; decidem-se as DD-01 a DD-12. | Todos | `.ai/sdd/specs/disruptions/` | — | Cada finding, FD-01, FD-02, FD-03 e cada DD têm decisão humana registada em `review.md`. **Concluída a 2026-12-10.** |
 | TASK-DIS-02 | **Contrato OpenAPI** dos 5 *endpoints* de `design.md` §4, com cabeçalhos (`Idempotency-Key`, `Idempotency-Replayed`, `Retry-After`), `cursor`/`limit` na lista e os erros de §4.2, no OpenAPI partilhado do Core. | REQ-DIS-01..07, 12 | `backend/contracts/openapi/core-api.yaml` | DIS-01 | `npx @redocly/cli lint backend/contracts/openapi/core-api.yaml` passa e um humano o reviu contra `requirements.md`. |
 | TASK-DIS-03 | **Combinar a interface com `network-consultation` (humano).** Fixar com o David as funções de `design.md` §4.3 (`networkService.*` e `effectiveFor`) e registá-las no ADR-0006 ou em `design.md`. Levar também a OQ-5 (REQ-DIS-16). | REQ-DIS-02, 09, 11, 16; FD-09; OQ-3, OQ-5 | `design.md`, `Documentation/adr/` | — | Assinaturas aceites pelos dois, escritas num ficheiro com *merge* ou em PR aprovado; resposta à OQ-5 registada. |
 | TASK-DIS-04 | **Mensageria partilhada:** `@metro/shared/events` (envelope, `createEvent`, `connect`, `assertTopology`, `publish` com *publisher confirms*, `consume` com *ack* manual, em que o *handler* devolve `ack`, `retry(delayMs)` (espera e *nack* com *requeue*) ou `deadLetter(reason)` (*nack* sem *requeue*), como pede o `design.md` §5 de `notifications`). Teste de integração: publicar e consumir um evento de teste no RabbitMQ do CI. | REQ-DIS-10; DD-08 | `backend/shared/src/events/` | DIS-01; **ADR-0003** | `npm test --workspace backend/shared` passa com `TEST_AMQP_URL`; o evento consumido tem o mesmo `eventId`; `retry` volta a entregar a mensagem depois da espera; `deadLetter` põe-na na DLQ ligada pela `x-dead-letter-routing-key`. |
@@ -79,14 +79,13 @@ A TASK-DIS-08 (função pura) e a TASK-DIS-04 (biblioteca de eventos) não depen
 
 ## Tarefas bloqueadas ou condicionadas
 
-- **TASK-DIS-01:** falta a confirmação do David (FD-01, FD-02, FD-03) e a decisão das DD.
 - **TASK-DIS-03:** precisa do David (OQ-3, OQ-5). Bloqueia DIS-09 (validação dos alvos e expansão), DIS-12 e DIS-19.
 - **TASK-DIS-04:** bloqueada pelo **ADR-0003** (escrito no branch `docs/adr-messaging`, por aceitar). O PR #17 já está em `main`.
 - **TASK-DIS-05:** bloqueada pela plataforma do Core e pelas migrações do modelo de rede (`network-model.md`, PR #20).
 - **TASK-DIS-06:** usa o contrato `auth-token.md` (aceite no PR #25, já em `main`: `signTestToken`, `optionalAuth`); deixou de ser um bloqueio.
 - **TASK-DIS-07:** bloqueada pelo **ADR-0005** (escrito no branch `docs/adr-messaging`, por aceitar).
 - **TASK-DIS-08 e TASK-DIS-11:** dependem do **ADR-0006** (rascunho no PR #20; R-04).
-- **TASK-DIS-09 e TASK-DIS-10:** precisam de `audit.record` e `requireRole` (`accounts-access`) e do **ADR-0009** (Bruno, por escrever; R-04). A parte do desvio na expansão espera pelo PR ao contrato do evento (OQ-6).
+- **TASK-DIS-09 e TASK-DIS-10:** precisam de `audit.record` e `requireRole` (`accounts-access`) e do **ADR-0009** (Bruno, por escrever; R-04).
 - **TASK-DIS-12:** bloqueada pelo endpoint da viagem de `network-consultation` e pelo **ADR-0006**. Está no alvo mínimo.
 - **TASK-DIS-14:** bloqueada pelo login web de `accounts-access`.
 - **TASK-DIS-19:** depende da resposta do David à OQ-5.
