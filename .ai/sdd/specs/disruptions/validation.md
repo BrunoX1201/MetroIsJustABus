@@ -1,7 +1,7 @@
 # Validação — Perturbações da operação (`disruptions`)
 
 **Requisitos do projeto cobertos:** FR-4, FR-6, FR-7, FR-8 · **Data:** 2026-12-10 (PL7)
-**Estado:** em curso. TASK-DIS-08 (vista efetiva, função pura) implementada com testes unitários, à espera de revisão. As restantes tarefas estão por fazer.
+**Estado:** em curso. TASK-DIS-08 (vista efetiva, função pura) implementada com testes unitários e TASK-DIS-04 (biblioteca de eventos, branch `feat/shared-events`), à espera de revisão. O contrato OpenAPI (TASK-DIS-02) está na branch `docs/disruptions-openapi`. As restantes tarefas estão por fazer.
 
 ## Âmbito e rastreabilidade
 
@@ -46,6 +46,14 @@ Escolhas de apresentação que a spec não fixa e que o revisor deve confirmar (
 1. `applied` vem ordenado por `startsAt` (design §5.4); com `startsAt` iguais, mantém a ordem de entrada. A spec não define o desempate.
 2. `notServedStopIds` vem pela ordem do percurso da ocorrência (`stopIds`), sem repetidos. A spec só pede o conjunto ("exatamente `S_in` e `S_in2`").
 3. Um instante que não se consegue ler lança `RangeError` (erro de programação, não regra de negócio).
+
+### TASK-DIS-04 — biblioteca de eventos em `@metro/shared`
+
+Feita noutra branch: `feat/shared-events` (a partir de `main` `9c0b9ca`), porque é partilhada com `notifications`. A `feat/notifications-service` está empilhada sobre ela. O que foi feito: `backend/shared/src/events/` com `createEvent` (envelope, `eventId` UUID v7, `occurredAt` em UTC), `connect`/`assertTopology`/`assertConsumerQueue` (*exchange* `metro.events` *topic*, DLX `metro.dlx`, fila `<fila>.dlq`), `publish` (canal de confirmação, persistente, `messageId = eventId`, prazo de 5 s) e `consume` (*ack* manual, `ack`/`retry(atraso)`/`deadLetter(motivo)`, *prefetch* 1, exceção do *handler* tratada como `retry`).
+
+- Vermelho: testes `src/events/envelope.test.ts` e `test/integration/events.integration.test.ts` com *stubs* → 12 testes, 12 falharam por asserção (corrido com `timeout`, porque o *stub* de `consume` deixava o canal pendurado). *Commit* `c3e3f4a`.
+- Verde: `TEST_AMQP_URL=amqp://metro:metro_dev@127.0.0.1:5672 npm test --workspace backend/shared` → 11/11, 5 execuções seguidas. `npm run typecheck`, `npm run lint`, `npm run build`: exit 0. *Commit* `31b9c73`. (Com a `auth` da `feat/notifications-service`, a mesma workspace dá 20/20.)
+- Não corrido: publicação pelo *outbox* do Core (TASK-DIS-09/10, por fazer).
 
 ## Uso de IA e decisões humanas
 
