@@ -30,6 +30,10 @@ info:
     - `ticket-purchase` (TASK-TP-02): ticket catalogue, idempotent purchase and the passenger's
       wallet (`.ai/sdd/specs/ticket-purchase/`, `requirements.md` REQ-TP-01 to REQ-TP-12 and
       `design.md` §3).
+    - `disruptions` (TASK-DIS-02): registration, update and end of disruptions by staff, and
+      public consultation of disruptions (`.ai/sdd/specs/disruptions/`, `requirements.md`
+      REQ-DIS-01 to REQ-DIS-07 and REQ-DIS-12, `design.md` §4). The effective view of a trip is
+      served by the trip endpoint of `network-consultation`, not by these paths (FD-09).
     - `network-consultation` (PL6): public queries of the original network plan.
       The proposed HTTP representation of operational effects in the two trip details is
       documented in `.ai/sdd/specs/network-consultation/design.md` §4 and awaits joint review.
@@ -52,6 +56,8 @@ tags:
     description: Public network catalogue, dated plans and trip details.
   - name: observability
     description: Internal operational endpoints (`observability`, TASK-OBS-02).
+  - name: disruptions
+    description: Registration, update, end and consultation of operational disruptions (`disruptions`).
 paths:
   /metrics:
     get:
@@ -927,6 +933,400 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
           description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
 
+  /v1/disruptions:
+    post:
+      tags: [disruptions]
+      operationId: registerDisruption
+      summary: Register a disruption (staff, idempotent)
+      description: |
+        A staff member registers a disruption with a type, targets, an interval, the effect of
+        its type and an optional description (REQ-DIS-01, FR-6, FR-7). The response has the new
+        `id`, `version = 1` and the computed `status` (REQ-DIS-05, FD-06). The author comes only
+        from the token; an `actorId` (or any other extra property) in the body is `400`
+        (NFR-5, AC-06).
+
+        Body (discriminated union on `type`, FD-12):
+        - `lineIds`, `stopIds` and `tripIds` are optional; an omitted list is empty. Each
+          `tripIds` element is the UUID of a **recurring schedule** (`scheduleId`,
+          `network-model.md`), never the UUID of a dated trip (`trips.id`), which is rejected as
+          an unknown target (`422 disruption-target-not-found`, FD-02, AC-36);
+        - `delay` requires `delayMinutes` (integer ≥ 1, no upper bound); `diversion` requires
+          `notServedStopIds` with at least one stop; `cancellation` and `closure` take no effect
+          field. A missing effect, or an effect field of another type, is `400`, not `422`.
+
+        Business rules, checked after the body is valid (`422`, nothing recorded, REQ-DIS-02):
+        - every target exists in the network model (`disruption-target-not-found`);
+        - targets allowed per type (FD-01): `delay`, `cancellation` and `diversion` → lines
+          and/or trips; `closure` → stops; at least one target; each not-served stop belongs to
+          every target line and to the line of every target trip (`disruption-invalid-target`);
+        - `startsAt < endsAt` when `endsAt` is present, and `endsAt` after the core-api clock at
+          registration (`disruption-invalid-interval`, FD-04, R-10). `startsAt` in the past is
+          allowed.
+
+        A disruption with no effect on any trip (for example a trip target with no departure in
+        the interval) is accepted (FD-11).
+
+        Idempotency (REQ-DIS-06, FD-07, as in `ticket-purchase`):
+        - the key is scoped to the pair (staff member, `Idempotency-Key`);
+        - repeating the request with the same key and body returns the original `201` and body
+          with `Idempotency-Replayed: true`, also when both requests arrive at the same time
+          (AC-02, AC-27);
+        - the same key with a different body, or already used in another operation or for
+          another disruption, is `409 idempotency-key-reused` (AC-03, AC-29);
+        - rejected requests (`4xx`) do not record the key.
+
+        Each registration writes, in one transaction, the disruption, one `audit_log` row and a
+        `disruption.registered` event in the outbox (REQ-DIS-08, REQ-DIS-09).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisruptionCreateRequest'
+            examples:
+              tripDelay:
+                $ref: '#/components/examples/TripDelayRequest'
+              lineDiversion:
+                summary: Diversion of a line with one stop not served
+                value:
+                  type: diversion
+                  lineIds: [01938b00-0000-7000-8000-00000000000a]
+                  startsAt: '2026-12-14T06:00:00Z'
+                  endsAt: '2026-12-14T20:00:00Z'
+                  notServedStopIds: [01938b00-0000-7000-8000-0000000000b1]
+                  description: Paragem sem serviço por obras na via.
+              stopClosure:
+                summary: Closure of a stop, with no planned end
+                value:
+                  type: closure
+                  stopIds: [01938b00-0000-7000-8000-0000000000b1]
+                  startsAt: '2026-12-14T06:00:00Z'
+      responses:
+        '201':
+          description: |
+            Disruption registered (first request), or the original result of a repeated request
+            with the same key and body (then with `Idempotency-Replayed: true`).
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Disruption'
+              examples:
+                tripDelayActive:
+                  $ref: '#/components/examples/TripDelayRegistered'
+        '400':
+          $ref: '#/components/responses/DisruptionValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            The same staff member already used this `Idempotency-Key` with a different body, in
+            another operation or for another disruption (REQ-DIS-06, AC-03, AC-29). Nothing
+            changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                keyReused:
+                  $ref: '#/components/examples/DisruptionKeyReusedProblem'
+        '422':
+          $ref: '#/components/responses/DisruptionRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/DisruptionServiceUnavailable'
+    get:
+      tags: [disruptions]
+      operationId: listDisruptions
+      summary: List disruptions (public; staff can include expired and ended)
+      description: |
+        Known disruptions (REQ-DIS-12, FD-08), newest `startsAt` first (`startsAt` descending,
+        then `id` descending), with cursor pagination. `status` of each item is computed with the
+        core-api clock (FD-06).
+
+        - Without `status`, the list has the `active` and `scheduled` disruptions.
+        - `expired` and `ended` are only returned to `staff`. For anyone else (anonymous or
+          `passenger`), those values of `status` are ignored without error (AC-20, R-12).
+        - Uses `optionalAuth()`: without an `Authorization` header the request is anonymous; an
+          invalid or expired token is `401` (REQ-DIS-07, AC-20).
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        # TODO(OQ): the spec does not decide whether lineId/stopId/tripId match only the
+        # registered targets or also the expanded ones (e.g. a delay of a trip of the line),
+        # nor how several filters combine. Left undescribed until design.md §4.1 says so.
+        - name: lineId
+          in: query
+          required: false
+          description: Only disruptions that concern this line.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: stopId
+          in: query
+          required: false
+          description: Only disruptions that concern this stop.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: tripId
+          in: query
+          required: false
+          description: Only disruptions that concern this recurring schedule (`scheduleId`, FD-02).
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: status
+          in: query
+          required: false
+          description: |
+            Comma-separated states to include (for example `active,scheduled,expired,ended`).
+            Default `active,scheduled`. `expired` and `ended` are ignored unless the caller is
+            `staff`.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              $ref: '#/components/schemas/DisruptionStatus'
+            default: [active, scheduled]
+        - name: limit
+          in: query
+          required: false
+          description: Page size (R-16).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          description: |
+            Opaque cursor from a previous page's `nextCursor` (position `(startsAt, id)` of the
+            last item returned).
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: One page of disruptions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisruptionPage'
+              examples:
+                onePage:
+                  $ref: '#/components/examples/DisruptionListPage'
+                empty:
+                  summary: No known disruptions
+                  value:
+                    items: []
+                    nextCursor: null
+        '400':
+          description: Invalid query (`lineId`, `stopId` or `tripId` not a UUID, unknown `status` value, `limit` out of range, invalid `cursor`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                invalidLimit:
+                  value:
+                    type: https://metroisjustabus.example/problems/validation-error
+                    title: Invalid request
+                    status: 400
+                    detail: limit must be between 1 and 100.
+                    instance: /api/v1/disruptions?limit=500
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/DisruptionServiceUnavailable'
+  /v1/disruptions/{disruptionId}:
+    parameters:
+      - $ref: '#/components/parameters/DisruptionId'
+    get:
+      tags: [disruptions]
+      operationId: getDisruption
+      summary: Get one disruption (public)
+      description: |
+        Detail of a disruption in any state, with its `version` and computed `status`
+        (REQ-DIS-12, FD-08). Ended and expired disruptions stay readable (REQ-DIS-04,
+        REQ-DIS-13, AC-11). Uses `optionalAuth()`: an invalid or expired token is `401`.
+      security:
+        - {}
+        - bearerAuth: []
+      # TODO(OQ): design.md §4.2 does not say which status a non-UUID {disruptionId} gets
+      # (400 validation-error or 404 disruption-not-found); no 400 is documented here.
+      responses:
+        '200':
+          description: The disruption.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Disruption'
+              examples:
+                ended:
+                  $ref: '#/components/examples/TripDelayEnded'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/DisruptionNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/DisruptionServiceUnavailable'
+    patch:
+      tags: [disruptions]
+      operationId: updateDisruption
+      summary: Update a disruption (staff, idempotent, optimistic version)
+      description: |
+        A staff member changes the targets, the interval, the effect or the description of a
+        disruption that is not ended (an expired one can be changed, for example to extend
+        `endsAt`), giving the version they know (REQ-DIS-03, FD-05, FD-07). The type never
+        changes: `type` in the body is `400` (end the disruption and register another one).
+
+        Body (R-07): only the fields to change, plus `expectedVersion`.
+        - Each list sent (`lineIds`, `stopIds`, `tripIds`, `notServedStopIds`) replaces only
+          that list; omitted lists stay as they are.
+        - `endsAt: null` clears the planned end. `endsAt` in the past is allowed here (FD-04).
+        - A body with only `expectedVersion` is `400`, with no new version and no event.
+        - An effect field of another type (`delayMinutes` on a non-delay, `notServedStopIds` on
+          a non-diversion) is `400` (FD-12).
+
+        The result (targets, interval and effect together) goes through the FD-01 and FD-04
+        rules again (`422`; `endsAt ≤ startsAt` after the change is
+        `disruption-invalid-interval`, AC-10). On success the version goes up by 1, and the
+        disruption, one `audit_log` row and a `disruption.updated` event are written in one
+        transaction (REQ-DIS-08).
+
+        Errors with no effect: unknown `{disruptionId}` → `404`; `expectedVersion` not the
+        current one → `409 disruption-version-conflict` (AC-08, AC-09); ended disruption →
+        `409 disruption-ended` (AC-12). Idempotency as in the registration; two identical
+        concurrent requests with the same key give `200` and its replay, never `409` (AC-28).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisruptionUpdateRequest'
+            examples:
+              longerDelay:
+                summary: Longer delay and a new planned end (AC-07)
+                value:
+                  expectedVersion: 1
+                  delayMinutes: 15
+                  endsAt: '2026-12-14T09:30:00Z'
+              replaceLines:
+                summary: Replace only the target lines (AC-31)
+                value:
+                  expectedVersion: 1
+                  lineIds: [01938b00-0000-7000-8000-00000000000a]
+              clearEnd:
+                summary: Clear the planned end
+                value:
+                  expectedVersion: 2
+                  endsAt: null
+      responses:
+        '200':
+          description: |
+            Disruption updated (first request), or the original result of a repeated request
+            with the same key and body (then with `Idempotency-Replayed: true`).
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Disruption'
+              examples:
+                updated:
+                  $ref: '#/components/examples/TripDelayUpdated'
+        '400':
+          $ref: '#/components/responses/DisruptionValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/DisruptionNotFound'
+        '409':
+          $ref: '#/components/responses/DisruptionConflict'
+        '422':
+          $ref: '#/components/responses/DisruptionRuleViolation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/DisruptionServiceUnavailable'
+  /v1/disruptions/{disruptionId}/end:
+    parameters:
+      - $ref: '#/components/parameters/DisruptionId'
+    post:
+      tags: [disruptions]
+      operationId: endDisruption
+      summary: End a disruption (staff, idempotent, optimistic version)
+      description: |
+        "Terminar": records `endedAt` with the core-api clock and raises the version by 1
+        (REQ-DIS-04, FD-06). The disruption is never deleted and stays readable (DV-12). Ending
+        an expired disruption is allowed (FD-11). The disruption, one `audit_log` row and a
+        `disruption.ended` event are written in one transaction (REQ-DIS-08).
+
+        Errors with no effect: unknown `{disruptionId}` → `404`; `expectedVersion` not the
+        current one → `409 disruption-version-conflict`; already ended → `409 disruption-ended`
+        (AC-12). Idempotency as in the registration (AC-12, AC-28, AC-29).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisruptionEndRequest'
+            examples:
+              end:
+                summary: End version 1 (AC-11)
+                value:
+                  expectedVersion: 1
+      responses:
+        '200':
+          description: |
+            Disruption ended (first request), or the original result of a repeated request with
+            the same key and body (then with `Idempotency-Replayed: true`).
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Disruption'
+              examples:
+                ended:
+                  $ref: '#/components/examples/TripDelayEnded'
+        '400':
+          $ref: '#/components/responses/DisruptionValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/DisruptionNotFound'
+        '409':
+          $ref: '#/components/responses/DisruptionConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/DisruptionServiceUnavailable'
 components:
   securitySchemes:
     bearerAuth:
@@ -935,7 +1335,9 @@ components:
       bearerFormat: JWT
       description: |
         HS256 JWT with `sub` (account UUID), `role` and `exp` (`backend/contracts/auth-token.md`).
-        The ticket wallet and purchase operations require `role = passenger`.
+        The ticket wallet and purchase operations require `role = passenger`. Registering,
+        updating and ending a disruption require `role = staff`; reading disruptions uses
+        `optionalAuth()` (no header: anonymous; invalid or expired token: `401`).
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -944,12 +1346,21 @@ components:
       description: |
         Chosen by the client once per purchase intent and reused on every retry of that intent
         (the web app generates a UUID). 8 to 128 characters of `[A-Za-z0-9_-]` (FD-08).
+        Disruption registration, update and end use the same format, one key per operation
+        intent (`disruptions` FD-07).
       schema:
         type: string
         minLength: 8
         maxLength: 128
         pattern: '^[A-Za-z0-9_-]{8,128}$'
       example: 0193a1f2-5b6c-7d8e-9f00-112233445566
+    DisruptionId:
+      name: disruptionId
+      in: path
+      required: true
+      description: Disruption id.
+      schema:
+        $ref: '#/components/schemas/Uuid'
   headers:
     TraceId:
       description: Effective request correlation ID, generated or accepted under ADR-0011.
@@ -997,7 +1408,10 @@ components:
                 instance: /api/v1/me/tickets
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     Forbidden:
-      description: Valid token whose `role` is not `passenger` (`auth-token.md` §4; AC-15).
+      description: |
+        Valid token whose `role` is not allowed for the operation (`auth-token.md` §4): not
+        `passenger` for the ticket wallet and purchase (`ticket-purchase` AC-15); not `staff` for
+        disruption writes (`disruptions` REQ-DIS-07, AC-05, AC-30). Nothing changes.
       content:
         application/problem+json:
           schema:
@@ -1164,6 +1578,146 @@ components:
                 status: 404
                 instance: /api/v1/schedules/01900000-0000-7000-8000-000000000999/trips/2026-07-10
                 traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+    DisruptionValidationError:
+      description: |
+        Invalid request, with no effect (`disruptions` design §4.2, `validation-error`): missing
+        or invalid `Idempotency-Key` (AC-04); malformed body or any property not in the schema,
+        such as `actorId` or, on `PATCH`, `type` (AC-06, AC-10); missing effect or effect of
+        another type (FD-12); `delayMinutes` below 1; `notServedStopIds: []`; a `PATCH` with
+        nothing to change besides `expectedVersion` (FD-05).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            missingKey:
+              value:
+                type: https://metroisjustabus.example/problems/validation-error
+                title: Invalid request
+                status: 400
+                detail: The Idempotency-Key header is required.
+                instance: /api/v1/disruptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            delayWithoutMinutes:
+              value:
+                type: https://metroisjustabus.example/problems/validation-error
+                title: Invalid request
+                status: 400
+                detail: A delay requires delayMinutes.
+                instance: /api/v1/disruptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            nothingToChange:
+              value:
+                type: https://metroisjustabus.example/problems/validation-error
+                title: Invalid request
+                status: 400
+                detail: The request changes nothing besides expectedVersion.
+                instance: /api/v1/disruptions/01938c10-4e5f-7a00-8b00-000000000001
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    DisruptionNotFound:
+      description: No disruption with this id (`disruption-not-found`, AC-08). Nothing changes.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            notFound:
+              value:
+                type: https://metroisjustabus.example/problems/disruption-not-found
+                title: Disruption not found
+                status: 404
+                detail: Disruption not found.
+                instance: /api/v1/disruptions/01938c10-4e5f-7a00-8b00-0000000000ff
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    DisruptionConflict:
+      description: |
+        Conflict, with no effect (no new version, audit row or event):
+        - `idempotency-key-reused`: the same staff member already used this key with a
+          different body, in another operation or for another disruption (AC-29);
+        - `disruption-version-conflict`: `expectedVersion` is not the current version (AC-08,
+          AC-09);
+        - `disruption-ended`: the disruption is already ended (AC-12).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            keyReused:
+              $ref: '#/components/examples/DisruptionKeyReusedProblem'
+            versionConflict:
+              value:
+                type: https://metroisjustabus.example/problems/disruption-version-conflict
+                title: Disruption version conflict
+                status: 409
+                detail: The disruption is at version 2, not 1.
+                instance: /api/v1/disruptions/01938c10-4e5f-7a00-8b00-000000000001
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            ended:
+              value:
+                type: https://metroisjustabus.example/problems/disruption-ended
+                title: Disruption ended
+                status: 409
+                detail: The disruption is already ended.
+                instance: /api/v1/disruptions/01938c10-4e5f-7a00-8b00-000000000001/end
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    DisruptionRuleViolation:
+      description: |
+        Business rule violated, with no effect (REQ-DIS-02):
+        - `disruption-target-not-found`: a line, stop or recurring schedule that does not exist,
+          including the UUID of a dated trip in `tripIds` (AC-06 b, AC-36);
+        - `disruption-invalid-target`: type × target combination outside FD-01, no target, or a
+          not-served stop outside a target line (AC-06 c, d, e);
+        - `disruption-invalid-interval`: `endsAt ≤ startsAt`, also after a `PATCH` (AC-06 a,
+          AC-10); on registration only, `endsAt` at or before the core-api clock (AC-06 f).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            targetNotFound:
+              value:
+                type: https://metroisjustabus.example/problems/disruption-target-not-found
+                title: Disruption target not found
+                status: 422
+                detail: Trip 01938b00-0000-7000-8000-0000000000c9 does not exist.
+                instance: /api/v1/disruptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            invalidTarget:
+              value:
+                type: https://metroisjustabus.example/problems/disruption-invalid-target
+                title: Invalid disruption target
+                status: 422
+                detail: A delay can only target lines or trips.
+                instance: /api/v1/disruptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            invalidInterval:
+              value:
+                type: https://metroisjustabus.example/problems/disruption-invalid-interval
+                title: Invalid disruption interval
+                status: 422
+                detail: endsAt must be after startsAt.
+                instance: /api/v1/disruptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    DisruptionServiceUnavailable:
+      description: |
+        The database is unavailable (`service-unavailable`, design §4.2). A write is atomic, so
+        nothing was recorded; the client repeats it with the same key (AC-21).
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            databaseDown:
+              value:
+                type: https://metroisjustabus.example/problems/service-unavailable
+                title: Service unavailable
+                status: 503
+                detail: The service is temporarily unavailable. Try again later.
+                instance: /api/v1/disruptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
     Readiness:
       type: object
@@ -1455,6 +2009,325 @@ components:
       type: "string"
       format: "date-time"
       pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    DisruptionType:
+      type: string
+      description: Disruption types (DV-03, D-Q05); also the notification preferences (DV-08).
+      enum: [delay, cancellation, diversion, closure]
+    DisruptionStatus:
+      type: string
+      description: |
+        Computed on every read with the core-api clock, never stored (FD-06, REQ-DIS-05):
+        `ended` if `endedAt` is set; else `expired` if `endsAt` ≤ now; else `scheduled` if
+        `startsAt` > now; else `active`.
+      enum: [scheduled, active, expired, ended]
+    DisruptionTargetIds:
+      # TODO(OQ): the spec does not say whether duplicate IDs in a request list are 400 or
+      # collapsed, nor a maximum list size; neither is constrained here.
+      type: array
+      items:
+        $ref: '#/components/schemas/Uuid'
+    DisruptionDescription:
+      type: string
+      minLength: 1
+      maxLength: 500
+      description: Free text for passengers, in European Portuguese (FD-10; limit from design §3).
+    DelayMinutes:
+      type: integer
+      minimum: 1
+      description: Delay in minutes; integer ≥ 1 with no upper bound (FD-12).
+    NotServedStopIds:
+      type: array
+      minItems: 1
+      description: Stops not served by a diversion; at least one (DV-03, FD-01, FD-12).
+      items:
+        $ref: '#/components/schemas/Uuid'
+    DisruptionCreateCommon:
+      type: object
+      description: Fields shared by every disruption type on registration.
+      required: [type, startsAt]
+      properties:
+        type:
+          $ref: '#/components/schemas/DisruptionType'
+        lineIds:
+          $ref: '#/components/schemas/DisruptionTargetIds'
+        stopIds:
+          $ref: '#/components/schemas/DisruptionTargetIds'
+        tripIds:
+          allOf:
+            - $ref: '#/components/schemas/DisruptionTargetIds'
+          description: Recurring schedule UUIDs (`scheduleId`), not dated trips (`trips.id`) (FD-02).
+        startsAt:
+          $ref: '#/components/schemas/UtcInstant'
+        endsAt:
+          # TODO(OQ): the spec says endsAt is optional on registration but not whether an
+          # explicit `null` is accepted there (on PATCH, null clears it); only omission is allowed.
+          allOf:
+            - $ref: '#/components/schemas/UtcInstant'
+          description: Planned end (exclusive). Omitted = until ended by staff (FD-04).
+        description:
+          $ref: '#/components/schemas/DisruptionDescription'
+    DelayDisruptionCreate:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCreateCommon'
+        - type: object
+          required: [delayMinutes]
+          properties:
+            type:
+              const: delay
+            delayMinutes:
+              $ref: '#/components/schemas/DelayMinutes'
+      unevaluatedProperties: false
+    CancellationDisruptionCreate:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCreateCommon'
+        - type: object
+          properties:
+            type:
+              const: cancellation
+      unevaluatedProperties: false
+    DiversionDisruptionCreate:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCreateCommon'
+        - type: object
+          required: [notServedStopIds]
+          properties:
+            type:
+              const: diversion
+            notServedStopIds:
+              $ref: '#/components/schemas/NotServedStopIds'
+      unevaluatedProperties: false
+    ClosureDisruptionCreate:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCreateCommon'
+        - type: object
+          properties:
+            type:
+              const: closure
+      unevaluatedProperties: false
+    DisruptionCreateRequest:
+      description: |
+        Strict body, a discriminated union on `type` (FD-12): each type accepts only its own
+        effect field, and any other property (for example `actorId`) is `400`. Target lists
+        are allowed on every type; the type × target rules of FD-01 are checked afterwards
+        (`422`).
+      oneOf:
+        - $ref: '#/components/schemas/DelayDisruptionCreate'
+        - $ref: '#/components/schemas/CancellationDisruptionCreate'
+        - $ref: '#/components/schemas/DiversionDisruptionCreate'
+        - $ref: '#/components/schemas/ClosureDisruptionCreate'
+      discriminator:
+        propertyName: type
+        mapping:
+          delay: '#/components/schemas/DelayDisruptionCreate'
+          cancellation: '#/components/schemas/CancellationDisruptionCreate'
+          diversion: '#/components/schemas/DiversionDisruptionCreate'
+          closure: '#/components/schemas/ClosureDisruptionCreate'
+    DisruptionUpdateRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Only the fields to change, plus `expectedVersion` (FD-05, R-07). At least one field to
+        change is required (`minProperties: 2`). `type` is not accepted (`400`). Whether an
+        effect field matches the stored type is checked by the server (`400`, FD-12).
+      required: [expectedVersion]
+      minProperties: 2
+      properties:
+        expectedVersion:
+          type: integer
+          minimum: 1
+          description: Version the staff member knows; `409` if it is not the current one (FD-07).
+        lineIds:
+          $ref: '#/components/schemas/DisruptionTargetIds'
+        stopIds:
+          $ref: '#/components/schemas/DisruptionTargetIds'
+        tripIds:
+          allOf:
+            - $ref: '#/components/schemas/DisruptionTargetIds'
+          description: Recurring schedule UUIDs (`scheduleId`) (FD-02). Replaces only this list.
+        notServedStopIds:
+          $ref: '#/components/schemas/NotServedStopIds'
+        startsAt:
+          $ref: '#/components/schemas/UtcInstant'
+        endsAt:
+          description: New planned end; `null` clears it. A past instant is allowed (FD-04).
+          oneOf:
+            - $ref: '#/components/schemas/UtcInstant'
+            - type: 'null'
+        delayMinutes:
+          $ref: '#/components/schemas/DelayMinutes'
+        description:
+          # TODO(OQ): the spec does not say whether `description: null` (or another value)
+          # removes the description on PATCH; only a new non-empty text is allowed here.
+          $ref: '#/components/schemas/DisruptionDescription'
+    DisruptionEndRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion:
+          type: integer
+          minimum: 1
+          description: Version the staff member knows; `409` if it is not the current one (FD-07).
+    DisruptionTargets:
+      type: object
+      additionalProperties: false
+      description: Targets exactly as registered (FD-01); `tripIds` are recurring schedule UUIDs (FD-02).
+      required: [lineIds, stopIds, tripIds]
+      properties:
+        lineIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+        stopIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+        tripIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+    DelayEffect:
+      type: object
+      additionalProperties: false
+      required: [delayMinutes]
+      properties:
+        delayMinutes:
+          $ref: '#/components/schemas/DelayMinutes'
+    DiversionEffect:
+      type: object
+      additionalProperties: false
+      required: [notServedStopIds]
+      properties:
+        notServedStopIds:
+          $ref: '#/components/schemas/NotServedStopIds'
+    NoEffect:
+      type: object
+      additionalProperties: false
+      description: Cancellations and closures have no effect fields.
+      maxProperties: 0
+    DisruptionCommon:
+      type: object
+      description: Fields shared by every disruption type in responses.
+      required:
+        - id
+        - version
+        - type
+        - status
+        - startsAt
+        - endsAt
+        - endedAt
+        - effect
+        - description
+        - targets
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        version:
+          type: integer
+          minimum: 1
+          description: Starts at 1 and goes up by 1 on every update and on the end (FD-07).
+        type:
+          $ref: '#/components/schemas/DisruptionType'
+        status:
+          $ref: '#/components/schemas/DisruptionStatus'
+        startsAt:
+          $ref: '#/components/schemas/UtcInstant'
+        endsAt:
+          description: Planned end, or `null` when there is none.
+          oneOf:
+            - $ref: '#/components/schemas/UtcInstant'
+            - type: 'null'
+        endedAt:
+          description: Instant of the manual end ("Terminar"), or `null` (FD-06).
+          oneOf:
+            - $ref: '#/components/schemas/UtcInstant'
+            - type: 'null'
+        effect:
+          type: object
+        description:
+          oneOf:
+            - $ref: '#/components/schemas/DisruptionDescription'
+            - type: 'null'
+        targets:
+          $ref: '#/components/schemas/DisruptionTargets'
+        createdAt:
+          $ref: '#/components/schemas/UtcInstant'
+        updatedAt:
+          $ref: '#/components/schemas/UtcInstant'
+    DelayDisruption:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCommon'
+        - type: object
+          properties:
+            type:
+              const: delay
+            effect:
+              $ref: '#/components/schemas/DelayEffect'
+      unevaluatedProperties: false
+    CancellationDisruption:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCommon'
+        - type: object
+          properties:
+            type:
+              const: cancellation
+            effect:
+              $ref: '#/components/schemas/NoEffect'
+      unevaluatedProperties: false
+    DiversionDisruption:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCommon'
+        - type: object
+          properties:
+            type:
+              const: diversion
+            effect:
+              $ref: '#/components/schemas/DiversionEffect'
+      unevaluatedProperties: false
+    ClosureDisruption:
+      allOf:
+        - $ref: '#/components/schemas/DisruptionCommon'
+        - type: object
+          properties:
+            type:
+              const: closure
+            effect:
+              $ref: '#/components/schemas/NoEffect'
+      unevaluatedProperties: false
+    Disruption:
+      description: |
+        A disruption with its version and computed status (design §4.1). This full body is also
+        the new state stored in `audit_log` for each operation (REQ-DIS-13, R-08). The author is
+        not returned (R-16).
+      oneOf:
+        - $ref: '#/components/schemas/DelayDisruption'
+        - $ref: '#/components/schemas/CancellationDisruption'
+        - $ref: '#/components/schemas/DiversionDisruption'
+        - $ref: '#/components/schemas/ClosureDisruption'
+      discriminator:
+        propertyName: type
+        mapping:
+          delay: '#/components/schemas/DelayDisruption'
+          cancellation: '#/components/schemas/CancellationDisruption'
+          diversion: '#/components/schemas/DiversionDisruption'
+          closure: '#/components/schemas/ClosureDisruption'
+    DisruptionPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Disruption'
+        nextCursor:
+          type: [string, 'null']
+          description: Cursor of the next page, or `null` on the last page.
     Line:
       type: "object"
       required: ["id","code","name","lineType"]
@@ -2049,3 +2922,97 @@ components:
             stopId: "01900000-0000-7000-8000-000000000476"
             plannedAt: "2026-08-14T04:33:35Z"
             passageLocalDate: "2026-08-14"
+    TripDelayRequest:
+      summary: Delay of 10 minutes on one recurring schedule (AC-01; illustrative UUIDs)
+      value:
+        type: delay
+        tripIds: [01938b00-0000-7000-8000-0000000000c1]
+        startsAt: '2026-12-14T07:00:00Z'
+        endsAt: '2026-12-14T09:00:00Z'
+        delayMinutes: 10
+        description: Trânsito condicionado por obras.
+    TripDelayRegistered:
+      summary: The delay just registered, active now (AC-01)
+      value:
+        id: 01938c10-4e5f-7a00-8b00-000000000001
+        version: 1
+        type: delay
+        status: active
+        startsAt: '2026-12-14T07:00:00Z'
+        endsAt: '2026-12-14T09:00:00Z'
+        endedAt: null
+        effect:
+          delayMinutes: 10
+        description: Trânsito condicionado por obras.
+        targets:
+          lineIds: []
+          stopIds: []
+          tripIds: [01938b00-0000-7000-8000-0000000000c1]
+        createdAt: '2026-12-14T07:30:00Z'
+        updatedAt: '2026-12-14T07:30:00Z'
+    TripDelayUpdated:
+      summary: The same delay after an update to version 2 (AC-07)
+      value:
+        id: 01938c10-4e5f-7a00-8b00-000000000001
+        version: 2
+        type: delay
+        status: active
+        startsAt: '2026-12-14T07:00:00Z'
+        endsAt: '2026-12-14T09:30:00Z'
+        endedAt: null
+        effect:
+          delayMinutes: 15
+        description: Trânsito condicionado por obras.
+        targets:
+          lineIds: []
+          stopIds: []
+          tripIds: [01938b00-0000-7000-8000-0000000000c1]
+        createdAt: '2026-12-14T07:30:00Z'
+        updatedAt: '2026-12-14T07:45:00Z'
+    TripDelayEnded:
+      summary: The delay of AC-01 ended by staff (AC-11)
+      value:
+        id: 01938c10-4e5f-7a00-8b00-000000000001
+        version: 2
+        type: delay
+        status: ended
+        startsAt: '2026-12-14T07:00:00Z'
+        endsAt: '2026-12-14T09:00:00Z'
+        endedAt: '2026-12-14T08:10:00Z'
+        effect:
+          delayMinutes: 10
+        description: Trânsito condicionado por obras.
+        targets:
+          lineIds: []
+          stopIds: []
+          tripIds: [01938b00-0000-7000-8000-0000000000c1]
+        createdAt: '2026-12-14T07:30:00Z'
+        updatedAt: '2026-12-14T08:10:00Z'
+    DisruptionListPage:
+      summary: A public page with more disruptions after it
+      value:
+        items:
+          - id: 01938c10-4e5f-7a00-8b00-000000000002
+            version: 1
+            type: closure
+            status: scheduled
+            startsAt: '2026-12-15T06:00:00Z'
+            endsAt: null
+            endedAt: null
+            effect: {}
+            description: null
+            targets:
+              lineIds: []
+              stopIds: [01938b00-0000-7000-8000-0000000000b1]
+              tripIds: []
+            createdAt: '2026-12-14T07:40:00Z'
+            updatedAt: '2026-12-14T07:40:00Z'
+        nextCursor: eyJzIjoiMjAyNi0xMi0xNVQwNjowMDowMFoiLCJpIjoiMDE5MzhjMTAifQ
+    DisruptionKeyReusedProblem:
+      value:
+        type: https://metroisjustabus.example/problems/idempotency-key-reused
+        title: Idempotency key reused
+        status: 409
+        detail: This Idempotency-Key was already used with a different request.
+        instance: /api/v1/disruptions
+        traceId: 4bf92f3577b34da6a3ce929d0e0e4736
