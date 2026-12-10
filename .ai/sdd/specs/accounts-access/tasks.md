@@ -80,7 +80,7 @@ ACC-15 (evidência): contínua
 
 - ~~**TASK-ACC-04:** espera pelo ADR-0012 (TASK-ACC-16).~~ ADR-0012 aceite (PR #57); ACC-03 e ACC-04 feitas a 10/12, antes da confirmação do João (ACC-01), por decisão do Bruno (ver `validation.md`). **TASK-ACC-09:** espera pelo ADR-0013 (TASK-ACC-17). TASK-ACC-17 feita a 10/12 (sessão S-20261210-46): ADR-0013 escrito, frase no princípio 7 e nas convenções (*HTTP routes*) e estado "em PR" na tabela do README; fica concluída quando o PR for aprovado.
 - ~~**TASK-ACC-05, ACC-06 e seguintes:** dependem da TASK-TP-03 (#42) e da TASK-TP-04 (#43).~~ Os dois estão em `main` desde 10/12 (`f6c14f0`, `ab006cf`): já não bloqueiam.
-- **TASK-ACC-06:** a FK de `audit_log.actor_id` só entra depois de o Miguel aceitar a mudança na spec de `disruptions` (TASK-ACC-01, DD-08).
+- ~~**TASK-ACC-06:** a FK de `audit_log.actor_id` só entra depois de o Miguel aceitar a mudança na spec de `disruptions` (TASK-ACC-01, DD-08).~~ Aceite pelo Miguel a 10/12 (R-20 de `disruptions/review.md`): a FK está na migração.
 - **TASK-ACC-12:** bloqueada até a carteira existir (TASK-TP-08 e TP-09).
 - **TASK-ACC-11 em ambientes reais:** o script e o teste não dependem da OQ-1, e a OQ-1 está fechada (R-19): `STAFF_EMAIL` e `STAFF_PASSWORD` são segredos do *environment* do GitHub; o script corre uma vez depois da migração da ACC na VM de desenvolvimento e, em produção, num passo operacional controlado; os valores não ficam no Compose dos serviços. Executar o script nas VMs e registar a evidência, sem os valores, é coordenado entre ACC e a plataforma (Gonçalo).
 - **TASK-ACC-13:** o AC-23 é verificado por demonstração manual, não por teste automático, enquanto o Playwright estiver *Planned*.
