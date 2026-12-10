@@ -1,16 +1,26 @@
-import { app } from './app.js';
+import { ConfigError, loadConfig, type Config } from './config.js';
+import { createApp } from './app.js';
+import { createPool } from './infra/db.js';
 
-const port = Number(process.env.PORT ?? 3003);
-const host = process.env.HOST ?? '127.0.0.1';
-
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error('PORT must be a valid TCP port');
+let config: Config;
+try {
+  config = loadConfig();
+} catch (error) {
+  if (!(error instanceof ConfigError)) throw error;
+  console.error(`notification-service: invalid configuration. ${error.message}`);
+  process.exit(1);
 }
 
-const server = app.listen(port, host, () => {
-  console.log(`notification-service listening on http://${host}:${port}`);
+// The pool connects lazily: the HTTP server starts even when the database is down (AC-24).
+const pool = createPool({ connectionString: config.databaseUrl });
+const server = createApp({ pool, authJwtSecret: config.authJwtSecret }).listen(config.port, config.host, () => {
+  console.log(`notification-service listening on http://${config.host}:${config.port}`);
 });
 
-process.on('SIGTERM', () => server.close());
-process.on('SIGINT', () => server.close());
+async function shutdown(): Promise<void> {
+  server.close();
+  await pool.end().catch(() => undefined);
+}
 
+process.on('SIGTERM', () => void shutdown());
+process.on('SIGINT', () => void shutdown());

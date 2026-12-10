@@ -1,0 +1,59 @@
+/**
+ * notification-service configuration, read once at startup (TASK-NOT-03; design §9).
+ * DATABASE_URL, AMQP_URL and AUTH_JWT_SECRET are required: the service does not start without them.
+ */
+export interface Config {
+  port: number;
+  host: string;
+  databaseUrl: string;
+  amqpUrl: string;
+  authJwtSecret: string;
+  /** Starts the disruption-events consumer with the HTTP server (default true). */
+  consumerEnabled: boolean;
+}
+
+export class ConfigError extends Error {
+  override name = 'ConfigError';
+}
+
+type Env = Record<string, string | undefined>;
+
+const REQUIRED = ['DATABASE_URL', 'AMQP_URL', 'AUTH_JWT_SECRET'] as const;
+
+function readPort(value: string | undefined): number {
+  if (value === undefined || value.trim() === '') return 3003;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new ConfigError(`PORT must be a TCP port between 1 and 65535 (got "${value}")`);
+  }
+  return port;
+}
+
+function readBoolean(name: string, value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value.trim() === '') return fallback;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'true') return true;
+  if (normalized === 'false') return false;
+  throw new ConfigError(`${name} must be "true" or "false" (got "${value}")`);
+}
+
+export function loadConfig(env: Env = process.env): Config {
+  const missing = REQUIRED.filter((name) => !env[name]?.trim());
+  if (missing.length > 0) {
+    throw new ConfigError(`Missing required environment variable(s): ${missing.join(', ')}`);
+  }
+
+  const authJwtSecret = env.AUTH_JWT_SECRET!.trim();
+  if (Buffer.byteLength(authJwtSecret, 'utf8') < 32) {
+    throw new ConfigError('AUTH_JWT_SECRET must have at least 32 bytes (backend/contracts/auth-token.md §2)');
+  }
+
+  return {
+    port: readPort(env.PORT),
+    host: env.HOST?.trim() || '127.0.0.1',
+    databaseUrl: env.DATABASE_URL!.trim(),
+    amqpUrl: env.AMQP_URL!.trim(),
+    authJwtSecret,
+    consumerEnabled: readBoolean('CONSUMER_ENABLED', env.CONSUMER_ENABLED, true),
+  };
+}

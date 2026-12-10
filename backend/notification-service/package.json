@@ -7,14 +7,21 @@
     "dev": "tsx watch --conditions=development src/index.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "tsx --conditions=development --test \"src/*.test.ts\" \"test/integration/**/*.test.ts\"",
-    "start": "node dist/index.js"
+    "test": "tsx --conditions=development --test \"src/**/*.test.ts\" \"test/integration/**/*.test.ts\"",
+    "start": "node dist/index.js",
+    "migrate": "tsx --conditions=development src/migrate.ts"
   },
   "dependencies": {
     "@metro/shared": "0.1.0",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/express": "^5.0.6"
+    "@types/express": "^5.0.6",
+    "@types/pg": "^8.23.1",
+    "ajv": "^8.20.0"
   }
 }
