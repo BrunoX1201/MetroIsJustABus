@@ -1,11 +1,56 @@
-# Revisão pendente — Gestão pelo pessoal (`staff-management`)
+# Revisão — Gestão pelo pessoal (`staff-management`)
 
-**Estado:** pré-revisão do Gonçalo; decisões de David e revisão humana formal pendentes. Não confirma FD/DD nem autoriza código.
+**Dono:** David Gregório · **Rascunho inicial e pré-revisão:** Gonçalo Silva · **Revisor formal proposto:** Miguel Pereira.
+**Estado:** preparado para revisão independente. Confirmações abaixo são de autoria ou herdadas. A revisão formal, incluindo a autorização para iniciar código, continua pendente.
 
-| ID | Lacuna encontrada | Decisão |
+## 1. Findings e decisões
+
+| ID | Finding e origem | Tratamento | Estado |
+|---|---|---|---|
+| R-01 | Pré-revisão Gonçalo: edição sobre série ou ocorrência. | FD-01/03/04, DD-01/03; separar criação recorrente e revisão concreta derivada. | OQ-1 respondida. OQ-2 tem acordos externos explícitos. |
+| R-02 | Pré-revisão Gonçalo: fronteira de auditoria. | FD-06, DD-02/04; ACC escreve na transação, STF lê. | David aceitou expressamente ACC DD-08 para STF. Bruno e David confirmam os detalhes da consulta e do registo. |
+| R-03 | Pré-revisão Gonçalo: direitos dos bilhetes. | FD-07, DD-05 e regressão TP AC-11. | Could. Interface de escrita pendente. |
+| R-04 | Miguel, ponto 1: Gonçalo preparou o rascunho e figurava como revisor. | Proposto Miguel, que integra um par de revisão com David no plano. | Designação e revisão independente pendentes. |
+| R-05 | Miguel, ponto 2: falta de FD/DD. | FD-01 a FD-09 e DD-01 a DD-06, com fontes, impacto e estados. | Prontas para revisão. |
+| R-06 | Miguel, ponto 3: cobertura parcial do FR-5. | FD-02 explicita exclusão de gestão de linhas/paragens do mínimo, com fundamento no plano e no catálogo NET. | Registado. FR-5 mantém cobertura parcial. |
+| R-07 | Miguel, ponto 4: ordem #51 → #52. | #51 aberto e #52 mantém como base `docs/joao-occ-task-plan`. Após #51 integrado, atualizar a base para main e integrar a main pela ordem da equipa. | Dependência de integração aberta. |
+
+Fonte da revisão prévia: [parecer do Miguel no PR #52](https://github.com/BrunoX1201/MetroIsJustABus/pull/52#pullrequestreview-6283339642).
+
+### Aceitação de ACC DD-08 pelo responsável STF
+
+David Gregório aceitou expressamente a FK `audit_log.actor_id → accounts(id)` e a utilização de `createTestAccount()` nos testes STF que escrevem auditoria. A aceitação regista a decisão do responsável STF e a revisão independente da PL6 continua pendente.
+
+### Decisões a confirmar
+
+| Decisão | Quem confirma | Evidência pedida |
 |---|---|---|
-| R-01 | O plano diz “editar uma viagem”, mas o modelo NET distingue horário recorrente e ocorrência concreta; o AC não fixa que tipo de revisão se publica. | David fecha OQ-1/OQ-2. |
-| R-02 | A escrita do `audit_log` está em ACC, enquanto a consulta pertence a STF; `audit.record` e a transação não podem ser duplicados. | Alinhar ACC/NET/STF antes do código. |
-| R-03 | FR-9 de gestão poderia alterar direitos adquiridos se atualizar condições em vez de criar versão. | Reutilizar contrato TP e testar NFR-7 se incluir a tarefa Could. |
+| FD-01/02/03/06/07/08, já confirmadas no Passo 1 por David | Miguel em revisão independente | Âmbito, política de edição, fronteira de auditoria e prioridades |
+| FD-04 e DD-01 | David, Miguel e João | Elegibilidade e integração NET-22, sem alteração de identidades |
+| FD-05/DD-03 | David e Bruno | Repetição na criação e publicação, concorrência e regra D-08 aplicável |
+| FD-06/DD-02/04 | David e Bruno | Projeção, filtros e granularidade. ACC DD-08 aceite por David para STF. |
+| FD-07/DD-05 | David e Bruno | Contrato opcional de escrita e corrida com compra |
+| FD-08/09/DD-06 | David e Miguel | Composição histórica se selecionada, efeitos e cenário integrado |
+| Caso de março (NET R-06) | Equipa e David | Tratamento da inversão sem redefinir unilateralmente DV-11 |
 
-**Rastreabilidade inicial:** FR-5 → REQ-STF-01/02 → TASK-STF-04/06 → AC-01/02/03; FR-22 → REQ-STF-03/04 → TASK-STF-04/05 → AC-04; FR-9 gestão → REQ-STF-05 → TASK-STF-07 → AC-05; FR-23 → REQ-STF-06 → TASK-STF-08 → AC-06. A revisão independente deve desafiar os resultados ainda condicionados pelas OQ.
+## 2. Matriz de rastreabilidade
+
+| Fonte | REQ-STF | FD / DD | AC | TASK-STF |
+|---|---|---|---|---|
+| FR-5/22, NFR-5, DV-10, ADR-0012 | 01 | FD-06, DD-02 | 01/02 | 02/03/04/05/06 |
+| FR-5/23, D-05, DV-12, ADR-0006 | 02 | FD-01/03/04/08, DD-01/06 | 01/03/07/09/10 | 02/03/04/06/09 |
+| FR-22, NFR-6, DV-10, ACC FD-10/12 | 03 | FD-06, DD-02 | 04/08 | 02/03/04/09 |
+| FR-22, NFR-5, ACC R-16 | 04 | FD-06, DD-02/04 | 02/04/11 | 02/03/05/06/09 |
+| FR-9, NFR-7, DV-15, TP DD-01 | 05 | FD-07, DD-05 | 05 | 07/09 |
+| FR-23, DV-12, DIS DD-13 | 06 | FD-08, DD-06 | 06 | 08/09 |
+| FR-5 parcial, contrato NET, DV-11 | 07 | FD-01/02/03, DD-01 | 01/07 | 02/03/04/06 |
+| ADR-0006, NET AC-20 | 08 | FD-04/05, DD-01/03 | 03/08/09/10 | 02/03/04/09 |
+| DV-03/09, DIS DD-13 e NET AC-21 | 09 | FD-09, DD-06 | 12 | 04/09 |
+
+## 3. Desafio de testabilidade
+
+Publicar e materializar a mesma série em ordens opostas, com relógio controlado. A identidade única e a integridade das passagens são verificáveis já pelo contrato NET. Para exigir a mesma revisão corrente nas duas ordens, a fixture deve fixar vigência e as duas partidas estritamente futuras sob FD-04. Acrescentar um caso com partida recalculada igual ao instante da publicação. O resultado depende da confirmação externa; as asserções de integridade independentes continuam válidas.
+
+## 4. Evidência
+
+O rascunho e a separação do PR foram registados em `S-20261210-G03` e `S-20261210-G04`. A consolidação, a consulta dos PRs e as verificações documentais constam de `S-20261210-D05`. A aprovação independente e a evidência PL7 aguardam as fases próprias.

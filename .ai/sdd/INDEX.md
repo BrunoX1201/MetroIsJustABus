@@ -41,7 +41,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `ticket-validation` | — | — | — | — | — |
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | rascunho preparado por Gonçalo (10/12); decisões do João pendentes | preliminar | preliminar | pré-revisão; revisão independente pendente | — |
-| `staff-management` | rascunho preparado por Gonçalo (10/12); decisões do David pendentes | preliminar | preliminar | pré-revisão; revisão independente pendente | — |
+| `staff-management` | consolidado (FR-5 parcial) | proposta PL6 | proposta PL6 | rascunho inicial de Gonçalo; Miguel proposto para revisão independente; FD/DD por rever | PL7 pendente |
 | `observability` | rascunho | rascunho | rascunho | rascunho (revisão humana pendente) | — |
 
 ## Trabalho anterior

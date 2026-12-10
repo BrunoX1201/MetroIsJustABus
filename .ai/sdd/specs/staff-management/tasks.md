@@ -1,20 +1,22 @@
 # Tarefas — Gestão pelo pessoal (`staff-management`)
 
-**Dono:** David Gregório · **Preparação do plano feita por:** Gonçalo Silva, 2026-12-10, a pedido do utilizador. A autoria da implementação continua com quem executar cada tarefa; David decide as regras de domínio.  
-**Requisitos cobertos:** FR-5, FR-9 (gestão), FR-22 (consulta), FR-23 · **Estado:** rascunho PL6, sem código autorizado.
+**Dono:** David Gregório · **Planeamento inicial:** Gonçalo Silva em 2026-12-10 · **Revisor proposto:** Miguel Pereira.
+**Estado:** proposta PL6 para revisão independente. Cada tarefa de código exige revisão humana das tarefas e contratos aplicáveis.
 
-**Alvo mínimo proposto:** AC-01 a AC-04. AC-05/06 são Could, conforme o plano da equipa.
+**Alvo Should:** AC-01 a AC-04, AC-07 a AC-11 e prova integrada AC-12. **Could:** AC-05/06. As decisões sem resultado fechado estão explícitas nos critérios e condicionam apenas os respetivos subcasos.
 
-| ID | Tarefa | Área | Depende de | Concluída quando |
-|---|---|---|---|---|
-| TASK-STF-01 | David fecha OQ-1 a OQ-4; Gonçalo, como revisor humano da equipa, confirma FD/DD e tarefas. | Spec STF | NET/ACC contratos revistos | Decisões e justificação em `review.md`; AC determináveis. |
-| TASK-STF-02 | Escrever e rever OpenAPI de gestão e auditoria antes do código; ADR se surgir decisão transversal nova. | `backend/contracts/openapi/core-api.yaml`; ADR | STF-01; NET/ACC | Rotas, payloads, erros e exemplos acordados com consumidores. |
-| TASK-STF-03 | Escrever testes vermelhos de AC-01 a AC-04, com PostgreSQL real, autorização e versões anteriores. | `backend/core-api/test/integration` | STF-02; migrações NET/ACC | Falham por asserção relevante; evidência em `validation.md`. |
-| TASK-STF-04 | Implementar escrita de revisão de horário/viagem conforme ADR-0006, com auditoria na mesma transação. | Core `modules/staff-management` e NET | STF-03; NET; ACC `audit.record` | AC-01 a AC-03 passam; falha reverte plano e auditoria. |
-| TASK-STF-05 | Implementar consulta de auditoria apenas para `staff`. | Core `modules/audit` | STF-03; ACC `audit_log`; OQ-3 | AC-04 passa; passageiro recebe `403`. |
-| TASK-STF-06 | Integrar formulário e leitura de pessoal na web. | `frontend/src` | STF-04/05; ACC web | Cenário manual com revisão antiga visível e recusa de passageiro. |
-| TASK-STF-07 | Se incluída nesta entrega, versionar gestão de catálogo e testar direitos adquiridos. | Core `modules/tickets` | STF-01/OQ-4; TP | AC-05 e teste NFR-7 passam. |
-| TASK-STF-08 | Se incluída, expor histórico composto de rede/perturbações. | Core e web | STF-04; DIS | AC-06 passa sem apagar versões. |
-| TASK-STF-09 | Completar `validation.md`, rastreabilidade e evidência de CI. | Spec STF | Contínua | Cada afirmação tem comando/run executado. |
+| ID | Tarefa e evidência de conclusão | Dependências |
+|---|---|---|
+| TASK-STF-01 | David e Miguel revêm requisitos, FD/DD, cobertura parcial de FR-5, tarefas e AC. Confirmar decisões de domínio e registar acordos externos no review. | Contratos e specs atuais das funcionalidades. |
+| TASK-STF-02 | Escrever e rever OpenAPI de gestão, versões para o editor e auditoria. Exemplos, formatos de erro, política de repetição e compatibilidade partilhada aprovados antes do código. | STF-01. DD-03/04 e acordos com NET e ACC. Revisão contratual e ADR aplicável para qualquer nova decisão transversal. |
+| TASK-STF-03 | Preparar testes vermelhos de AC-01–04 e AC-07–11 no Core com Postgres real, relógio e fixtures. Cobrir autorização, origem importada, vigência, concorrência, auditoria e rollback. Registar falha por asserção. | STF-02. NET-05/07 para calendário, esquema e dados. ACC-04/06/10 e ACC-08 para testes com auditoria real. Usar `createTestAccount()` nos testes com escrita, conforme ACC DD-08 aceite por David. |
+| TASK-STF-04 | Implementar criação/publicação e recuperação das versões para o editor. Coordenar com NET, mantendo uma transação e o registo ACC. AC-01/03/07–10 e escrita em AC-04 passam nas partes acordadas. | STF-03; NET-05/07/18 para coordenação e materialização; ACC-10. FD-04 para revisão elegível. DD-03 e ADR-0009 aplicável para repetição. |
+| TASK-STF-05 | Implementar consulta autorizada e paginada sobre `audit_log` de ACC. AC-02/04/11 passam na parte de leitura. | STF-03; ACC-04/06; DD-04 e contrato aprovado. |
+| TASK-STF-06 | Ligar página de pessoal, editor e consulta de auditoria usando sessão ACC, com estados de autorização, sucesso e erro. Reproduzir AC-01/02/04/07 na aplicação. | STF-04/05 e ACC-13 para a sessão web; NET-11 para observar o plano publicado. |
+| TASK-STF-07 | **Could.** Contratualizar, testar em vermelho e implementar gestão de catálogo. AC-05 e regressão TP AC-11 verificam compra, retirada de venda e direitos. | STF-01/02 e ACC; OQ-4/DD-05, TP e validação da preservação de direitos com VAL quando aplicável. |
+| TASK-STF-08 | **Could.** Contratualizar, testar em vermelho e implementar histórico composto. AC-06 demonstra recuperação do estado passado. | STF-01/02/04, OQ-2/DD-06, DIS e histórico NET. |
+| TASK-STF-09 | Coordenar evidência local e integrada, registando comandos e resultados em `validation.md`. Com NET-22 provar a publicação e ambas as ordens da corrida. Com NET AC-21 e DIS AC-37 verificar preservação de eventos e vista efetiva no AC-12. Verificar correlação após OBS. | STF-04/05/06 para conclusão do núcleo. NET-22, DIS e OBS para as partes integradas. STF-07/08 para evidência Could se selecionadas. |
 
-**Bloqueios atuais:** a spec NET do #46 e a spec ACC do #49 ainda não estão aprovadas/implementadas; a definição de edição/publicação do plano e os contratos HTTP de STF precisam da decisão de David. As tarefas de código aguardam TASK-STF-01/02 e os ADRs aplicáveis.
+Fluxo local: 01 → 02 → 03 → 04/05 → 06 → 09. Em separado: 01/02 → 07, e 01/02/04 → 08. NET-22 é coordenação de provas, sem dependência circular de entrega entre implementação STF e materialização NET.
+
+**Estado externo na main consultada:** NET #46, ACC #49, VAL #45 e ADR-0012/#57 integrados como documentação. #59 entrega ACC-04 e #60 entrega ACC-06/10 na main `c094efa`. A branch STF recebe essas entregas pela ordem acordada. NET domínio, fixtures ACC-08 e sessão web ainda são dependências de implementação. A compra/validação e a vista efetiva são dependências das respetivas provas integradas. ADR-0009 encontra-se por escrever. ADR-0013 condiciona o fluxo web ACC aplicável. O caso de março não bloqueia tarefas independentes.
