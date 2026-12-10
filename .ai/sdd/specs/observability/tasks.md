@@ -1,6 +1,6 @@
 # Tarefas — Observabilidade (`observability`)
 
-**Requisitos do projeto cobertos:** NFR-6, NFR-8 · **Estado:** ordem e decisões revistas por Miguel em `review.md` (PR #53); contratos e ADR-0011 pendentes · 2026-12-10
+**Requisitos do projeto cobertos:** NFR-6, NFR-8 · **Estado:** ordem e decisões revistas por Miguel em `review.md` (PR #53); contratos e ADR-0011 integrados (PR #55); testes HTTP de OBS-03 em revisão · 2026-12-10
 
 **Alvo mínimo:** AC-01 a AC-12, incluindo falha causal de validação (AC-08), indisponibilidade de notificações (AC-09), compra (AC-10), perturbação através de três componentes (AC-11) e bloqueio público da monitorização (AC-12). Os cenários de sistema ficam condicionados à integração dos fluxos de domínio em `main`.
 
@@ -20,7 +20,7 @@
 | ID | Tarefa | AC | Área | Depende de | Concluída quando… |
 |---|---|---|---|---|---|
 | TASK-OBS-01 | **Revisão humana concluída:** FD-01 a FD-03, DD-01 a DD-04 e ordem de `tasks.md` confirmadas por Miguel em `review.md` (PR #53); correções R-07 a R-10 incorporadas nesta spec. | Todos | Spec OBS | — | Revisor identificado e decisões registadas; OQ-1 fechada. |
-| TASK-OBS-02 | **Contratos e ADR em PR:** `observability.md`, OpenAPI dos três serviços, `auth-token.md` e contrato de eventos documentam trace, autenticação, monitorização e correlação; ADR-0011 escolhe bloqueio público. | AC-01 a 06, AC-10 a 12 | `backend/contracts/`; `Documentation/adr/` | OBS-01 | PR de OBS-02 revisto e integrado antes de alterar serviços ou proxy. |
+| TASK-OBS-02 | **Contratos e ADR integrados no PR #55:** `observability.md`, OpenAPI dos três serviços, `auth-token.md` e contrato de eventos documentam trace, autenticação, monitorização e correlação; ADR-0011 escolhe bloqueio público. | AC-01 a 06, AC-10 a 12 | `backend/contracts/`; `Documentation/adr/` | OBS-01 | PR de OBS-02 revisto e integrado antes de alterar serviços ou proxy. |
 | TASK-OBS-03 | **Testes vermelhos:** criar testes por AC para middleware (incluindo `401` com token interno inválido), correlação, métricas e readiness. Separar os testes de sistema condicionados. | AC-01 a 06 | `backend/*/src/` | OBS-02 | Falhas iniciais por asserção (não por ambiente) registadas em `validation.md`. |
 | TASK-OBS-04 | Implementar logger JSON e middleware em `@metro/shared`, aplicá-los aos três backends. | AC-01/02 | `backend/shared/`; três backends | OBS-03, PR #17 em `main` | Logs e cabeçalhos dos três serviços passam os testes; sem segredos/corpos. |
 | TASK-OBS-05 | Propagar correlação em chamadas internas, outbox, relay e eventos, preservando idempotência e prazo. | AC-03/04/10/11 | Backends; eventos | OBS-04; funcionalidades produtoras/consumidoras em `main` | Testes de integração dos fluxos reais passam com o mesmo ID. |
@@ -31,8 +31,8 @@
 
 ## Tarefas bloqueadas ou condicionadas
 
-- OBS-01 foi revista por Miguel no PR #53; esta atualização de spec aplica R-07 a R-10. OBS-02 pode começar após integração da revisão e desta atualização.
+- OBS-01 foi revista por Miguel no PR #53; esta atualização de spec aplica R-07 a R-10. OBS-02 foi integrado no PR #55.
 - OBS-05 e parte de OBS-08 dependem dos fluxos reais de validação/eventos. Até lá, não se afirma que NFR-6 foi demonstrado entre serviços.
 - OBS-06 depende dos clientes reais de BD e RabbitMQ dos PRs de domínio integrados em `main`; sem eles, o teste de readiness só cobre a rota.
-- OBS-02 deve escrever o ADR-0011 reservado; a confirmação humana de FD/DD já consta de `review.md`.
+- OBS-03 inclui nesta fase testes HTTP para AC-01/02/05/06. Os testes de logs, correlação entre serviços e falha de dependências serão acrescentados quando existirem os respetivos pontos de integração reais.
 - OBS-07 e a falha no dashboard dependem da stack de produção do PR #19 e de capacidade da VM. O PR #48 prepara blue-green simultâneo; a monitorização suporta também a cor inativa parada. A aprovação deste `tasks.md` não autoriza por si só ativar produção.
