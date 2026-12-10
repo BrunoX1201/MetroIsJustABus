@@ -9,7 +9,8 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "tsx --conditions=development --test \"src/**/*.test.ts\" \"test/integration/**/*.test.ts\"",
     "start": "node dist/index.js",
-    "migrate": "node-pg-migrate --migrations-dir migrations --migration-file-language sql"
+    "migrate": "node-pg-migrate --migrations-dir migrations --migration-file-language sql",
+    "create-staff": "node dist/scripts/create-staff.js"
   },
   "dependencies": {
     "@metro/shared": "0.1.0",

@@ -1,12 +1,24 @@
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { createRouter, publicRoute } from '@metro/shared/auth';
+import { sendProblem } from '@metro/shared/problem';
 import type pg from 'pg';
+import { isConnectionError } from './infra/db.js';
+import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.routes.js';
+import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 
-export const app = express();
+function baseApp(): express.Express {
+  const app = express();
+  app.disable('x-powered-by');
+  const router = createRouter();
+  router.get('/health', publicRoute(), (_request, response) => {
+    response.json({ status: 'ok', service: 'core-api' });
+  });
+  app.use(router);
+  return app;
+}
 
-app.disable('x-powered-by');
-app.get('/health', (_request, response) => {
-  response.json({ status: 'ok', service: 'core-api' });
-});
+/** Only `/health`: for tests that need no database. */
+export const app = baseApp();
 
 export interface AppDependencies {
   /** PostgreSQL pool of metro_core (or of the test schema). */
@@ -14,10 +26,39 @@ export interface AppDependencies {
 }
 
 /**
- * Builds the core-api with its dependencies (used by index.ts and by the acceptance tests).
- * STUB (TASK-TP-05, red phase): the ticket routes are mounted by TASK-TP-07 and TASK-TP-08.
+ * Replaces Express's handler, which logs the stack outside NODE_ENV=test, and body-parser's messages,
+ * which quote the body (design §7, R-02). Logs only the error type or code, never the message.
  */
+function handleError(error: unknown, request: Request, response: Response, next: NextFunction): void {
+  if (response.headersSent) return next(error);
+  const { type, code } = error as { type?: unknown; code?: unknown };
+  if (typeof type === 'string' && type.startsWith('entity.')) {
+    console.error(`core-api: invalid request body (${type})`);
+    return sendInvalidBody(request, response); // AC-03, AC-20
+  }
+  if (isConnectionError(error)) {
+    response.set('Retry-After', '5'); // REQ-ACC-11
+    return sendProblem(request, response, {
+      type: 'about:blank',
+      title: 'Service Unavailable',
+      status: 503,
+      detail: 'The service is temporarily unavailable. Try again later.',
+    });
+  }
+  console.error(`core-api: unexpected error (${typeof code === 'string' ? code : error instanceof Error ? error.name : 'unknown'})`);
+  sendProblem(request, response, {
+    type: 'about:blank',
+    title: 'Internal Server Error',
+    status: 500,
+    detail: 'The request could not be processed.',
+  });
+}
+
+/** Builds the core-api with its dependencies (used by index.ts and by the acceptance tests). */
 export function createApp(dependencies: AppDependencies): express.Express {
-  void dependencies;
+  const app = baseApp();
+  app.use(accountsRouter(dependencies.pool));
+  app.use(ticketsRouter(dependencies.pool));
+  app.use(handleError);
   return app;
 }

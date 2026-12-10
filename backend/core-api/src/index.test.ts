@@ -26,3 +26,38 @@ test('should exit with a clear message when DATABASE_URL is missing', async () =
   assert.match(stderr, /DATABASE_URL/);
   assert.doesNotMatch(stderr, /\n\s+at /, 'the message must not be a stack trace');
 });
+
+// AC-19 (TASK-ACC-05): the core-api refuses to start with an invalid auth configuration.
+const SECRET = 'a'.repeat(32);
+const SERVICE = 'b'.repeat(32);
+const authCases: { name: string; env: Record<string, string | undefined>; variable: string; value?: string }[] = [
+  { name: 'AUTH_JWT_SECRET is missing', env: { AUTH_JWT_SECRET: undefined, SERVICE_TOKEN: SERVICE }, variable: 'AUTH_JWT_SECRET' },
+  { name: 'AUTH_JWT_SECRET has 31 bytes', env: { AUTH_JWT_SECRET: 'c'.repeat(31), SERVICE_TOKEN: SERVICE }, variable: 'AUTH_JWT_SECRET', value: 'c'.repeat(31) },
+  { name: 'SERVICE_TOKEN is missing', env: { AUTH_JWT_SECRET: SECRET, SERVICE_TOKEN: undefined }, variable: 'SERVICE_TOKEN' },
+  { name: 'SERVICE_TOKEN equals AUTH_JWT_SECRET', env: { AUTH_JWT_SECRET: SECRET, SERVICE_TOKEN: SECRET }, variable: 'SERVICE_TOKEN', value: SECRET },
+];
+
+for (const authCase of authCases) {
+  test(`should exit without listening, naming the variable and not its value, when ${authCase.name} (AC-19)`, async () => {
+    const env: NodeJS.ProcessEnv = { ...process.env, PORT: '39501', HOST: '127.0.0.1', DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db', ...authCase.env };
+    for (const [key, value] of Object.entries(authCase.env)) if (value === undefined) delete env[key];
+
+    const child = spawn(process.execPath, ['--import', 'tsx', '--conditions=development', entry], { env });
+    let output = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
+
+    const exitCode = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => child.kill(), 10_000);
+      child.once('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+
+    assert.ok(exitCode !== null && exitCode !== 0, `core-api must exit with a non-zero code (got ${exitCode})`);
+    assert.doesNotMatch(output, /listening/);
+    assert.match(output, new RegExp(authCase.variable));
+    if (authCase.value) assert.ok(!output.includes(authCase.value), 'the message must not contain the value');
+  });
+}
