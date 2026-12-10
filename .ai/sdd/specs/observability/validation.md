@@ -1,7 +1,7 @@
 # Validação — Observabilidade (`observability`)
 
 **Requisitos do projeto cobertos:** NFR-6, NFR-8 · **Data:** 2026-12-10 (PL7)
-**Estado:** contratos e testes HTTP vermelhos integrados; middleware e logger de OBS-04 implementados em PR, OBS-05/06 pendentes.
+**Estado:** contratos e testes HTTP vermelhos integrados; OBS-04 implementado em PR; OBS-06 implementado em PR, pendente de revisão e integração; OBS-05 condicionado aos fluxos reais.
 
 | Cenário | Tarefa | Resultado |
 |---|---|---|
@@ -30,6 +30,14 @@ OBS-04 acrescentou testes de JSON em stdout (AC-01). Ainda faltam propagação e
 Foram acrescentadas três asserções de log, uma por backend. Com `OBS_RED=1 node --import tsx --conditions=development --test --test-name-pattern='should log a completed' ...`, **3 falhas por `AssertionError`** (cabeçalho `X-Trace-Id` ausente, exit 1), antes de alterar o middleware. Depois, `node --import tsx --conditions=development --test` nos três `observability.acceptance.test.ts` e em `backend/shared/src/observability.test.ts` terminou com os 9 testes ativos de cabeçalho/log e 3 de autenticação interna verdes; os 7 `todo` de OBS-05/06 e da rota VAL ainda não demonstram implementação. `npm run typecheck`, `npm run lint`, `npm test` e `npm run build` passaram (exit 0; os `todo` continuam listados na saída). O CI será registado quando disponível.
 
 O middleware gera um novo ID público, coloca-o em `X-Trace-Id` e em `response.locals` (usado por Problem Details) e emite um log JSON de conclusão sem URL, cabeçalhos nem corpo. `requireServiceToken()` só adota o ID interno válido depois de validar o token. O teste partilhado cobre ID válido autenticado, token inválido e ID malformado. A rota real `POST /v1/internal/validations` ainda não existe; o respetivo teste de OBS-03 permanece `todo` até VAL-05/OBS-05.
+
+## TASK-OBS-06 — métricas, readiness e bloqueio público (2026-12-10)
+
+Antes da implementação, `OBS_RED=1 node --import tsx --conditions=development --test --test-name-pattern='should (expose normalized|keep)' backend/core-api/src/observability.acceptance.test.ts backend/core-api/src/observability.readiness.test.ts backend/validation-service/src/observability.acceptance.test.ts backend/notification-service/src/observability.acceptance.test.ts` terminou com **7 falhas por `AssertionError`**: `/metrics` e `/ready` responderam `404` em vez de `200`; o teste de PostgreSQL indisponível esperava `503` e recebeu `404`. Saída guardada em `/private/tmp/metro-obs06-red.log` durante a implementação.
+
+Com os endpoints implementados, as 6 asserções de métricas/readiness foram ativadas (sem `todo`); a falha de PostgreSQL foi coberta por aplicação real com pool injetado. `npm run typecheck`, `npm test` e `npm run build` passaram. O primeiro `npm run lint` detetou duas constantes `pending` já sem uso nos testes de validation/notification; foram removidas e o lint foi repetido. O smoke de contentores verifica `404` para caminhos públicos de Core, notificações e validação, incluindo maiúsculas e barra final. O CI confirma esta verificação quando correr.
+
+Readiness de validation-service e notification-service responde por agora pela saúde do processo; estes serviços ainda não criam clientes de PostgreSQL/RabbitMQ em `main`. Assim que os fluxos respetivos forem integrados, acrescentar checks das dependências reais e testes de falha antes de declarar AC-06 completo. Também falta confirmar AC-12 no proxy real/CI; esta sessão não demonstra ainda essa execução.
 
 ## Pesquisa de um trace nas duas cores (por executar)
 

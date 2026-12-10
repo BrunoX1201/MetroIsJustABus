@@ -2,18 +2,33 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { createRouter, publicRoute } from '@metro/shared/auth';
 import { sendProblem } from '@metro/shared/problem';
 import { createLogger, requestTrace } from '@metro/shared/observability';
+import { createHttpMetrics } from '@metro/shared/metrics';
 import type pg from 'pg';
 import { isConnectionError } from './infra/db.js';
 import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.routes.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 
-function baseApp(): express.Express {
+function baseApp(pool?: pg.Pool): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestTrace('core-api'));
+  const metrics = createHttpMetrics('core-api');
+  app.use(metrics.middleware);
   const router = createRouter();
   router.get('/health', publicRoute(), (_request, response) => {
     response.json({ status: 'ok', service: 'core-api' });
+  });
+  router.get('/metrics', publicRoute(), metrics.handler);
+  router.get('/ready', publicRoute(), async (_request, response) => {
+    if (pool) {
+      try {
+        await pool.query('SELECT 1');
+      } catch {
+        response.status(503).json({ status: 'not_ready', service: 'core-api', dependencies: ['postgres'] });
+        return;
+      }
+    }
+    response.json({ status: 'ready', service: 'core-api' });
   });
   app.use(router);
   return app;
@@ -21,7 +36,7 @@ function baseApp(): express.Express {
 
 const logger = createLogger('core-api');
 
-/** Only `/health`: for tests that need no database. */
+/** The database-free application is used by observability tests. */
 export const app = baseApp();
 
 export interface AppDependencies {
@@ -60,7 +75,7 @@ function handleError(error: unknown, request: Request, response: Response, next:
 
 /** Builds the core-api with its dependencies (used by index.ts and by the acceptance tests). */
 export function createApp(dependencies: AppDependencies): express.Express {
-  const app = baseApp();
+  const app = baseApp(dependencies.pool);
   app.use(accountsRouter(dependencies.pool));
   app.use(ticketsRouter(dependencies.pool));
   app.use(handleError);

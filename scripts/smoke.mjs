@@ -28,6 +28,13 @@ for (const [url, service] of endpoints) {
   console.log(`${service}: ${url} OK`);
 }
 
+for (const path of ['/api/metrics', '/api/ready/', '/api/notifications/METRICS', '/api/notifications/ready/', '/api/validation/metrics']) {
+  const url = `${frontendBaseUrl}${path}`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (response.status !== 404) throw new Error(`${url} exposed monitoring with HTTP ${response.status}`);
+  console.log(`monitoring blocked: ${url}`);
+}
+
 const frontend = await fetch(`${frontendBaseUrl}/`, {
   signal: AbortSignal.timeout(5000),
 });
