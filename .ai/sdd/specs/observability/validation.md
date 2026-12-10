@@ -22,7 +22,7 @@ Comando vermelho: `OBS_RED=1 node --import tsx --conditions=development --test b
 
 Sem `OBS_RED=1`, o mesmo comando termina com **0 falhas e 13 `todo`**. As asserções continuam a executar e serão ativadas removendo o `todo` em OBS-04/06. `npm run typecheck` e `npm run lint` passaram após `npm ci --ignore-scripts` no worktree temporário.
 
-Ainda faltam testes de JSON em stdout (AC-01), propagação entre validação e Core e através da outbox (AC-03/04), e readiness com falha real de PostgreSQL/RabbitMQ (AC-06). Estes exigem os pontos de injeção e fluxos de domínio correspondentes; não há evidência de que os AC estejam cumpridos. OBS-08 cobrirá os cenários integrados e AC-12. SHA e CI serão acrescentados após o PR.
+Ainda faltam testes de JSON em stdout (AC-01), propagação entre validação e Core e através da outbox (AC-03/04), e readiness com falha real de PostgreSQL/RabbitMQ (AC-06). Estes exigem os pontos de injeção e fluxos de domínio correspondentes; não há evidência de que os AC estejam cumpridos. OBS-08 cobrirá os cenários integrados e AC-12. PR #58 aberto; os checks de CI ainda estão a correr. A execução integrada fica para OBS-08.
 
 ## Pesquisa de um trace nas duas cores (por executar)
 
