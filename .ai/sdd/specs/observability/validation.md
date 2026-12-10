@@ -9,6 +9,10 @@
 | AC-07 a AC-11 | TASK-OBS-07/08 | Não executado; depende dos fluxos integrados. |
 | AC-12 | TASK-OBS-06/08 | Não executado; depende do proxy e endpoints implementados. |
 
+## TASK-OBS-02 — contratos e ADR (2026-12-10)
+
+`backend/contracts/observability.md`, os três OpenAPI, `auth-token.md`, o contrato dos eventos e ADR-0011 foram preparados para revisão. A sintaxe YAML dos três OpenAPI foi analisada com Ruby `YAML.load_file` e `git diff --check` passou. Isto verifica apenas os artefactos documentais; **não demonstra** AC-01 a AC-12 nem que o proxy bloqueia os endpoints. Os testes vermelhos de TASK-OBS-03 e a implementação de TASK-OBS-04 a 08 continuam por fazer após a aprovação do ADR/contratos.
+
 Ainda não há testes vermelhos nem implementação desta funcionalidade. Registar aqui os comandos, falhas iniciais por asserção, runs de CI, SHA e resultados finais quando as tarefas forem executadas.
 
 ## Pesquisa de um trace nas duas cores (por executar)

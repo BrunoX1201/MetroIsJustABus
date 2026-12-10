@@ -95,9 +95,12 @@ O formato do `traceId` é definido em `observability`; aqui é só ilustrativo.
 | Segredo | `SERVICE_TOKEN`, com pelo menos 32 bytes aleatórios e o mesmo valor nos dois serviços. Segue as mesmas regras de `AUTH_JWT_SECRET` (§2) e tem de ser diferente dele. |
 | Envio | `Authorization: Bearer <SERVICE_TOKEN>`. |
 | Validação | `requireServiceToken()` em todas as rotas `/v1/internal/*` do Core. A comparação é feita em tempo constante (`crypto.timingSafeEqual`). |
+| `X-Trace-Id` | O Core gera primeiro um ID novo; só depois de `requireServiceToken()` aceitar o token pode adotar um cabeçalho válido. Com token inválido ou ausente, o `401`, o cabeçalho de resposta e os logs usam o ID gerado, nunca o valor recebido (`observability.md`, ADR-0011). |
 | Separação | Um token de utilizador numa rota interna → `401`. O token de serviço numa rota de utilizador → `401`, porque não é um JWT válido. |
 | Exposição | As rotas internas não devem ser alcançáveis pela web pública. Pede-se ao dono da plataforma que o Nginx recuse `/api/v1/internal/` (por exemplo, `return 404`). O `validation-service` chama o Core diretamente na rede Docker. |
 | Rotação | Muda-se nos dois serviços no mesmo deploy. |
+
+Exemplo: com `Authorization: Bearer <SERVICE_TOKEN>` válido e `X-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736`, o Core devolve e regista esse ID. Com o mesmo cabeçalho e token de serviço errado, responde `401` com um ID novo diferente. O segredo do exemplo é um marcador, nunca um valor de teste ou de produção.
 
 ## 6. Quem valida o quê
 
