@@ -41,11 +41,26 @@ Testes primeiro. Escreveu-se `effective-view.test.ts` (27 testes) e um *stub* co
 - `npm run typecheck` (raiz): exit 0. `npm run lint` (raiz): exit 0. Não foi preciso compilar `@metro/shared` antes.
 - Extra: `npm test --workspace backend/core-api` → exit 0, 67 testes, 41 pass, 26 skipped (os de PostgreSQL saltam sem `TEST_DATABASE_URL`), 0 fail. `npm run build` (raiz) → exit 0.
 
-Escolhas de apresentação que a spec não fixa e que o revisor deve confirmar (não mudam o estado):
+Escolhas de apresentação que a spec não fixava, decididas pelo Miguel a 10/12 (sessão `S-20261210-M02`; não mudam o estado):
 
-1. `applied` vem ordenado por `startsAt` (design §5.4); com `startsAt` iguais, mantém a ordem de entrada. A spec não define o desempate.
-2. `notServedStopIds` vem pela ordem do percurso da ocorrência (`stopIds`), sem repetidos. A spec só pede o conjunto ("exatamente `S_in` e `S_in2`").
-3. Um instante que não se consegue ler lança `RangeError` (erro de programação, não regra de negócio).
+1. `applied` vem ordenado por `startsAt` e, em empate, por `id` (registado no `design.md` §4.3, passo 4). Antes mantinha a ordem de entrada.
+2. `notServedStopIds` vem pela ordem do percurso da ocorrência (`stopIds`), sem repetidos. Confirmado.
+3. Um instante que não se consegue ler lança `RangeError` (erro de programação, não regra de negócio). Confirmado.
+
+Desempate do ponto 1 (sessão `S-20261210-M02`, branch já com *rebase* sobre `main` `4630850`):
+
+- Vermelho: novo teste `should order applied disruptions with the same startsAt by id (design §4.3)`; `npx tsx --test --test-name-pattern "same startsAt" backend/core-api/src/modules/disruptions/effective-view.test.ts` → falha por `AssertionError` (ids pela ordem de entrada, `…002` antes de `…001`).
+- Verde: `npx tsx --test backend/core-api/src/modules/disruptions/effective-view.test.ts` → exit 0, **28 testes, 28 pass**.
+- `npm run lint` (raiz) → exit 0. `npm run typecheck` (raiz) → exit 0.
+- `npm test --workspace backend/core-api` → exit 0: 105 testes, 53 pass, 0 fail, 47 skipped (PostgreSQL sem `TEST_DATABASE_URL`), 5 *todo* (testes pendentes da TASK-OBS-04, vindos de `main`). `npm run build` não corrido nesta sessão.
+
+### TASK-DIS-02 — contrato OpenAPI (branch `docs/disruptions-openapi`)
+
+O contrato está noutra branch; o resultado fica aqui porque este é o `validation.md` da funcionalidade.
+
+- *Rebase* sobre `main` `4630850` (sessão `S-20261210-M02`): conflito em `backend/contracts/openapi/core-api.yaml` com `accounts-access`, `network-consultation` e `observability`, resolvido por união. O `main` já tinha um `UtcInstant` sem frações de segundo (rede); ficou só esse, e os exemplos de DIS perderam o `.000` (decisão do Miguel). O código de DIS terá de escrever instantes sem milissegundos.
+- `TODO(OQ)` decididos pelo Miguel e registados no `design.md` §4.1/§4.2: filtros `lineId`/`stopId`/`tripId` casam com os alvos registados e combinam-se com E; `{disruptionId}` que não é UUID → `404`; `endsAt: null` no registo = omitido; `description: null` no `PATCH` apaga; ids repetidos ou mais de 100 numa lista → `400`. Confirmados sem mudança: `description: null` na resposta quando ausente, `notServedStopIds: []` no `PATCH` → `400`, perturbação sem alvo → `422 disruption-invalid-target`.
+- `npx @redocly/cli@2.90.0 lint backend/contracts/openapi/core-api.yaml` → exit 0, válido, 5 avisos `operation-4xx-response` (todos de operações que já estavam em `main`: `/metrics`, `/ready`, `/v1/ticket-types`, `/v1/lines`, `/v1/stops`; o `main` sozinho dá os mesmos 5).
 
 ### TASK-DIS-04 — biblioteca de eventos em `@metro/shared`
 

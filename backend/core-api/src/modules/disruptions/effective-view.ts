@@ -66,7 +66,7 @@ export interface EffectiveView {
   delayMinutes: number | null;
   /** Union of diversion and closure stops served by the trip, only when `status` is `diverted`. */
   notServedStopIds: string[];
-  /** Every disruption that affects the occurrence, ordered by `startsAt`. */
+  /** Every disruption that affects the occurrence, ordered by `startsAt`, then `id`. */
   applied: AppliedDisruption[];
 }
 
@@ -128,8 +128,11 @@ export function computeEffectiveView(
   const served = new Set(occurrence.stopIds);
   const affecting = disruptions
     .filter((d) => affects(d, occurrence, served))
-    // Array.prototype.sort is stable: equal startsAt keep the input order.
-    .sort((a, b) => toMillis(a.startsAt, 'startsAt') - toMillis(b.startsAt, 'startsAt'));
+    // Equal startsAt: by id (UUID v7, roughly registration order), so the result never depends on the query order.
+    .sort(
+      (a, b) =>
+        toMillis(a.startsAt, 'startsAt') - toMillis(b.startsAt, 'startsAt') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
 
   const applied = affecting.map(({ id, type, version }) => ({ id, type, version }));
 

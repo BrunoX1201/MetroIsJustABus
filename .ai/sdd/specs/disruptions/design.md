@@ -308,7 +308,7 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 1. Filtra as perturbações que afetam a ocorrência (FD-02): alvo viagem = `scheduleId` (horário recorrente, §3), alvo linha = `lineId`, encerramento com paragem em `stopIds`; um desvio só se pelo menos uma das suas `notServedStopIds` estiver em `stopIds` (R-05); e `startsAt ≤ departureAt < min(endsAt, endedAt)`. `stopIds` é o percurso do plano aplicável à ocorrência, que o endpoint da viagem passa (DD-13).
 2. Estado = o de maior precedência: `cancellation` → `cancelled`; `diversion` ou `closure` → `diverted`; `delay` → `delayed`; nenhuma → `scheduled`.
 3. `delayMinutes` = máximo dos atrasos, só se o estado for `delayed`; `notServedStopIds` = união das paragens não servidas dos desvios e das paragens encerradas, **limitada às que a viagem serve** (`stopIds`), só se o estado for `diverted`.
-4. `applied` = todas as perturbações filtradas em 1, ordenadas por `startsAt`.
+4. `applied` = todas as perturbações filtradas em 1, ordenadas por `startsAt` e, em empate, por `id` (decisão do Miguel, 10/12).
 
 `effectiveFor()` faz uma única consulta para todas as ocorrências pedidas (perturbações cujos alvos tocam as viagens, linhas ou paragens e cujo intervalo efetivo intersecta `[min(departureAt), max(departureAt)]`) e aplica a função a cada uma.
 
