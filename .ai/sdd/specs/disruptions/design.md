@@ -36,7 +36,7 @@ Cada elemento serve um REQ ou uma DD; não há componentes novos fora do Core, d
 | `core-api`, módulo `outbox` | `outbox.add(tx, event)` e o *relay* que publica no RabbitMQ (DD-07). Outras funcionalidades do Core podem reutilizá-lo. | Novo |
 | `@metro/shared/events` | Tipos do envelope, `createEvent()`, ligação AMQP, `publish()` com *publisher confirms* e `consume()` com *ack* manual e *dead-letter* (o `consume` é usado por `notifications`). | Novo (P-F1 cria o workspace, PR #17) |
 | `core-api`, módulo `network` (David) | Exporta funções de leitura da rede de que este módulo precisa (§4.3). Chama `disruptionsService.effectiveFor()` no endpoint da viagem e, se aceitar o REQ-DIS-16, nas listas de viagens de uma linha e de uma paragem. | Alterado por `network-consultation` (combinar, OQ-3) |
-| `core-api`, plataforma (David) | `config.ts`, pool `pg`, `withTransaction`, `node-pg-migrate`, `http/problem.ts`. | Usada, não criada aqui |
+| `core-api`, plataforma (David) | `config.ts`, pool `pg`, `withTransaction`, `node-pg-migrate`; erros com `sendProblem` de `@metro/shared/problem` (ADR-0012), em vez de um `http/problem.ts` do Core. | Usada, não criada aqui |
 | `@metro/shared/auth` e `audit` (Bruno) | `requireRole('staff')`, `optionalAuth()`, `signTestToken` (contrato `auth-token.md`, aceite no PR #25); `audit.record(tx, …)` e tabela `audit_log` (DV-10). | Usados, não criados aqui |
 | PostgreSQL `metro_core` | Tabelas de §3. | Novas tabelas |
 | RabbitMQ | *Exchange* `metro.events` (*topic*). | Passa a ser usado |
