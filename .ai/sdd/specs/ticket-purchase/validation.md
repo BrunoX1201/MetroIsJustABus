@@ -1,17 +1,18 @@
 # Validação — Aquisição de bilhetes (`ticket-purchase`)
 
 **Requisitos do projeto cobertos:** FR-9 (catálogo para o passageiro), FR-10, FR-11; NFR-3 (compra), NFR-7 · **Data:** 2026-12-10 (PL7)
-**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI, PR #40) validada pelo lint, à espera de revisão humana. TASK-TP-03 (infraestrutura do `core-api`) implementada com testes, à espera de revisão. Ainda não há testes de aceitação.
+**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI) com merge no PR #40. TASK-TP-03 (infraestrutura do `core-api`, PR #42) e TASK-TP-04 (migração `001_ticketing.sql`) implementadas com testes, à espera de revisão. Ainda não há testes de aceitação.
 
 ## Âmbito e rastreabilidade
 
 Cenário(s) completo(s) selecionado(s): o alvo mínimo de `tasks.md`, **AC-02, AC-03 e AC-06** com PostgreSQL real. A API emite um bilhete, mostra-o na carteira e devolve o mesmo resultado no retry; dois pedidos simultâneos com a mesma chave emitem um só bilhete.
-Tarefas concluídas: TASK-TP-01. Em revisão: TASK-TP-02 e TASK-TP-03. Trabalho por fazer: TASK-TP-04 a TASK-TP-16.
+Tarefas concluídas: TASK-TP-01 e TASK-TP-02. Em revisão: TASK-TP-03 e TASK-TP-04. Trabalho por fazer: TASK-TP-05 a TASK-TP-16.
 
 | Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
 |---|---|---|---|---|
-| REQ-TP-01…12 / contrato dos 4 endpoints | TASK-TP-02 | `backend/contracts/openapi/core-api.yaml` | lint OpenAPI (Redocly 2.89.0) | Pass (0 erros, 1 aviso justificado); revisão humana por fazer |
+| REQ-TP-01…12 / contrato dos 4 endpoints | TASK-TP-02 | `backend/contracts/openapi/core-api.yaml` | lint OpenAPI (Redocly 2.89.0) | Pass (0 erros, 1 aviso justificado); merge no PR #40 |
 | REQ-TP-09; DD-04, DD-06 / infraestrutura | TASK-TP-03 | `backend/core-api/src/config.ts`, `src/infra/db.ts`, `src/index.ts` | `src/config.test.ts`, `src/infra/db.test.ts`, `src/index.test.ts`, `test/integration/db.integration.test.ts` (15 testes) | Pass (local, com PostgreSQL real) |
+| REQ-TP-01, 03, 04, 10, 12; FD-03, FD-05, FD-09 / esquema e *seed* | TASK-TP-04 | `backend/core-api/migrations/001_ticketing.sql` | `test/integration/ticketing.migration.test.ts` (8 testes) | Pass (local, com PostgreSQL real) |
 | REQ-TP-02, 03, 07, 10 / AC-02 | TASK-TP-08, TP-09 | — | — | Not run |
 | REQ-TP-04 / AC-03 | TASK-TP-08 | — | — | Not run |
 | REQ-TP-06 / AC-06 | TASK-TP-10 | — | — | Not run |
@@ -69,6 +70,23 @@ Testes primeiro: escreveram-se os 4 ficheiros de teste e criaram-se *stubs* só 
 
 Escolhas que o revisor deve confirmar: os *timeouts* de 5 s nas instruções (o `design.md` §6 diz "configurado", sem valor) e a lista de erros que `isConnectionError` trata como ligação (o `statement_timeout`, SQLSTATE 57014, **não** conta como ligação, por isso não dá `503`). O `pool` ainda não é criado no `index.ts`: quem o liga às rotas é a TASK-TP-07.
 
+### TASK-TP-04 — migração `001_ticketing.sql` (branch `feature/ticket-purchase-migration`, empilhado sobre o PR #42)
+
+O que foi feito: as tabelas `ticket_types`, `ticket_purchases` e `tickets`, com as restrições de `design.md` §2 e do ciclo de vida da DV-01 (FD-09: `status` só `issued`/`active`/`exhausted`). Também o índice da carteira e o *seed* FD-03 (3 tipos, valores fictícios iguais aos da demo). A secção `Down` serve só para dev: em produção, o *rollback* nunca corre migrações `down` (ADR-0010).
+
+Testes primeiro. O teste corre a migração com o *runner* do `node-pg-migrate` num *schema* novo (`tp04_<uuid>`) e apaga-o no fim, por isso não depende do estado da base de testes. O *stub* da migração tinha só as colunas, sem restrições nem *seed*.
+
+- Pré-requisitos: `docker compose up -d --wait postgres`; `TEST_DATABASE_URL=postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core`.
+- Comando inicial: `npx tsx --conditions=development --test backend/core-api/test/integration/ticketing.migration.test.ts`
+  Resultado: exit 1; 8 testes, **3 pass e 5 fail, todos por `AssertionError`** ("Missing expected rejection" no `unique_violation` e nos `check_violation`; *seed* vazio no teste do FD-03). Passaram, contra o *stub*, o teste das tabelas e os dois controlos positivos (inserções válidas), que servem para provar que as rejeições vêm das restrições e não de dados mal preparados.
+- Primeira execução com a migração real: exit 1, 8 fail. Causa no **código**: `error: check constraint "tickets_journeys_used_check" already exists` (42710). O `CHECK` da coluna `journeys_used` recebe automaticamente esse nome, e uma restrição nomeada usava-o também. A restrição nomeada passou a `tickets_journeys_within_limit_check`. Essa execução deixou um *schema* `tp04_*` por apagar, porque o `after()` só limpava se o `before()` tivesse aberto o cliente. A limpeza passou a abrir um cliente próprio (sem mudar nenhuma asserção), e o *schema* foi apagado à mão.
+- Comando final: o mesmo, exit 0, **8/8 pass**. No fim não ficou nenhum *schema* `tp04_*`.
+- `npm run lint`, `npm run typecheck`, `npm test` e `npm run build` (raiz): exit 0. Com PostgreSQL: `core-api` 26/26 pass. Sem `TEST_DATABASE_URL`: 14 pass e 12 skipped.
+- Condição de conclusão: `DATABASE_URL=postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core npm run migrate --workspace backend/core-api -- up` → exit 0, "Migrations complete!". Criou `ticket_types`, `ticket_purchases` e `tickets`, e o `ticket_types` tem `single|200`, `day|550` e `monthly|3000`. A base local não estava totalmente vazia: tinha só a tabela `pgmigrations`, vazia, deixada pela tentativa da TP-03. Um segundo `up` responde "No migrations to run!"; `down` remove as 3 tabelas e um novo `up` volta a criá-las.
+- Os critérios de `unique_violation` (mesmo `(passenger_id, idempotency_key)`) e de `check_violation` (`status = 'expired'`) estão cobertos pelos testes acima.
+
+Acréscimos ao `design.md` §2 que o revisor deve confirmar: `NOT NULL` e valores por omissão (`on_sale = true`, `version = 1`, `status = 'issued'`, `journeys_used = 0`, `created_at`/`updated_at = now()`); `CHECK` de montante ≥ 0 em `ticket_purchases.amount_cents` e `tickets.price_paid_cents`; em `tickets`, o mesmo `CHECK` de `validity_kind`/`journeys`/`duration_minutes` de `ticket_types`; nomes explícitos nas restrições; os IDs fixos do *seed* são os mesmos dos exemplos do OpenAPI (`01938a52-7c00-7000-8000-00000000000{1,2,3}`). O `backend/Dockerfile` ainda não copia a pasta `migrations/`: isso é da TASK-TP-13 (`MIGRATE_ON_START`).
+
 ### Testes de aceitação (TASK-TP-05)
 
 - Comando inicial: por executar (TASK-TP-05).
@@ -77,7 +95,7 @@ Escolhas que o revisor deve confirmar: os *timeouts* de 5 s nas instruções (o 
 ## Uso de IA e decisões humanas
 
 - Ferramenta/modelo e instrução representativa: Claude Code (desktop) / Claude Opus 5.5, sessão `S-20261210-02`. Instrução: "diz-me qual é a próxima TASK-TP por fazer (respeitando as dependências) e o que bloqueia. Uma tarefa por PR, testes primeiro […], e regista os resultados reais no validation.md."
-- Revisão humana e decisões: o Bruno decidiu que, por regra, o agente pára antes do commit (como o prompt 5 do guia); na TASK-TP-02 pediu depois ao agente que fizesse o commit e abrisse o PR #40. Na TASK-TP-03 decidiu o desvio do `AUTH_JWT_SECRET` descrito acima (sessão `S-20261210-03`). Antes de escrever, o agente não tinha lido o guia `2026-12-05-fluxo-spec-agente.md` nem o *steering*; o Bruno perguntou se o tinha feito e o agente leu-os, o que corrigiu o nome do branch (`feature/…`) e o fluxo de commit.
+- Revisão humana e decisões: o Bruno decidiu que, por regra, o agente pára antes do commit (como o prompt 5 do guia); na TASK-TP-02 pediu depois ao agente que fizesse o commit e abrisse o PR #40. Na TASK-TP-03 decidiu o desvio do `AUTH_JWT_SECRET` descrito acima (sessão `S-20261210-03`). TASK-TP-04: sessão `S-20261210-04`, sem decisões novas. Antes de escrever, o agente não tinha lido o guia `2026-12-05-fluxo-spec-agente.md` nem o *steering*; o Bruno perguntou se o tinha feito e o agente leu-os, o que corrigiu o nome do branch (`feature/…`) e o fluxo de commit.
 - Alterações aos artefactos do PL6: nenhuma.
 
 ## Limitações e reflexão
