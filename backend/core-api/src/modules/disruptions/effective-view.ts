@@ -70,24 +70,88 @@ export interface EffectiveView {
   applied: AppliedDisruption[];
 }
 
-// Red stub (TASK-DIS-08 step 1): signatures only, deliberately wrong results.
+function toMillis(instant: string, field: string): number {
+  const ms = Date.parse(instant);
+  if (Number.isNaN(ms)) throw new RangeError(`Invalid instant in ${field}: ${instant}`);
+  return ms;
+}
+
+/**
+ * FD-06: `ended` if `endedAt` is set; else `expired` if `endsAt <= now`;
+ * else `scheduled` if `startsAt > now`; else `active`.
+ */
 export function computeDisruptionStatus(disruption: DisruptionInterval, now: Date): DisruptionStatus {
-  void disruption;
-  void now;
+  if (disruption.endedAt !== null) return 'ended';
+  const nowMs = now.getTime();
+  if (disruption.endsAt !== null && toMillis(disruption.endsAt, 'endsAt') <= nowMs) return 'expired';
+  if (toMillis(disruption.startsAt, 'startsAt') > nowMs) return 'scheduled';
   return 'active';
 }
 
+/** FD-04: effective interval `[startsAt, min(endsAt, endedAt))`; missing ends count as infinity. */
 export function isWithinEffectiveInterval(disruption: DisruptionInterval, instant: string): boolean {
-  void disruption;
-  void instant;
-  return false;
+  const t = toMillis(instant, 'instant');
+  if (t < toMillis(disruption.startsAt, 'startsAt')) return false;
+  if (disruption.endsAt !== null && t >= toMillis(disruption.endsAt, 'endsAt')) return false;
+  if (disruption.endedAt !== null && t >= toMillis(disruption.endedAt, 'endedAt')) return false;
+  return true;
 }
 
+/** FD-02: does the disruption affect this occurrence (targets, route and departure)? */
+function affects(d: DisruptionForView, occurrence: TripOccurrence, served: ReadonlySet<string>): boolean {
+  if (!isWithinEffectiveInterval(d, occurrence.departureAt)) return false;
+  switch (d.type) {
+    case 'closure':
+      return d.targets.stopIds.some((stopId) => served.has(stopId));
+    case 'diversion':
+      return targetsScheduleOrLine(d, occurrence) && d.effect.notServedStopIds.some((stopId) => served.has(stopId));
+    case 'delay':
+    case 'cancellation':
+      return targetsScheduleOrLine(d, occurrence);
+  }
+}
+
+function targetsScheduleOrLine(d: DisruptionForView, occurrence: TripOccurrence): boolean {
+  return d.targets.tripIds.includes(occurrence.scheduleId) || d.targets.lineIds.includes(occurrence.lineId);
+}
+
+/**
+ * Effective view of one occurrence (FD-03, design §5.4): the highest-precedence status among the
+ * disruptions that affect it (`cancelled` > `diverted` > `delayed` > `scheduled`; closure counts as
+ * `diverted`), the largest delay when `delayed`, and the not served stops (diversions and closures,
+ * limited to the stops the occurrence serves) when `diverted`. The original plan is not changed.
+ */
 export function computeEffectiveView(
   occurrence: TripOccurrence,
   disruptions: readonly DisruptionForView[],
 ): EffectiveView {
-  void occurrence;
-  void disruptions;
-  return { status: 'scheduled', delayMinutes: null, notServedStopIds: [], applied: [] };
+  const served = new Set(occurrence.stopIds);
+  const affecting = disruptions
+    .filter((d) => affects(d, occurrence, served))
+    // Array.prototype.sort is stable: equal startsAt keep the input order.
+    .sort((a, b) => toMillis(a.startsAt, 'startsAt') - toMillis(b.startsAt, 'startsAt'));
+
+  const applied = affecting.map(({ id, type, version }) => ({ id, type, version }));
+
+  if (affecting.some((d) => d.type === 'cancellation')) {
+    return { status: 'cancelled', delayMinutes: null, notServedStopIds: [], applied };
+  }
+
+  const notServed = new Set<string>();
+  for (const d of affecting) {
+    if (d.type === 'diversion') d.effect.notServedStopIds.forEach((stopId) => notServed.add(stopId));
+    if (d.type === 'closure') d.targets.stopIds.forEach((stopId) => notServed.add(stopId));
+  }
+  if (affecting.some((d) => d.type === 'diversion' || d.type === 'closure')) {
+    // Limited to the stops the occurrence serves, listed in route order (FD-03, R-05).
+    const notServedStopIds = [...served].filter((stopId) => notServed.has(stopId));
+    return { status: 'diverted', delayMinutes: null, notServedStopIds, applied };
+  }
+
+  const delays = affecting.flatMap((d) => (d.type === 'delay' ? [d.effect.delayMinutes] : []));
+  if (delays.length > 0) {
+    return { status: 'delayed', delayMinutes: Math.max(...delays), notServedStopIds: [], applied };
+  }
+
+  return { status: 'scheduled', delayMinutes: null, notServedStopIds: [], applied };
 }
