@@ -82,6 +82,8 @@ Com vários alvos, faz-se a união, sem repetidos.
 
 Num desvio de uma linha, as viagens que não passam em nenhuma paragem não servida (outro sentido ou outra variante do percurso, `line_stops.direction` e `pattern_no` no `network-model.md`) não são afetadas e não entram em `tripIds` (R-05 de `disruptions`).
 
+**Percurso de cada ocorrência** (DD-13 de `disruptions`): "servir uma paragem" (desvio e encerramento) avalia-se no percurso do plano aplicável a cada ocorrência no intervalo efetivo, pela regra do `network-model.md` (plano persistido vigente; senão, a versão publicada com maior `effective_from` ≤ data de serviço), com as versões publicadas no instante da operação. Uma viagem entra em `tripIds` se pelo menos uma das suas ocorrências cumprir a regra. Uma publicação de horário posterior não altera um evento já gravado nem gera eventos novos; o evento seguinte da perturbação usa o plano novo.
+
 **Em `disruption.ended`**, `affected` é o da versão anterior, calculado **sem** `endedAt`. Terminar encolhe o intervalo efetivo, mas são precisamente as viagens que deixam de ser afetadas que interessam a quem recebe o aviso do fim.
 
 ## Transporte

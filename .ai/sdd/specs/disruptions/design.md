@@ -1,9 +1,9 @@
 # Design preliminar — Perturbações da operação (`disruptions`)
 
-**Requisitos do projeto cobertos:** FR-4, FR-6, FR-7, FR-8 · **Estado:** preliminar (PL6) · 2026-12-07; decisões da revisão (`review.md`, R-01 a R-16) aplicadas a 2026-12-09
+**Requisitos do projeto cobertos:** FR-4, FR-6, FR-7, FR-8 · **Estado:** preliminar (PL6) · 2026-12-07; decisões da revisão (`review.md`, R-01 a R-16) aplicadas a 2026-12-09; R-17 a R-19 (revisão do PR #41) a 2026-12-10
 Deriva de `requirements.md` desta pasta, de `.ai/steering/` e dos contratos em `backend/contracts/` (evento de perturbação, em `main` desde o PR #18). Decisões novas de desenho: **DD-xx**; as decisões funcionais **FD-xx** estão em `requirements.md` §5.2.
 
-**Contratos de que depende:** `auth-token.md` (Bruno, aceite no PR #25, já em `main`) e `network-model.md` (David, PR #20, ainda não em `main`). Onde este design precisa do `network-model.md`, usa os nomes desse PR ou do plano da equipa e marca a dependência. Se esses contratos escolherem outros nomes, muda este design, não o contrato deles.
+**Contratos de que depende:** `auth-token.md` (Bruno, aceite no PR #25, já em `main`) e `network-model.md` (David, aceite no PR #20, já em `main`). Onde este design precisa do `network-model.md`, usa os nomes desse contrato e marca a dependência. Se esses contratos escolherem outros nomes, muda este design, não o contrato deles.
 
 ## 1. Mapeamento requisito → design
 
@@ -17,9 +17,9 @@ Deriva de `requirements.md` desta pasta, de `.ai/steering/` e dos contratos em `
 | REQ-DIS-06 | §3 `disruption_operations`; DD-02 |
 | REQ-DIS-07 | §2 `requireRole('staff')` / `optionalAuth()` (contrato `auth-token.md`) |
 | REQ-DIS-08 | §5.1 transação única: perturbação + `audit.record` + `outbox.add`; DD-10 (teste de falha) |
-| REQ-DIS-09 | §5.2 expansão dos alvos (DD-06); contrato `backend/contracts/events/` |
+| REQ-DIS-09 | §5.2 expansão dos alvos (DD-06, DD-13); contrato `backend/contracts/events/` |
 | REQ-DIS-10 | §3 `outbox_events`; §5.3 *relay*; DD-07, DD-08 |
-| REQ-DIS-11 | §5.4 vista efetiva; DD-05; função `effectiveFor` chamada por `network-consultation` |
+| REQ-DIS-11 | §5.4 vista efetiva; DD-05, DD-13; função `effectiveFor` chamada por `network-consultation` |
 | REQ-DIS-12 | §4 `GET /v1/disruptions`, `GET /v1/disruptions/{id}` |
 | REQ-DIS-13 | DD-11 (histórico pelo `audit_log`) |
 | REQ-DIS-14 | §2 `frontend`, página "Perturbações" (pessoal) |
@@ -67,8 +67,8 @@ backend/core-api/migrations/
   <timestamp>_disruptions.sql  # tabelas de §3 (nome com timestamp, plano da equipa)
   <timestamp>_outbox.sql
 backend/core-api/test/integration/
-  disruptions.acceptance.test.ts   # AC-01..AC-12, AC-20, AC-21, AC-24, AC-27..AC-33
-  disruptions.effective.test.ts    # AC-13..AC-19, AC-34 (pela função exportada e pelo endpoint da viagem)
+  disruptions.acceptance.test.ts   # AC-01..AC-12, AC-20, AC-21, AC-24, AC-27..AC-33, AC-36
+  disruptions.effective.test.ts    # AC-13..AC-19, AC-34, AC-37 (pela função exportada e pelo endpoint da viagem)
   outbox.relay.test.ts             # AC-22, AC-23
   disruption-events.contract.test.ts # eventos gerados validam contra backend/contracts/events (ajv)
 backend/contracts/openapi/core-api.yaml  # paths de §4 (contract-first)
@@ -151,7 +151,7 @@ Caminhos como o browser os usa (`/api/v1/...`); o Core monta `/v1/...`.
 
 ```jsonc
 // POST /api/v1/disruptions  — Authorization: Bearer <staff>, Idempotency-Key: <8–128 [A-Za-z0-9_-]>
-{ "type": "delay", "lineIds": ["…"], "tripIds": [], "stopIds": [],
+{ "type": "delay", "lineIds": ["…"], "tripIds": [], "stopIds": [],   // tripIds: UUIDs de horários recorrentes (FD-02)
   "startsAt": "2026-12-09T07:00:00Z", "endsAt": "2026-12-09T10:00:00Z",
   "delayMinutes": 10, "description": "Trânsito condicionado por obras." }
 // diversion: "notServedStopIds": ["…"] (pelo menos 1); cancellation/closure: sem campos de efeito
@@ -203,31 +203,41 @@ Repetição com a mesma chave: mesmo código e corpo da resposta original, com `
 
 ### 4.3. Interface interna com `network-consultation` (a combinar, OQ-3)
 
-Proposta, para combinar com o David e fixar no ADR-0006 ou neste ficheiro. `db` é o cliente da transação em curso ou o *pool*.
+Proposta, para combinar com o David e fixar no ADR-0006 ou neste ficheiro. O David concorda com a estrutura (PR #41, 2026-12-10); a semântica das versões do percurso é a da DD-13. `db` é o cliente da transação em curso ou o *pool*.
 
 ```ts
 // exportado por modules/network (David) — leitura apenas
 networkService.findLines(db, ids)  → { id, code }[]
 networkService.findStops(db, ids)  → { id, name }[]
 // "horário" = horário recorrente; id = schedule_versions.schedule_id (PR #20)
-// etiquetas e stopIds vêm da versão publicada em vigor no instante da operação (contrato do evento)
-networkService.findTrips(db, scheduleIds) → { id, lineId, dayType, departureLocalTime, dayOffset, finalDestination, stopIds }[]
+// etiquetas: da versão publicada em vigor no instante da operação (contrato do evento)
+networkService.findTrips(db, scheduleIds) → { id, lineId, dayType, departureLocalTime, dayOffset, finalDestination }[]
 //   departureLocalTime 'HH:MM:SS' < 24:00:00 e dayOffset ≥ 0: da primeira passagem da versão (DV-11)
-networkService.lineStopIds(db, lineId) → uuid[]                 // ordem da linha
+networkService.lineStopIds(db, lineId) → uuid[]                 // ordem da linha (validação FD-01)
 networkService.tripsOfLine(db, lineId) → uuid[]                 // scheduleIds da linha
 networkService.tripsServingStop(db, stopId) → { scheduleId, lineId }[]
-networkService.occurrences(db, scheduleIds, from, to) → { scheduleId, serviceDate, departureAt }[]
-//   partida em UTC (DV-11); só leituras: inclui planos não materializados, sem criar trips (network-model.md)
+//   candidatos: horários com alguma versão publicada ou plano persistido que serve a paragem; o filtro final é o da DD-13
+networkService.occurrences(db, scheduleIds, from, to) → { scheduleId, serviceDate, departureAt, stopIds }[]
+//   partida em UTC (DV-11); stopIds = percurso do plano aplicável à ocorrência (DD-13);
+//   só leituras: inclui planos não materializados, sem criar trips (network-model.md)
+networkService.routesInInterval(db, scheduleIds, from, to | null) → { scheduleId, stopIds }[]
+//   um item por percurso distinto dos planos aplicáveis a alguma data de serviço de [from, to) (to null = sem fim):
+//   versões publicadas no instante da chamada e planos persistidos (DD-13); usado quando o intervalo não se enumera
 
 // exportado por modules/disruptions (Miguel) — chamado pelo endpoint da viagem
 disruptionsService.effectiveFor(db, plans: { scheduleId, tripId: uuid | null, lineId, serviceDate, departureAt, stopIds }[])
   → Map<`${scheduleId}|${serviceDate}`, EffectiveView>
 //   tripId = trips.id se o plano estiver materializado, null numa previsão; não entra no cálculo (FD-02 usa scheduleId)
+//   stopIds = percurso do plano que o endpoint mostra para essa ocorrência (o mesmo da DD-13)
 // EffectiveView = { status: 'scheduled'|'delayed'|'diverted'|'cancelled', delayMinutes: number|null,
 //                   notServedStopIds: uuid[], applied: { id, type, version }[] }
 ```
 
+A `routesInInterval` é a única função nova em relação à proposta que o David viu no PR #41; entra na TASK-DIS-03. O `stopIds` saiu de `findTrips`, porque o percurso depende da data de serviço (DD-13).
+
 Até a função real existir, o David usa uma versão que devolve sempre `{status:'scheduled', delayMinutes:null, notServedStopIds:[], applied:[]}` (FD-09). As horas previstas (planeada + atraso) calcula-as o endpoint da viagem a partir de `delayMinutes`.
+
+**Divisão do trabalho (R-19):** `disruptions` implementa `effectiveFor()` (TASK-DIS-08, TASK-DIS-11); `network-consultation` liga-a ao endpoint da viagem, às listas (REQ-DIS-16) e à página da viagem. O teste "Consulta da operação" da §9.1 e o AC-26 validam-se em conjunto (TASK-DIS-12, TASK-DIS-16), sem duplicar a NET-20.
 
 ## 5. Fluxos
 
@@ -271,9 +281,14 @@ Segue a tabela do contrato (`backend/contracts/events/README.md`). Para uma linh
 - sem fim (`b` infinito) ou `b − a ≥ 8 dias`: `tripIds` = todas as viagens de L (todos os tipos de dia aparecem num intervalo assim);
 - senão: `networkService.occurrences(viagens de L, a, b)` e ficam as viagens com pelo menos uma ocorrência.
 
-O encerramento de uma paragem S usa `tripsServingStop(S)` com o mesmo critério. O cálculo corre dentro da transação, com o plano desse momento.
+O encerramento de uma paragem S parte dos candidatos de `tripsServingStop(S)`, com o mesmo critério. O cálculo corre dentro da transação, com o plano desse momento.
 
-**Desvio (R-05):** às viagens obtidas acima só ficam as que servem pelo menos uma das `notServedStopIds` (pelos `stopIds` de `findTrips`). Os percursos de uma linha diferem por sentido e por variante (`line_stops.direction`, `pattern_no` no `network-model.md`). O contrato do evento ("Expansão dos alvos") já tem esta regra (OQ-6, resolvida).
+**Percurso de cada ocorrência (DD-13):** quando a regra depende das paragens servidas (encerramento e desvio), um horário só entra se uma ocorrência sua no intervalo servir a paragem **no percurso do plano aplicável a essa ocorrência**:
+
+- intervalo com fim e `b − a < 8 dias`: pelos `stopIds` de cada ocorrência de `occurrences(…, a, b)`;
+- sem fim ou `b − a ≥ 8 dias`: pelos percursos de `routesInInterval(…, a, b)`.
+
+**Desvio (R-05):** às viagens obtidas acima só ficam as que, segundo esse percurso, servem pelo menos uma das `notServedStopIds`. Os percursos de uma linha diferem por sentido e por variante (`line_stops.direction`, `pattern_no` no `network-model.md`) e podem mudar com uma versão nova do horário. O contrato do evento ("Expansão dos alvos") já tem esta regra (OQ-6, resolvida). Nas regras sem condição de paragem (atraso e cancelamento), "todas as paragens de L/T" em `stopIds` é a união desses percursos.
 
 ### 5.3. *Relay* do *outbox* (DD-07)
 
@@ -290,7 +305,7 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 
 `effective-view.ts` é uma função pura `computeEffectiveView(occurrence, disruptions)`:
 
-1. Filtra as perturbações que afetam a ocorrência (FD-02): alvo viagem = `scheduleId` (horário recorrente, §3), alvo linha = `lineId`, encerramento com paragem em `stopIds`; um desvio só se pelo menos uma das suas `notServedStopIds` estiver em `stopIds` (R-05); e `startsAt ≤ departureAt < min(endsAt, endedAt)`.
+1. Filtra as perturbações que afetam a ocorrência (FD-02): alvo viagem = `scheduleId` (horário recorrente, §3), alvo linha = `lineId`, encerramento com paragem em `stopIds`; um desvio só se pelo menos uma das suas `notServedStopIds` estiver em `stopIds` (R-05); e `startsAt ≤ departureAt < min(endsAt, endedAt)`. `stopIds` é o percurso do plano aplicável à ocorrência, que o endpoint da viagem passa (DD-13).
 2. Estado = o de maior precedência: `cancellation` → `cancelled`; `diversion` ou `closure` → `diverted`; `delay` → `delayed`; nenhuma → `scheduled`.
 3. `delayMinutes` = máximo dos atrasos, só se o estado for `delayed`; `notServedStopIds` = união das paragens não servidas dos desvios e das paragens encerradas, **limitada às que a viagem serve** (`stopIds`), só se o estado for `diverted`.
 4. `applied` = todas as perturbações filtradas em 1, ordenadas por `startsAt`.
@@ -313,8 +328,9 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 | DD-10 | AC-21 força a falha com um *trigger* temporário no PostgreSQL de teste que rejeita `INSERT` em `outbox_events`. | Duplo do repositório do *outbox* | Usa a BD e a transação reais (PL7: não só *mocks*). |
 | DD-11 | Histórico das versões pelo `audit_log`: o estado novo (`after`) é o corpo `Disruption` completo da resposta (R-08); os alvos são substituídos na alteração (justificação face às convenções em §3, R-09). | Tabela `disruption_versions`; *soft deletion* dos alvos (`removed_at`) | DV-10 já grava o estado novo; evita duplicar. Cumpre REQ-DIS-13 (AC-24). |
 | DD-12 | Testes de integração com PostgreSQL e RabbitMQ reais (`TEST_DATABASE_URL`, `TEST_AMQP_URL`, PR #17). | Testcontainers; *mocks* | Igual a `ticket-purchase` DD-06; o CI já os fornece. |
+| DD-13 | **Percurso de uma ocorrência (R-18).** "Uma ocorrência serve a paragem S" avalia-se sempre no percurso do plano aplicável a essa ocorrência, pela regra do `network-model.md`: o plano persistido vigente do par `(scheduleId, serviceDate)`; sem ele, a versão publicada com maior `effective_from` ≤ `serviceDate`. A **expansão** (§5.2) usa esse percurso com as versões publicadas no instante da operação: por ocorrência num intervalo curto, pela união dos percursos aplicáveis a alguma data do intervalo num intervalo aberto ou ≥ 8 dias. A **vista efetiva** (§5.4) usa o percurso que o endpoint da viagem mostra para a ocorrência, na leitura. No instante da operação, as duas dão o mesmo resultado para a mesma ocorrência (AC-37). **Publicação posterior:** o evento é um retrato do instante em que é gravado (contrato do evento) e não é recalculado; a vista efetiva passa a seguir o plano novo, como a página da viagem. Uma publicação de horário não gera eventos de perturbação (DV-09); o evento seguinte da perturbação (`updated`, `ended`) já usa o plano novo. | Usar sempre a versão em vigor no instante da operação (`findTrips`); recalcular o `affected` quando há uma publicação | A primeira dá resultados diferentes na consulta e no evento quando uma versão futura muda o percurso dentro do intervalo (o caso do R-18). A segunda cria eventos sem operação do pessoal, fora da DV-09 e do contrato. |
 
-Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (§4.3, combinar com o David), OQ-4 (ADR-0003, 0005, 0006, 0009), OQ-5 (listas por linha e paragem, REQ-DIS-16), OQ-6 (resolvida: contrato do evento com a regra do desvio, §5.2).
+Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (§4.3: estrutura aceite pelo David; falta aprovar as assinaturas, com a `routesInInterval` e a DD-13), OQ-4 (só falta o ADR-0009; 0003, 0005 e 0006 aceites), OQ-5 (resolvida: aceite como *Should*; falta a representação HTTP), OQ-6 (resolvida: contrato do evento com a regra do desvio, §5.2).
 
 ## 7. Falhas, segurança e consistência
 
@@ -334,8 +350,8 @@ Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em
 
 | AC | Tipo de teste | Onde |
 |---|---|---|
-| AC-01..AC-12, AC-20, AC-21, AC-24, AC-27..AC-33 | Integração HTTP com PostgreSQL real (Express na porta 0). AC-27 e AC-28: dois pedidos lançados com `Promise.all`, repetidos 20 vezes seguidas | `disruptions.acceptance.test.ts` |
-| AC-13..AC-19, AC-34 | Unitário (função pura) **e** integração pela função `effectiveFor()` **e** pelo *endpoint* HTTP da viagem (AC-13, AC-19; TASK-DIS-12, alvo mínimo, R-02) | `effective-view.test.ts`, `disruptions.effective.test.ts` |
+| AC-01..AC-12, AC-20, AC-21, AC-24, AC-27..AC-33, AC-36 | Integração HTTP com PostgreSQL real (Express na porta 0). AC-27 e AC-28: dois pedidos lançados com `Promise.all`, repetidos 20 vezes seguidas | `disruptions.acceptance.test.ts` |
+| AC-13..AC-19, AC-34, AC-37 | Unitário (função pura) **e** integração pela função `effectiveFor()` **e** pelo *endpoint* HTTP da viagem (AC-13, AC-19; TASK-DIS-12, alvo mínimo, R-02) | `effective-view.test.ts`, `disruptions.effective.test.ts` |
 | AC-35 | Integração pelos *endpoints* das listas do David, se o REQ-DIS-16 for aceite | testes de `network-consultation` |
 | AC-22, AC-23 | Integração com PostgreSQL e RabbitMQ reais. AC-23 (R-13): o *relay* usa sempre o **mesmo** `AMQP_URL`; o teste para e volta a arrancar o RabbitMQ de teste (ou um *proxy* TCP que o próprio teste controla, entre o *relay* e o *broker*), regista enquanto está parado e espera pela publicação com *timeout* explícito, sem `sleep` fixo | `outbox.relay.test.ts` |
 | Contrato do evento | Os 3 eventos gerados validam com `ajv` contra `backend/contracts/events/*.schema.json`; os exemplos do contrato também | `disruption-events.contract.test.ts` |
