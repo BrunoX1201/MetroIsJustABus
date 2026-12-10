@@ -1,6 +1,8 @@
 /**
  * notification-service configuration, read once at startup (TASK-NOT-03; design §9).
- * DATABASE_URL, AMQP_URL and AUTH_JWT_SECRET are required: the service does not start without them.
+ * DATABASE_URL, the broker URL and AUTH_JWT_SECRET are required: the service does not start without them.
+ * The broker URL is RABBITMQ_URL (the name the production compose already uses, deploy/prod) or
+ * AMQP_URL (the name in design §9).
  */
 export interface Config {
   port: number;
@@ -18,7 +20,7 @@ export class ConfigError extends Error {
 
 type Env = Record<string, string | undefined>;
 
-const REQUIRED = ['DATABASE_URL', 'AMQP_URL', 'AUTH_JWT_SECRET'] as const;
+const REQUIRED = ['DATABASE_URL', 'AUTH_JWT_SECRET'] as const;
 
 function readPort(value: string | undefined): number {
   if (value === undefined || value.trim() === '') return 3003;
@@ -38,7 +40,9 @@ function readBoolean(name: string, value: string | undefined, fallback: boolean)
 }
 
 export function loadConfig(env: Env = process.env): Config {
-  const missing = REQUIRED.filter((name) => !env[name]?.trim());
+  const missing: string[] = REQUIRED.filter((name) => !env[name]?.trim());
+  const amqpUrl = env.RABBITMQ_URL?.trim() || env.AMQP_URL?.trim();
+  if (!amqpUrl) missing.splice(1, 0, 'RABBITMQ_URL (or AMQP_URL)');
   if (missing.length > 0) {
     throw new ConfigError(`Missing required environment variable(s): ${missing.join(', ')}`);
   }
@@ -52,7 +56,7 @@ export function loadConfig(env: Env = process.env): Config {
     port: readPort(env.PORT),
     host: env.HOST?.trim() || '127.0.0.1',
     databaseUrl: env.DATABASE_URL!.trim(),
-    amqpUrl: env.AMQP_URL!.trim(),
+    amqpUrl: amqpUrl!,
     authJwtSecret,
     consumerEnabled: readBoolean('CONSUMER_ENABLED', env.CONSUMER_ENABLED, true),
   };

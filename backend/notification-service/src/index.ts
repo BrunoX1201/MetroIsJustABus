@@ -1,6 +1,7 @@
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { createApp } from './app.js';
 import { createPool } from './infra/db.js';
+import { startDisruptionEventsConsumer, type DisruptionEventsConsumer } from './modules/disruption-events/consumer.js';
 
 let config: Config;
 try {
@@ -17,8 +18,18 @@ const server = createApp({ pool, authJwtSecret: config.authJwtSecret }).listen(c
   console.log(`notification-service listening on http://${config.host}:${config.port}`);
 });
 
+// The consumer reconnects in the background, so a broker outage never stops the HTTP API (NFR-1).
+let consumer: DisruptionEventsConsumer | undefined;
+if (config.consumerEnabled) {
+  consumer = await startDisruptionEventsConsumer({ pool, amqpUrl: config.amqpUrl });
+}
+
+let stopping = false;
 async function shutdown(): Promise<void> {
+  if (stopping) return;
+  stopping = true;
   server.close();
+  await consumer?.stop().catch(() => undefined);
   await pool.end().catch(() => undefined);
 }
 

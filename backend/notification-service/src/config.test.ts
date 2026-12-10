@@ -28,7 +28,15 @@ test('should fail with a clear message when DATABASE_URL is missing', () => {
 });
 
 test('should name every missing variable when several are missing', () => {
-  assert.throws(() => loadConfig({}), /DATABASE_URL, AMQP_URL, AUTH_JWT_SECRET/);
+  assert.throws(() => loadConfig({}), /DATABASE_URL, RABBITMQ_URL \(or AMQP_URL\), AUTH_JWT_SECRET/);
+});
+
+test('should read the broker URL from RABBITMQ_URL first and accept AMQP_URL', () => {
+  const both = loadConfig({ ...BASE, RABBITMQ_URL: 'amqp://rabbit:5672' });
+  const amqpOnly = loadConfig(BASE);
+
+  assert.equal(both.amqpUrl, 'amqp://rabbit:5672');
+  assert.equal(amqpOnly.amqpUrl, BASE.AMQP_URL);
 });
 
 test('should fail when AUTH_JWT_SECRET is shorter than 32 bytes', () => {

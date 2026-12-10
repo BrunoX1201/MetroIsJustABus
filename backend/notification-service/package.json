@@ -7,7 +7,7 @@
     "dev": "tsx watch --conditions=development src/index.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
-    "test": "tsx --conditions=development --test \"src/**/*.test.ts\" \"test/integration/**/*.test.ts\"",
+    "test": "tsx --conditions=development --test --test-concurrency=1 \"src/**/*.test.ts\" \"test/integration/**/*.test.ts\"",
     "start": "node dist/index.js",
     "migrate": "tsx --conditions=development src/migrate.ts"
   },
