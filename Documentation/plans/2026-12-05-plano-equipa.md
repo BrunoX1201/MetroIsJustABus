@@ -145,6 +145,8 @@ Alvo mínimo: a parte de consulta do teste "Consulta da operação" da 9.1, ou s
 
 ### `staff-management` — David · FR-5, FR-9 (gestão), FR-22 (consulta), FR-23 · Should
 
+**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/staff-management/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. David mantém a decisão das regras e a implementação aguarda revisão humana/contratos.
+
 Alvo mínimo: o pessoal altera uma viagem; a versão anterior continua consultável; um passageiro recebe `403`.
 
 | Ponto de partida | Pronto quando |
@@ -189,6 +191,8 @@ Alvo mínimo: o teste "Validação" da 9.1. Duas tentativas concorrentes para o 
 | Validador simulado na web (página "Validador": viagem, ID do bilhete, validar, "repetir mesma operação"). | Validar pela web muda o estado do bilhete na carteira. |
 
 ### `occupancy-usage` — João · FR-15, FR-16, FR-17 · Should
+
+**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/occupancy-usage/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. João mantém a decisão da capacidade e da representação; a implementação aguarda revisão humana e VAL/NET.
 
 Alvo mínimo: retry de validação não incrementa a ocupação; o pessoal vê os números e o passageiro vê o nível (D-Q03).
 
