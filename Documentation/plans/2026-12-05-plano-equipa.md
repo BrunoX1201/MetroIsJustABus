@@ -145,6 +145,8 @@ Alvo mínimo: a parte de consulta do teste "Consulta da operação" da 9.1, ou s
 
 ### `staff-management` — David · FR-5, FR-9 (gestão), FR-22 (consulta), FR-23 · Should
 
+**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/staff-management/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. David mantém a decisão das regras e a implementação aguarda revisão humana/contratos.
+
 Alvo mínimo: o pessoal altera uma viagem; a versão anterior continua consultável; um passageiro recebe `403`.
 
 | Ponto de partida | Pronto quando |
