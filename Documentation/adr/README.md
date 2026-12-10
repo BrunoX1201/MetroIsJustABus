@@ -51,6 +51,7 @@ Números já atribuídos, para que pessoas a trabalhar em paralelo não escolham
 | 0009 | Chaves de idempotência ligadas ao *payload* e garantidas por restrições únicas: repetir devolve o original; a mesma chave com dados diferentes é conflito. | D-08; FR-11, FR-14, FR-21 | Bruno | — | Tarefa de idempotência em `ticket-purchase` | por escrever |
 | 0010 | Como correm as migrações em produção com *blue-green*: quem as executa, como se garante uma única execução e como se verifica o *rollback* para a versão anterior. Restrição já fixada: migrações sempre compatíveis com a versão anterior. | Plano de deployment; `ticket-purchase` DD-04 e R-09 | Gonçalo | — | Primeiro deploy *blue-green* em produção | aceite ([ADR-0010](0010-production-migrations-blue-green.md)) |
 | 0011 | Formato e fronteira de confiança do `traceId`; propagação HTTP/eventos e topologia de scrape das duas cores com indicação da cor ativa. | `observability` FD-01/03, DD-01/03; NFR-6/8 | Gonçalo | Revisão humana de `observability/tasks.md` e FD/DD | TASK-OBS-02, antes do código de observabilidade | por escrever |
+| 0014 | Um único dono de workers de eventos por cor durante blue-green simultâneo. Os números 0012 e 0013 estão reservados no PR #49. | Plano de deployment; PR #48; D-04, NFR-1/3/8 | Gonçalo, com Miguel | — | TASK-DIS-07 e TASK-NOT-09 em produção | em PR ([ADR-0014](0014-single-active-background-worker-color.md)) |
 
 O 0003 e o 0008 tocam no mesmo tema (D-02 e D-07); ficam separados para manter a correspondência um a um com a §8.3 do `Requirements.md`, e podem ser curtos.
 
