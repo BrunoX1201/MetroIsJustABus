@@ -144,7 +144,7 @@ Dados comuns a todos os cenários:
 
 - base de dados com o *seed* do modelo de rede (contrato `network-model.md`, IDs fixos): `L1` é uma linha; `S_in` e `S_in2` são paragens de `L1` que não são a primeira; `S_out` é uma paragem que não pertence a `L1`; `T1`, `T2` e `T3` são horários recorrentes (`scheduleId`, FD-02) e "viagem `T`" quer dizer esse horário; `trip(T, D)` é o UUID concreto (`trips.id`) da ocorrência de `T` em `D`, já materializada; `T1` e `T2` são viagens de `L1` num dia útil, com partidas `T1` antes de `T2`, ambas a servir `S_in`, e `T1` serve também `S_in2`; `T3` é uma viagem de `L1` num dia útil, de outro percurso ou sentido, que **não** serve `S_in` (no *seed* completo, um percurso curto de S1 ou S2; contrato `network-model.md`); `L2` é outra linha que serve `S_in`;
 - `D` é uma data de dia útil; `dep(T, D)` é o instante UTC da partida da ocorrência de `T` em `D`;
-- `ST1` e `ST2` são membros do pessoal e `P1` é um passageiro, com tokens de `signTestToken` (contrato `auth-token.md`);
+- `ST1` e `ST2` são membros do pessoal, com conta em `accounts` e token criados por `createTestAccount` (DD-08 de `accounts-access`, porque o `audit_log` tem FK para `accounts`; R-20); `P1` é um passageiro, com token de `signTestToken` (contrato `auth-token.md`);
 - `K1`…`K9` são chaves válidas e distintas (FD-07);
 - "contagens" são as linhas de `disruptions`, de `audit_log` com `entity = 'disruption'` e de `outbox_events` (nomes finais no `design.md`);
 - as horas "agora" são controladas pelo teste (relógio injetado) quando o cenário depende delas.
