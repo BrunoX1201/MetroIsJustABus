@@ -7,6 +7,13 @@ const workspaces = [
   'backend/notification-service',
 ];
 
+// Local development only: the credentials come from backend/infra/postgres/init.sql (design §7).
+const workspaceEnv = {
+  'backend/core-api': {
+    DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core',
+  },
+};
+
 const children = new Map();
 let composeProcess;
 let composeTask;
@@ -99,6 +106,7 @@ try {
   if (!shutdownTask) {
     for (const workspace of workspaces) {
       const child = spawn('npm', ['run', 'dev', '--workspace', workspace], {
+        env: { ...process.env, ...workspaceEnv[workspace] },
         stdio: 'inherit',
         shell: process.platform === 'win32',
         detached: process.platform !== 'win32',
