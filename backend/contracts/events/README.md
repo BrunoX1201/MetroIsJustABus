@@ -25,7 +25,7 @@ Igual em todos os eventos (convenções).
 | `schemaVersion` | inteiro | `1` nestes schemas. |
 | `occurredAt` | string, ISO 8601 UTC com `Z` | Instante da operação no Core (o mesmo que fica na perturbação e na auditoria). |
 | `producer` | string | `"core-api"`. |
-| `correlationId` | string, 1–128 caracteres | O `traceId` do pedido do pessoal que originou o evento (NFR-6). O formato do `traceId` é definido em `observability`. |
+| `correlationId` | string, 1–128 caracteres no schema v1 | Nos eventos novos, o `traceId` efetivo do pedido do pessoal que originou o evento: 32 hex minúsculos não nulos (`observability.md`, ADR-0011). O schema mantém a margem 1–128 para eventos v1 já gravados e compatibilidade; o teste do produtor impõe o novo formato. |
 | `payload` | objeto | Ver abaixo. |
 
 ## Payload
@@ -88,6 +88,7 @@ Com vários alvos, faz-se a união, sem repetidos.
 - Mensagens persistentes (`deliveryMode: 2`), `contentType: application/json`, corpo = o evento completo (envelope + *payload*), propriedade `messageId` = `eventId`.
 - O produtor **não** cria filas. Cada consumidor cria e liga a sua fila durável, com a sua *dead-letter*, e confirma (*ack*) manualmente.
 - Publicação a partir do *outbox* do Core (D-04, ADR-0005): o evento é gravado na mesma transação que a perturbação e a auditoria, e o *relay* publica-o depois.
+- O Core guarda `correlationId` com o ID efetivo no outbox; o *relay* preserva-o ao publicar e em reentregas. O consumidor usa-o para correlacionar os seus logs; `eventId` continua a chave de deduplicação (`observability.md`, ADR-0011). Exemplo: `correlationId: "4bf92f3577b34da6a3ce929d0e0e4736"` num evento liga os logs do pedido, do *relay* e do consumidor.
 
 ## Garantias para quem consome (política de reentrega)
 

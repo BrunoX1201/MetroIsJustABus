@@ -19,6 +19,8 @@
 | R-09 | **[Média]** O plano de deployment diz que a cor anterior "continua a correr", mas `scripts/deploy-production.sh` faz `stop` à cor anterior depois da troca. Para a DD-03 não muda nada (a cor parada dá `up=0` e é filtrada por `active`), mas a spec e o plano têm de dizer o mesmo. O `file_sd` tem de ser escrito nos mesmos pontos em que os scripts escrevem `active-color` (deploy e rollback). | Humano (Miguel, 2026-12-10). **Aceite.** | `design.md` DD-03 (a cor inativa está normalmente parada); TASK-OBS-07 altera `deploy-production.sh` e `rollback-production.sh`; plano de deployment acertado. |
 | R-10 | **[Baixa]** O AC-09 exige `up=0` em até um minuto, mas o `scrape_interval` não está fixado; e, com contentores por cor, seguir um `traceId` com `docker logs` obriga a procurar nas duas cores. | Humano (Miguel, 2026-12-10). **Aceite:** `scrape_interval` de 15 s versionado com o Prometheus; o comando de pesquisa por `traceId` nas duas cores fica documentado em `validation.md`. | `design.md` DD-02/DD-03; TASK-OBS-07/08. |
 
+**Alinhamento de R-09 (Gonçalo, 2026-12-10):** o comportamento atual em `main` pára a cor anterior após deploy, como Miguel observou. O PR #48 prepara o blue-green simultâneo para a VM com 4 GiB; por isso a DD-03 e a TASK-OBS-07 aceitam a cor inativa tanto parada como a correr. A escrita do `file_sd` acompanha a mudança de `active-color` em ambos os modos. A frase “cor inativa normalmente parada” na consequência original de R-09 descreve apenas o script atual, não o estado pretendido após #48. A confirmação de FD-03/DD-03 mantém-se: os alvos de ambas as cores não são removidos e o dashboard destaca a cor ativa.
+
 ### Decisões humanas FD/DD
 
 | ID | Estado | Quem confirmou, quando |
@@ -38,8 +40,8 @@
 |---|---|---|---|---|
 | NFR-6; plano da equipa | REQ-OBS-01 | Logger/middleware §2–4 | OBS-03/04/08 | AC-01/02 |
 | NFR-6; contratos HTTP/eventos | REQ-OBS-02 | Propagação §2–4 | OBS-02/03/05/08 | AC-03/04/10/11 |
-| NFR-8; plano de deployment | REQ-OBS-03 | Métricas §3/6 | OBS-03/06/08 | AC-05 |
-| NFR-8; plano de deployment | REQ-OBS-04 | Readiness §3/6 | OBS-03/06/08 | AC-06 |
+| NFR-8; plano de deployment; R-07 | REQ-OBS-03 | Métricas e bloqueio público §3/6 | OBS-03/06/08 | AC-05/12 |
+| NFR-8; plano de deployment; R-07 | REQ-OBS-04 | Readiness e bloqueio público §3/6 | OBS-03/06/08 | AC-06/12 |
 | NFR-8; plano da equipa | REQ-OBS-05 | Provisionamento §2/6 | OBS-07/08 | AC-07/09 |
 | NFR-6/8; alvo mínimo da equipa | REQ-OBS-06 | Falha §4/6 | OBS-04 a 08 | AC-08 |
 
