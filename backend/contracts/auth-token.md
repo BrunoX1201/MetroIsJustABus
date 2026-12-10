@@ -55,7 +55,7 @@ Fica em `backend/shared/src/auth.ts` e importa-se de `@metro/shared/auth`; o cam
 
 Uma rota sem `requireRole`, `optionalAuth`, `publicRoute` nem `requireServiceToken` é recusada (convenções). Como isso se garante no Express fica no `design.md` de `accounts-access`.
 
-O `accountId` vem sempre de `req.auth`, nunca do corpo do pedido (convenções). O *middleware* lê os segredos do ambiente uma vez, no arranque, e nunca regista em log o token nem o cabeçalho `Authorization`.
+O `accountId` vem sempre de `req.auth`, nunca do corpo do pedido (convenções). Única exceção explícita: `staffAccountId` encaminhado pelo `validation-service` no corpo da rota interna `POST /v1/internal/validations`, protegida por `SERVICE_TOKEN` (ver §5 e §6). O *middleware* lê os segredos do ambiente uma vez, no arranque, e nunca regista em log o token nem o cabeçalho `Authorization`.
 
 ## 4. Respostas de erro (RFC 9457)
 
@@ -95,6 +95,7 @@ O formato do `traceId` é definido em `observability`; aqui é só ilustrativo.
 | Segredo | `SERVICE_TOKEN`, com pelo menos 32 bytes aleatórios e o mesmo valor nos dois serviços. Segue as mesmas regras de `AUTH_JWT_SECRET` (§2) e tem de ser diferente dele. |
 | Envio | `Authorization: Bearer <SERVICE_TOKEN>`. |
 | Validação | `requireServiceToken()` em todas as rotas `/v1/internal/*` do Core. A comparação é feita em tempo constante (`crypto.timingSafeEqual`). |
+| Identidade do operador (exceção) | Em `POST /v1/internal/validations`, o `validation-service` autentica primeiro o JWT `staff` na fronteira pública (`requireRole('staff')`) e encaminha `staffAccountId` (`req.auth.accountId`) no corpo JSON para o Core. O Core aceita esse campo **apenas** nesta rota interna protegida por `requireServiceToken()`; nenhuma rota pública lê `accountId`/`userId` do corpo (§3). |
 | `X-Trace-Id` | O Core gera primeiro um ID novo; só depois de `requireServiceToken()` aceitar o token pode adotar um cabeçalho válido. Com token inválido ou ausente, o `401`, o cabeçalho de resposta e os logs usam o ID gerado, nunca o valor recebido (`observability.md`, ADR-0011). |
 | Separação | Um token de utilizador numa rota interna → `401`. O token de serviço numa rota de utilizador → `401`, porque não é um JWT válido. |
 | Exposição | As rotas internas não devem ser alcançáveis pela web pública. Pede-se ao dono da plataforma que o Nginx recuse `/api/v1/internal/` (por exemplo, `return 404`). O `validation-service` chama o Core diretamente na rede Docker. |
@@ -108,7 +109,7 @@ Exemplo: com `Authorization: Bearer <SERVICE_TOKEN>` válido e `X-Trace-Id: 4bf9
 |---|---|---|---|
 | `core-api` | Emite e valida | Valida (`/v1/internal/*`) | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
 | `notification-service` | Valida nas rotas de subscrições, preferências e notificações (A-01) | — | `AUTH_JWT_SECRET` |
-| `validation-service` | Valida em `POST /v1/validations`: só `staff` (DV-20, §7) | Envia | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
+| `validation-service` | Valida em `POST /v1/validations`: só `staff` (DV-20, §7) e encaminha `staffAccountId` no corpo para `POST /v1/internal/validations` (exceção §5) | Envia | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
 
 ## 7. Autenticação do validador (DV-20)
 
