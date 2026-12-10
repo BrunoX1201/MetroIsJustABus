@@ -9,6 +9,7 @@ Esta pasta é a **fonte de verdade das interfaces** entre serviços e entre func
 | Pedidos HTTP (web → backend, ou entre backends) | OpenAPI 3.1 (YAML) | `openapi/<serviço>.yaml`, um por serviço (ex.: `openapi/core-api.yaml`). Cada funcionalidade acrescenta os seus `paths`; puxa `main` antes de editar. |
 | Eventos no RabbitMQ | JSON Schema (draft 2020-12), um ficheiro por tipo e versão | `events/<eventType>.v<schemaVersion>.schema.json` (ex.: `events/disruption.registered.v1.schema.json`) |
 | Tabelas do Core usadas por várias funcionalidades, e interfaces internas (funções de serviço exportadas, *middleware*) | Markdown | `<nome>.md` nesta pasta |
+| Correlação e endpoints operacionais transversais | Markdown + OpenAPI por serviço | [`observability.md`](observability.md), `openapi/core-api.yaml`, `openapi/validation-service.yaml`, `openapi/notification-service.yaml` (TASK-OBS-02; ADR-0011) |
 
 Todo o contrato tem **pelo menos um exemplo completo e válido** (um pedido e resposta, um evento, umas linhas do *seed*). É o exemplo que os consumidores copiam para os testes.
 
