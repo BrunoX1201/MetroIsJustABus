@@ -85,7 +85,7 @@ Comandos (raiz da *worktree* `C:\Users\Miguel\dev\metro\events`, Windows 11, Nod
 - `FRONTEND_BIND_ADDRESS=127.0.0.2 node scripts/smoke.mjs` → exit 0 (3 `/health` diretos, 3 pelo *proxy*, página do *frontend*). Extra: `GET /api/notifications/v1/subscriptions` sem *token* pelo *proxy* → `401`, `WWW-Authenticate: Bearer`, `instance: /api/notifications/v1/subscriptions` (o `sendProblem` de `main`).
 - Não corrido: o *pipeline* do GitHub (nada enviado) e o *deploy* em `metro-dev`.
 
-Revisão do PR #69 (sessão `S-20261210-M02`, 2026-12-10): `CONSUMER_ENABLED=true|false` passou a `WORKERS=on|off` (ADR-0014) em `config.ts`, `index.ts` e `config.test.ts` (`WORKERS=true` passa a ser inválido); `WORKERS: "off"` no `notification-service` de `deploy/prod/app.compose.yaml`.
+Revisão do PR #69 (sessão `S-20261210-M03`, 2026-12-10): `CONSUMER_ENABLED=true|false` passou a `WORKERS=on|off` (ADR-0014) em `config.ts`, `index.ts` e `config.test.ts` (`WORKERS=true` passa a ser inválido); `WORKERS: "off"` no `notification-service` de `deploy/prod/app.compose.yaml`.
 - `npm run lint`: exit 0. `npm run typecheck`: exit 0.
 - `npm test --workspace backend/notification-service` com `TEST_DATABASE_URL`/`TEST_AMQP_URL` locais: exit 0, `tests 57, pass 53, fail 0, todo 4`.
 - Não corrido: *smoke* em contentores e o *pipeline* do GitHub antes do *push* (o CI corre no PR).
@@ -94,7 +94,7 @@ Revisão do PR #69 (sessão `S-20261210-M02`, 2026-12-10): `CONSUMER_ENABLED=tru
 
 - Sessão `S-20261210-M01`, Claude Code (Claude Opus 5.5): *rebase* sobre `main` e troca do `auth`/`problem` local pelo do PR #59, a pedido do Bruno; sem *push*.
 - Sessão `S-20261210-30`, Claude Code (Claude Opus 5.5), autonomia A2: o Miguel pediu para fazer tudo o que não depende de ninguém, com *commits* locais e sem *push*. O contrato OpenAPI (TASK-NOT-02) foi escrito por um subagente e verificado por mim (lint).
-- **Revisão humana (Bruno, 2026-12-10):** PR #68 aprovado; PR #69 revisto (`userId` do token, `requireRole`, ADR-0009, consumidor, prefixo `/api/notifications`, variáveis de produção) com um ajuste obrigatório: a variável do consumidor passa a `WORKERS=on|off` (ADR-0014; por omissão `on`) e o `deploy/prod/app.compose.yaml` fica com `WORKERS: "off"` até haver contentores de *worker* (sessão `S-20261210-M02`). O contrato (TASK-NOT-02, branch `docs/notifications-openapi`) ainda não foi revisto.
+- **Revisão humana (Bruno, 2026-12-10):** PR #68 aprovado; PR #69 revisto (`userId` do token, `requireRole`, ADR-0009, consumidor, prefixo `/api/notifications`, variáveis de produção) com um ajuste obrigatório: a variável do consumidor passa a `WORKERS=on|off` (ADR-0014; por omissão `on`) e o `deploy/prod/app.compose.yaml` fica com `WORKERS: "off"` até haver contentores de *worker* (sessão `S-20261210-M03`). O contrato (TASK-NOT-02, branch `docs/notifications-openapi`) ainda não foi revisto.
 - **Correções aos testes (princípio 20; feitas antes de qualquer revisão, nos testes que eu próprio escrevi):**
   1. AC-09: o evento "marcador" (cópia de `E_div` com outro `disruptionId`) também tinha `L1` em `affected`, por isso `P1` recebia uma notificação legítima dele. O marcador passou a ter `affected` vazio. O AC não muda.
   2. AC-22: o teste exigia `P1` sem notificações, mas `E_div` também afeta `L1` (`P1` está subscrito a `L1`). O AC diz "sem notificações" de `E_reg`; o teste passou a contar só as de `E_reg` e a confirmar que `P2` recebe a de `E_div`. Diagnóstico: falha do teste, não do código nem da especificação.
