@@ -1060,25 +1060,27 @@ paths:
         - {}
         - bearerAuth: []
       parameters:
-        # TODO(OQ): the spec does not decide whether lineId/stopId/tripId match only the
-        # registered targets or also the expanded ones (e.g. a delay of a trip of the line),
-        # nor how several filters combine. Left undescribed until design.md §4.1 says so.
         - name: lineId
           in: query
           required: false
-          description: Only disruptions that concern this line.
+          description: |
+            Only disruptions whose registered `targets.lineIds` contain this line. The filters
+            match the targets as registered, not the expanded ones (a delay registered on a trip
+            of the line does not match), and several filters combine with AND (design.md §4.1).
           schema:
             $ref: '#/components/schemas/Uuid'
         - name: stopId
           in: query
           required: false
-          description: Only disruptions that concern this stop.
+          description: Only disruptions whose registered `targets.stopIds` contain this stop (AND with the other filters).
           schema:
             $ref: '#/components/schemas/Uuid'
         - name: tripId
           in: query
           required: false
-          description: Only disruptions that concern this recurring schedule (`scheduleId`, FD-02).
+          description: |
+            Only disruptions whose registered `targets.tripIds` contain this recurring schedule
+            (`scheduleId`, FD-02) (AND with the other filters).
           schema:
             $ref: '#/components/schemas/Uuid'
         - name: status
@@ -1165,8 +1167,6 @@ paths:
       security:
         - {}
         - bearerAuth: []
-      # TODO(OQ): design.md §4.2 does not say which status a non-UUID {disruptionId} gets
-      # (400 validation-error or 404 disruption-not-found); no 400 is documented here.
       responses:
         '200':
           description: The disruption.
@@ -1358,9 +1358,11 @@ components:
       name: disruptionId
       in: path
       required: true
-      description: Disruption id.
+      description: |
+        Disruption id. A value that is not a UUID gets `404 disruption-not-found`, like an
+        unknown UUID (design.md §4.2).
       schema:
-        $ref: '#/components/schemas/Uuid'
+        type: string
   headers:
     TraceId:
       description: Effective request correlation ID, generated or accepted under ADR-0011.
@@ -2021,9 +2023,10 @@ components:
         `startsAt` > now; else `active`.
       enum: [scheduled, active, expired, ended]
     DisruptionTargetIds:
-      # TODO(OQ): the spec does not say whether duplicate IDs in a request list are 400 or
-      # collapsed, nor a maximum list size; neither is constrained here.
       type: array
+      description: Repeated ids or more than 100 ids are `400` (design.md §4.1).
+      uniqueItems: true
+      maxItems: 100
       items:
         $ref: '#/components/schemas/Uuid'
     DisruptionDescription:
@@ -2038,7 +2041,11 @@ components:
     NotServedStopIds:
       type: array
       minItems: 1
-      description: Stops not served by a diversion; at least one (DV-03, FD-01, FD-12).
+      maxItems: 100
+      uniqueItems: true
+      description: |
+        Stops not served by a diversion; at least one (DV-03, FD-01, FD-12). Repeated ids or more
+        than 100 ids are `400` (design.md §4.1).
       items:
         $ref: '#/components/schemas/Uuid'
     DisruptionCreateCommon:
@@ -2059,11 +2066,12 @@ components:
         startsAt:
           $ref: '#/components/schemas/UtcInstant'
         endsAt:
-          # TODO(OQ): the spec says endsAt is optional on registration but not whether an
-          # explicit `null` is accepted there (on PATCH, null clears it); only omission is allowed.
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/UtcInstant'
-          description: Planned end (exclusive). Omitted = until ended by staff (FD-04).
+            - type: 'null'
+          description: |
+            Planned end (exclusive). Omitted or `null` = until ended by staff (FD-04,
+            design.md §4.1).
         description:
           $ref: '#/components/schemas/DisruptionDescription'
     DelayDisruptionCreate:
@@ -2156,9 +2164,10 @@ components:
         delayMinutes:
           $ref: '#/components/schemas/DelayMinutes'
         description:
-          # TODO(OQ): the spec does not say whether `description: null` (or another value)
-          # removes the description on PATCH; only a new non-empty text is allowed here.
-          $ref: '#/components/schemas/DisruptionDescription'
+          description: New text; `null` removes the description (design.md §4.1).
+          oneOf:
+            - $ref: '#/components/schemas/DisruptionDescription'
+            - type: 'null'
     DisruptionEndRequest:
       type: object
       additionalProperties: false

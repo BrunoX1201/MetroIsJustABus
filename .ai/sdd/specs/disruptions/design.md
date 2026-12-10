@@ -156,6 +156,7 @@ Caminhos como o browser os usa (`/api/v1/...`); o Core monta `/v1/...`.
   "delayMinutes": 10, "description": "Trânsito condicionado por obras." }
 // diversion: "notServedStopIds": ["…"] (pelo menos 1); cancellation/closure: sem campos de efeito
 // listas omitidas = vazias; campos não previstos → 400 (zod strict)
+// cada lista: ids repetidos ou mais de 100 ids → 400; "endsAt": null = omitido (decisão do Miguel, 10/12)
 // efeito validado por união discriminada em "type" (FD-12): atraso sem delayMinutes, cancelamento/encerramento
 //   com campos de efeito, desvio sem notServedStopIds ou com [] → 400; delayMinutes inteiro ≥ 1, sem máximo
 // endsAt ≤ agora (relógio do serviço) → 422 disruption-invalid-interval (FD-04, só no registo)
@@ -169,7 +170,7 @@ Caminhos como o browser os usa (`/api/v1/...`); o Core monta `/v1/...`.
   "createdAt": "…Z", "updatedAt": "…Z" }
 
 // PATCH /api/v1/disruptions/{id} — mesmos cabeçalhos
-{ "expectedVersion": 1, "delayMinutes": 15, "endsAt": "…Z" }   // só os campos a mudar; "endsAt": null limpa; "type" → 400
+{ "expectedVersion": 1, "delayMinutes": 15, "endsAt": "…Z" }   // só os campos a mudar; "endsAt": null limpa; "description": null apaga; "type" → 400
 // cada lista enviada (lineIds, stopIds, tripIds, notServedStopIds) substitui só essa lista; as omitidas ficam (FD-05)
 // sem nenhum campo além de expectedVersion → 400 (zod refine), sem versão nova nem evento
 // o resultado (alvos + intervalo + efeito) volta a passar pelas regras FD-01/FD-04 → 422
@@ -181,6 +182,8 @@ Caminhos como o browser os usa (`/api/v1/...`); o Core monta `/v1/...`.
 // { "items": [Disruption], "nextCursor": "…" | null }
 //   status por omissão: active,scheduled; expired/ended só para staff — para os outros, esses valores
 //   são ignorados sem erro (REQ-DIS-12, AC-20); optionalAuth: token inválido → 401
+//   lineId/stopId/tripId casam com os alvos registados (não com os expandidos) e combinam-se com E
+//   (decisão do Miguel, 10/12)
 //   limit 1–100, por omissão 50; cursor opaco = (starts_at, id) do último item, ordem starts_at DESC, id DESC
 ```
 
@@ -192,7 +195,7 @@ Repetição com a mesma chave: mesmo código e corpo da resposta original, com `
 |---|---|---|
 | `400` | `validation-error` | Corpo, cabeçalho ou query inválidos; `Idempotency-Key` em falta; `type` no `PATCH`; `PATCH` sem nenhum campo a mudar; efeito em falta ou incompatível com o tipo (FD-12) |
 | `401` / `403` | (contrato `auth-token.md`) | Escritas: sem token ou token inválido / papel diferente de `staff`. Leituras: só token inválido ou expirado (`optionalAuth`) |
-| `404` | `disruption-not-found` | `{id}` inexistente |
+| `404` | `disruption-not-found` | `{id}` inexistente ou que não é UUID |
 | `409` | `idempotency-key-reused` | Mesma chave com outro pedido (inclui outra operação ou outro `{id}`) |
 | `409` | `disruption-version-conflict` | `expectedVersion` diferente da atual |
 | `409` | `disruption-ended` | Alterar ou terminar uma perturbação terminada |
