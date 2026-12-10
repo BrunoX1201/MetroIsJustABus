@@ -73,7 +73,7 @@ A autenticação (FR-18) e a autorização com auditoria (FR-22) são **inferên
 | AMB-3 | O registo cria um recurso. As convenções pedem `Idempotency-Key` às operações idempotentes que criam recursos, com a compra e a validação como exemplos, e o princípio 7 pede-a a todas as operações que se podem repetir. | FD-03: o registo não usa `Idempotency-Key`; o email único faz de chave natural. É uma exceção ao princípio 7, registada no ADR-0013 (R-07). |
 | AMB-4 | O registo devolve um token? | FD-04: não. Só o login emite tokens. |
 | AMB-5 | Um email já registado: responde-se `409` (revela que a conta existe) ou com uma resposta genérica? | FD-05: `409`. |
-| AMB-6 | O enunciado não diz como nascem as contas de pessoal; o contrato §1 diz "*seed* do Core", e o NFR-5 proíbe credenciais no repositório. | FD-07: script que lê as credenciais do ambiente; a migração não leva credenciais. OQ-1: onde corre em cada ambiente. |
+| AMB-6 | O enunciado não diz como nascem as contas de pessoal; o contrato §1 diz "*seed* do Core", e o NFR-5 proíbe credenciais no repositório. | FD-07: script que lê as credenciais do ambiente; a migração não leva credenciais. OQ-1 (fechada): onde corre em cada ambiente. |
 | AMB-7 | O FR-22 diz "registar autor/ação/instante", mas não diz que operações. | DV-10: cada operação de pessoal. FD-10: o registo e o login não são operações de pessoal e não entram no `audit_log`. |
 | AMB-8 | As convenções dizem que uma rota sem marcador é "recusada", mas não dizem com que resposta. | FD-09. |
 | AMB-9 | O contrato §2 diz que o login é definido nesta spec, mas não fixa o corpo da resposta. | FD-11. |
@@ -182,7 +182,7 @@ Cenários de falha cobertos: dependência indisponível (AC-22), concorrência (
 
 | ID | Questão | Bloqueia? |
 |---|---|---|
-| OQ-1 | Onde e por quem corre o script do pessoal (FD-07) nos ambientes de desenvolvimento e produção, e onde ficam `STAFF_EMAIL` e `STAFF_PASSWORD` (por exemplo, segredos do *environment* do GitHub, como o `AUTH_JWT_SECRET`). Depende da plataforma (Gonçalo). | Não bloqueia os testes. Bloqueia a demonstração com pessoal (validador da DV-20, página de perturbações). |
+| OQ-1 | Onde e por quem corre o script do pessoal (FD-07) nos ambientes de desenvolvimento e produção, e onde ficam `STAFF_EMAIL` e `STAFF_PASSWORD` (por exemplo, segredos do *environment* do GitHub, como o `AUTH_JWT_SECRET`). Depende da plataforma (Gonçalo). | **Fechada (R-19):** proposta do Gonçalo no PR #49, aceite pelo dono a 10/12. `STAFF_EMAIL` e `STAFF_PASSWORD` são segredos do *environment* correspondente; o `create-staff` corre uma vez depois da migração da ACC na VM de desenvolvimento e, em produção, num passo operacional controlado; os valores não ficam no Compose dos serviços. Executar nas VMs e registar a evidência sem valores é coordenado entre ACC e a plataforma. |
 | OQ-2 | O formato e a biblioteca dos logs são de `observability`. O AC-20 captura a saída do *logger* que existir quando a tarefa for feita. | Não. |
 | OQ-3 | Confirmar as FD-09 (resposta de uma rota sem marcador) e FD-11 (corpo da resposta do login). | **Fechada:** confirmadas pelo dono a 10/12. |
 | OQ-4 | O AC-11 (teste do FR-18 em `Requirements.md`) só corre depois da carteira de `ticket-purchase` (TASK-TP-08 e TP-09). | Bloqueia só o AC-11. |
