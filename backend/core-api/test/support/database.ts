@@ -30,6 +30,9 @@ export async function createTestDatabase(connectionString: string, prefix = 'tes
     migrationsTable: 'pgmigrations',
     schema,
     createSchema: true,
+    // Test files migrate their own schemas in parallel processes; node-pg-migrate takes one advisory
+    // lock per database, so wait for it instead of failing (CI failure of PR #44).
+    advisoryLockMode: 'wait',
     log: () => undefined,
   });
 
