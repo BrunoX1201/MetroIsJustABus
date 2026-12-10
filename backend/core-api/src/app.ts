@@ -1,12 +1,15 @@
 import express from 'express';
+import { createRouter, publicRoute } from '@metro/shared/auth';
 import type pg from 'pg';
 
 export const app = express();
 
 app.disable('x-powered-by');
-app.get('/health', (_request, response) => {
+const router = createRouter();
+router.get('/health', publicRoute(), (_request, response) => {
   response.json({ status: 'ok', service: 'core-api' });
 });
+app.use(router);
 
 export interface AppDependencies {
   /** PostgreSQL pool of metro_core (or of the test schema). */
