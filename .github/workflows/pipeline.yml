@@ -93,7 +93,7 @@ jobs:
         include:
           - service: frontend
             dockerfile: frontend/Dockerfile
-            build_args: ''
+            build_args: VITE_COMMIT_SHA=${{ github.sha }}
           - service: core-api
             dockerfile: backend/Dockerfile
             build_args: SERVICE=core-api

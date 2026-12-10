@@ -95,7 +95,7 @@ Verificação: `npm run dev` arranca sem segredos; o job de produção falha de 
 1. Lê `/srv/metro/state/active-color` (por omissão `green`, para o primeiro deploy ir para `blue`); `idle` = a outra cor.
 2. Garante a infra: `docker compose -p metro-prod-infra -f deploy/prod/infra.compose.yaml up -d --wait`.
 3. Backup: `pg_dump` das três bases para `/srv/metro/backups/<data>-<tag>.sql.gz` (mantém os últimos 10).
-4. `COLOR=$idle docker compose -p metro-prod-$idle -f deploy/prod/app.compose.yaml pull && up -d --no-build --wait`. As migrações correm no arranque do `core-api` novo (`MIGRATE_ON_START=true`).
+4. Executar as migrações uma só vez, depois do backup e antes de arrancar a cor alvo, conforme o [ADR-0010](../adr/0010-production-migrations-blue-green.md). Depois, `COLOR=$idle docker compose -p metro-prod-$idle -f deploy/prod/app.compose.yaml pull && up -d --no-build --wait`.
 5. Smoke à cor nova **antes** de receber tráfego: através da rede `metro-prod` (por exemplo `docker exec metro-edge wget -qO- http://metro-$idle-frontend/api/health`), mais o `smoke.mjs` contra a cor nova.
 6. Se falhar: deixa o tráfego onde está, mostra os logs da cor nova, termina com erro. **Produção não foi afetada.**
 7. Troca: escreve `active.conf` a apontar para `metro-$idle-frontend` e faz `docker exec metro-edge nginx -s reload`.

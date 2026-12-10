@@ -3,6 +3,7 @@ import { departures, disruptions, lines, ticketOptions, type Departure, type Lin
 
 type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas';
 type ConnectionState = 'a verificar' | 'ligado' | 'indisponível';
+const buildSha = import.meta.env.VITE_COMMIT_SHA || 'dev';
 
 const menu: { id: View; title: string; icon: string }[] = [
   { id: 'inicio', title: 'Visão geral', icon: '◫' },
@@ -103,7 +104,7 @@ export default function App() {
 
         {view === 'alertas' && <section className="section-block"><div className="section-header"><div><span className="eyebrow">MANTÉM-TE INFORMADA</span><h2>Alertas e subscrições</h2><p>Acompanha alterações e escolhe as linhas que queres seguir.</p></div></div><div className="alerts-layout"><div className="panel"><div className="panel-header"><div><span className="eyebrow">OPERAÇÃO</span><h2>Alterações de serviço</h2></div></div>{disruptions.map((item) => <article className="detail-alert" key={item.id}><div className="detail-alert-head"><span className={`alert-icon ${item.severity}`}>!</span><div><small>{item.type} · Linha {item.line}</small><h3>{item.title}</h3></div></div><p>{item.detail}</p><span>{item.period}</span></article>)}</div><div className="panel subscriptions"><div className="panel-header"><div><span className="eyebrow">PREFERÊNCIAS</span><h2>As tuas linhas</h2></div></div><p>Ativa os avisos para as linhas que te interessam. Esta escolha fica apenas nesta sessão.</p>{lines.map((line) => <div className="subscription-row" key={line.number}><LineBadge line={line} small /><div><strong>Linha {line.number}</strong><span>{line.name}</span></div><button className={subscriptions.includes(line.number) ? 'toggle on' : 'toggle'} role="switch" aria-checked={subscriptions.includes(line.number)} aria-label={`Avisos da linha ${line.number}`} onClick={() => toggle(line.number, subscriptions, setSubscriptions)}><i /></button></div>)}</div></div></section>}
 
-        <footer className="page-footer"><span>MetroIsJustABus · Protótipo de demonstração</span><span>Dados fictícios, sem compras ou notificações reais.</span></footer>
+        <footer className="page-footer"><span>MetroIsJustABus · Protótipo de demonstração</span><span>Dados fictícios, sem compras ou notificações reais.</span><span title={buildSha}>Versão: {buildSha.slice(0, 12)}</span></footer>
       </main>
     </div>
     {notice && <div className="toast" role="status">✓ {notice}</div>}

@@ -42,7 +42,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | — | — | — | — | — |
 | `staff-management` | — | — | — | — | — |
-| `observability` | — | — | — | — | — |
+| `observability` | rascunho | rascunho | rascunho | rascunho (revisão humana pendente) | — |
 
 ## Trabalho anterior
 
