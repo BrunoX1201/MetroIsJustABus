@@ -139,19 +139,19 @@ function assertProblem(response: ApiResponse, status: number, message: string): 
  */
 const pendingUntil: Record<string, string | undefined> = {
   'AC-01': undefined, // green in TASK-TP-07
-  'AC-02': 'TASK-TP-09',
-  'AC-03': 'TASK-TP-08',
-  'AC-04': 'TASK-TP-08',
-  'AC-05': 'TASK-TP-08',
-  'AC-06': 'TASK-TP-08',
-  'AC-07': 'TASK-TP-08',
+  'AC-02': undefined, // green in TASK-TP-09
+  'AC-03': undefined, // green in TASK-TP-08
+  'AC-04': undefined, // green in TASK-TP-08
+  'AC-05': undefined, // green in TASK-TP-08
+  'AC-06': undefined, // green in TASK-TP-08
+  'AC-07': undefined, // green in TASK-TP-08
   'AC-08': undefined, // green in TASK-TP-06
-  'AC-09': 'TASK-TP-08',
-  'AC-10': 'TASK-TP-09',
-  'AC-13': 'TASK-TP-08',
-  'AC-14': 'TASK-TP-08',
+  'AC-09': undefined, // green in TASK-TP-08
+  'AC-10': undefined, // green in TASK-TP-09
+  'AC-13': undefined, // green in TASK-TP-08
+  'AC-14': undefined, // green in TASK-TP-08
   'AC-15': undefined, // green in TASK-TP-06
-  'AC-16': 'TASK-TP-09',
+  'AC-16': undefined, // green in TASK-TP-09
 };
 
 function options(ac: string) {
@@ -339,6 +339,31 @@ test('should show an expired pass as expired and keep it active in the database 
 
   const stored = await db.pool.query('SELECT status FROM tickets WHERE passenger_id = $1 ORDER BY status', [P1]);
   assert.deepEqual(stored.rows, [{ status: 'active' }, { status: 'active' }]);
+});
+
+// Not an AC: the completion condition of TASK-TP-09 (tasks.md) and the 400 of the OpenAPI.
+test('should page 25 tickets as 20 with a cursor and then 5 with a null cursor when P1 reads the wallet (TASK-TP-09)', { skip }, async () => {
+  for (let i = 0; i < 25; i++) assert.equal((await purchase(P1, `wallet-key-${i}`)).status, 201);
+  const token = await tokenFor(P1);
+
+  const first = await call('GET', '/v1/me/tickets', { token });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.items.length, 20);
+  assert.equal(typeof first.body.nextCursor, 'string');
+
+  const second = await call('GET', `/v1/me/tickets?cursor=${encodeURIComponent(first.body.nextCursor)}`, { token });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.items.length, 5);
+  assert.equal(second.body.nextCursor, null);
+
+  const ids = [...first.body.items, ...second.body.items].map((item: { id: string }) => item.id);
+  assert.equal(new Set(ids).size, 25, 'no ticket repeated or lost across pages');
+  const stored = await db.pool.query('SELECT id FROM tickets WHERE passenger_id = $1 ORDER BY purchased_at DESC, id DESC', [P1]);
+  assert.deepEqual(ids, stored.rows.map((row: { id: string }) => row.id), 'newest purchase first');
+
+  for (const query of ['limit=0', 'limit=101', 'limit=abc', 'cursor=not-a-cursor']) {
+    assertProblem(await call('GET', `/v1/me/tickets?${query}`, { token }), 400, query);
+  }
 });
 
 /** A day pass already activated by a validation (state prepared in the database, as AC-16 says). */
