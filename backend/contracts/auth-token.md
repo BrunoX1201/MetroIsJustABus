@@ -10,7 +10,7 @@
 | Papel | Como se obtém | O que pode fazer, em termos gerais |
 |---|---|---|
 | `passenger` | Registo público da conta (`accounts-access`) | Comprar bilhetes e consultar só os seus (FR-10, FR-18); gerir as suas subscrições e preferências (FR-19, FR-20, A-01). |
-| `staff` | Conta criada pelo *seed* do Core; não há registo público de pessoal | Operações de pessoal (FR-5 a FR-9, FR-15 a FR-17), sempre auditadas (FR-22). |
+| `staff` | Conta criada pelo script `create-staff` do Core, com as credenciais do ambiente (FD-07 de `accounts-access`); não há registo público de pessoal | Operações de pessoal (FR-5 a FR-9, FR-15 a FR-17), sempre auditadas (FR-22). |
 | Sem token | Qualquer pessoa | Consultar a rede, os horários e as viagens (A-01). |
 
 Só existem estes dois papéis, sem subperfis (DV-10). Cada rota declara o papel que aceita; as regras de negócio de cada operação ficam na spec da funcionalidade.
