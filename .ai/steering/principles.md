@@ -13,7 +13,7 @@ Declarative rules. If a change violates one, the change is wrong, or the rule mu
 ## Consistency and failures
 
 6. Writing to the database and publishing an event are done through the outbox pattern. An event is never published outside a transaction that also writes the state.
-7. Every operation that can be repeated (ticket purchase, validation, notification sending) requires an idempotency key.
+7. Every operation that can be repeated (ticket purchase, validation, notification sending) requires an idempotency key. Account registration is the exception: the unique e-mail is its natural key and a repeat returns `409` (see ADR-0013).
 8. Every event consumer records the identifiers it has already processed and ignores duplicates.
 9. A failure in one service must not make passenger-facing reads of schedules, lines or stops unavailable. Reads degrade; they never fail in cascade.
 10. Synchronous calls between services have an explicit timeout, bounded exponential backoff retries and a circuit breaker, except where an NFR defines another policy (see ADR-0001). No call is made without a timeout.

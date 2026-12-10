@@ -10,6 +10,8 @@ export interface TestDatabase {
   /** Pool whose connections use only the test schema (search_path). */
   pool: pg.Pool;
   schema: string;
+  /** Connection string bound to the test schema, for child processes (create-staff). */
+  url: string;
   /** Empties purchases and tickets and puts every seeded ticket type back on sale. */
   reset(): Promise<void>;
   /** Drops the schema and closes the pool. */
@@ -43,6 +45,7 @@ export async function createTestDatabase(connectionString: string, prefix = 'tes
   return {
     pool,
     schema,
+    url: url.toString(),
     async reset() {
       await pool.query('TRUNCATE tickets, ticket_purchases');
       await pool.query('UPDATE ticket_types SET on_sale = true');
