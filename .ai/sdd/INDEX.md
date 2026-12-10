@@ -36,7 +36,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 |---|---|---|---|---|---|
 | `accounts-access` | revisto | revisto | revisto | findings R-01..R-17 decididos pelo dono (10/12); FD-01..12 e DD-01..10 por confirmar pelo revisor (João); ADR-0012 e ADR-0013 por escrever (bloqueiam TASK-ACC-04 e ACC-09) | — |
 | `network-consultation` | — | — | — | — | — |
-| `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | em curso (TP-02, contrato OpenAPI, em revisão a 10/12) |
+| `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | em curso (TP-02 com merge; TP-03, TP-04 e TP-05 em revisão a 10/12) |
 | `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 (David) e DD por confirmar | — |
 | `ticket-validation` | — | — | — | — | — |
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
