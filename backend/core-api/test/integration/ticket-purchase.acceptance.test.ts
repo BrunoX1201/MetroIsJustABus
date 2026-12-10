@@ -6,7 +6,7 @@
  * Paths are the ones the core-api mounts (`/v1/...`); the browser reaches them under `/api`.
  */
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
 import { configureAuth } from '@metro/shared/auth';
@@ -388,3 +388,64 @@ async function insertActiveDayPass(passenger: string, expiresAt: Date): Promise<
   );
   return { id: ticketId, expiresAt };
 }
+
+// Review of PR #66 (Gonçalo): the key committed by a concurrent request must win over the
+// on-sale rule (AC-14, ADR-0009), even when it commits between B's key lookup and B's type lock.
+// The test transaction plays request A: it holds the type, waits until B is blocked on it after
+// its lookup, then commits A's purchase under K1 and takes the type off sale.
+async function raceKeyAgainstTypeLeavingSale(committedBody: { ticketTypeId: string }): Promise<{ b: ApiResponse; stored: unknown }> {
+  const stored = { purchaseId: randomUUID(), marker: 'committed by request A' };
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM ticket_types WHERE id = $1 FOR UPDATE', [T_SINGLE]);
+    const pending = purchase(P1, K1, T_SINGLE);
+    // Condition wait, not a fixed sleep: B's FOR SHARE is queued behind this transaction.
+    for (;;) {
+      const waiting = await db.pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'",
+      );
+      if (waiting.rowCount) break;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const hash = createHash('sha256').update(JSON.stringify(committedBody)).digest('hex');
+    await client.query(
+      `INSERT INTO ticket_purchases
+         (id, passenger_id, idempotency_key, request_hash, ticket_type_id, ticket_type_version,
+          amount_cents, currency, payment_method, payment_status, response_body)
+       VALUES ($1, $2, $3, $4, $5, 1, 550, 'EUR', 'simulated', 'approved', $6)`,
+      [stored.purchaseId, P1, K1, hash, committedBody.ticketTypeId, stored],
+    );
+    await client.query('UPDATE ticket_types SET on_sale = false WHERE id = $1', [T_SINGLE]);
+    await client.query('COMMIT');
+    return { b: await pending, stored };
+  } finally {
+    client.release();
+  }
+}
+
+test('should replay instead of 422 when the same request with K1 commits while B waits for the type that then leaves sale (PR #66 review)', { skip }, async () => {
+  const { b, stored } = await raceKeyAgainstTypeLeavingSale({ ticketTypeId: T_SINGLE });
+
+  assert.equal(b.status, 201);
+  assert.equal(b.headers.get('idempotency-replayed'), 'true');
+  assert.deepEqual(b.body, stored);
+});
+
+test('should answer 409 instead of 422 when another body with K1 commits while B waits for the type that then leaves sale (PR #66 review)', { skip }, async () => {
+  const { b } = await raceKeyAgainstTypeLeavingSale({ ticketTypeId: T_DAY });
+
+  assertProblem(b, 409, 'key committed by another body');
+  assert.match(String(b.body?.type), /idempotency-key-reused$/);
+});
+
+test('should replay when the same body is sent again with K1 and the ticket type id in upper case (PR #66 review)', { skip }, async () => {
+  const original = await purchase(P1, K1, T_SINGLE);
+  assert.equal(original.status, 201);
+
+  const replay = await purchase(P1, K1, T_SINGLE.toUpperCase());
+
+  assert.equal(replay.status, 201);
+  assert.equal(replay.headers.get('idempotency-replayed'), 'true');
+  assert.deepEqual(replay.body, original.body);
+});

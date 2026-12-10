@@ -105,36 +105,56 @@ export async function purchaseTicket(
   input: { ticketTypeId: string },
   now: () => Date = () => new Date(),
 ): Promise<{ replayed: boolean; body: TicketPurchase }> {
-  // Canonical JSON of the validated body: its only key, so the order is fixed.
-  const requestHash = createHash('sha256').update(JSON.stringify({ ticketTypeId: input.ticketTypeId })).digest('hex');
+  // Canonical JSON of the validated body: its only key, so the order is fixed. A UUID is
+  // case-insensitive, so it is lower-cased first and an upper-case retry still replays.
+  const ticketTypeId = input.ticketTypeId.toLowerCase();
+  const requestHash = createHash('sha256').update(JSON.stringify({ ticketTypeId })).digest('hex');
+
+  const replayOrConflict = async (): Promise<{ replayed: true; body: TicketPurchase } | undefined> => {
+    const existing = await findPurchaseByKey(pool, passengerId, key);
+    if (!existing) return undefined;
+    if (existing.request_hash !== requestHash) {
+      throw new DomainError('idempotency-key-reused', 'This Idempotency-Key was already used with a different request.');
+    }
+    return { replayed: true, body: existing.response_body as TicketPurchase };
+  };
 
   // Two rounds at most: a conflict on insert means another request with this key committed first,
   // so the second lookup finds it (if that one rolled back, our insert would not have conflicted).
   for (let round = 0; round < 2; round++) {
-    const existing = await findPurchaseByKey(pool, passengerId, key);
-    if (existing) {
-      if (existing.request_hash !== requestHash) {
-        throw new DomainError('idempotency-key-reused', 'This Idempotency-Key was already used with a different request.');
-      }
-      return { replayed: true, body: existing.response_body as TicketPurchase };
-    }
+    const existing = await replayOrConflict();
+    if (existing) return existing;
 
-    const created = await withTransaction(pool, async (tx) => {
-      const type = await lockTicketTypeOnSale(tx, input.ticketTypeId);
-      if (!type) throw new DomainError('ticket-type-not-available', 'The requested ticket type is not on sale.');
-      const purchaseId = uuidv7();
-      if (!(await insertPurchase(tx, { id: purchaseId, passengerId, key, requestHash, type }))) return undefined;
-      const ticket = await insertTicket(tx, { id: uuidv7(), passengerId, purchaseId, type, purchasedAt: now() });
-      const body: TicketPurchase = { purchaseId, ticket: toTicket(ticket) };
-      await setPurchaseResponse(tx, purchaseId, body);
-      return body;
-    });
+    let created: TicketPurchase | undefined;
+    try {
+      created = await withTransaction(pool, purchaseInTransaction);
+    } catch (error) {
+      // The key may have been committed by a concurrent request after the lookup above; a committed
+      // key wins over the on-sale rule (AC-14, ADR-0009). If that request is still in flight, the 422
+      // is what a serial order with this request first would give, and it leaves no trace.
+      if (error instanceof DomainError && error.code === 'ticket-type-not-available') {
+        const committed = await replayOrConflict();
+        if (committed) return committed;
+      }
+      throw error;
+    }
     if (created) {
       console.log(`core-api: ticket purchase ${created.purchaseId} issued ticket ${created.ticket.id}`); // REQ-TP-10, no personal data
       return { replayed: false, body: created };
     }
   }
   throw new Error('Idempotency key conflict did not resolve');
+
+  async function purchaseInTransaction(tx: Tx): Promise<TicketPurchase | undefined> {
+    const type = await lockTicketTypeOnSale(tx, ticketTypeId);
+    if (!type) throw new DomainError('ticket-type-not-available', 'The requested ticket type is not on sale.');
+    const purchaseId = uuidv7();
+    if (!(await insertPurchase(tx, { id: purchaseId, passengerId, key, requestHash, type }))) return undefined;
+    const ticket = await insertTicket(tx, { id: uuidv7(), passengerId, purchaseId, type, purchasedAt: now() });
+    const body: TicketPurchase = { purchaseId, ticket: toTicket(ticket) };
+    await setPurchaseResponse(tx, purchaseId, body);
+    return body;
+  }
 }
 
 export interface WalletCursor {

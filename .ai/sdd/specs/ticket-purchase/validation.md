@@ -176,6 +176,19 @@ Worktree `claude/tp-purchase-8da35b`, criada de `origin/main` `4630850` depois d
 
 **Não corrido:** CI (não houve *push*); AC-11 e AC-12 (TP-12, TP-11). A confirmação do João de que a assinatura serve à VAL-04 (condição da TP-16) está por obter.
 
+### Revisão do PR #66 (Gonçalo e Miguel), na mesma sessão de coordenação `S-20261210-44`
+
+Pedidos da revisão, analisados antes de corrigir; os três confirmaram-se com um teste que falhava:
+- **Gonçalo (*changes requested*):** a primeira procura da chave acontece fora da transação. Se outro pedido confirmar a mesma chave depois dessa procura e o tipo sair de venda antes do `FOR SHARE`, o segundo pedido respondia `422` em vez de repetição (mesmo corpo) ou `409` (outro corpo), contra o AC-14 e o ADR-0009.
+- **Miguel (sem bloqueio):** o *hash* usava o `ticketTypeId` tal como chegava; a mesma chave com o UUID em maiúsculas dava `409` em vez de repetição.
+
+**Testes novos** em `ticket-purchase.acceptance.test.ts`, sem alterar asserções existentes: dois testes de concorrência, em que uma transação de teste segura o tipo com `FOR UPDATE`, espera (pela condição em `pg_stat_activity`, sem `sleep`) que o pedido B fique bloqueado no `FOR SHARE` depois da procura, e só então confirma a compra com `K1` e tira o tipo de venda; e um teste da repetição com o UUID em maiúsculas.
+- Vermelho: `TEST_DATABASE_URL=… npx tsx --test --test-name-pattern "PR #66" test/integration/ticket-purchase.acceptance.test.ts` → 3 fail por asserção (`422` em vez de `201`; `expected 409, got 422`; `409` em vez de `201`).
+- Correção em `purchaseTicket`: o `ticketTypeId` passa a minúsculas antes do *hash*; um `422` volta a consultar a chave e, se já estiver confirmada, devolve a repetição ou o `409`. Se o outro pedido ainda não confirmou, o `422` é o resultado de uma ordem em série com este pedido primeiro e não deixa rasto. Sem *locks* aplicacionais (design §4, ADR-0009).
+- Verde: o mesmo comando → 3 pass, 0 fail. Os testes `PR #66`, AC-06 e AC-14 passaram em **20 execuções seguidas sem falhas**.
+
+**Verificações (raiz, com `TEST_DATABASE_URL`):** `npm run lint`, `typecheck`, `build` → exit 0; `npm test` → exit 0 (`@metro/shared` 15 pass; `core-api` 84 testes, 79 pass, 0 fail, 5 todo de `observability`; `notification-service` e `validation-service` 2 pass e 4 todo cada). Smoke em contentores não corrido de novo (só mudou `tickets.service.ts` e testes).
+
 ## Uso de IA e decisões humanas
 
 - Ferramenta/modelo e instrução representativa: Claude Code (desktop) / Claude Opus 5.5, sessão `S-20261210-02`. Instrução: "diz-me qual é a próxima TASK-TP por fazer (respeitando as dependências) e o que bloqueia. Uma tarefa por PR, testes primeiro […], e regista os resultados reais no validation.md."
