@@ -18,6 +18,11 @@
       "types": "./dist/problem.d.ts",
       "development": "./src/problem.ts",
       "default": "./dist/problem.js"
+    },
+    "./observability": {
+      "types": "./dist/observability.d.ts",
+      "development": "./src/observability.ts",
+      "default": "./dist/observability.js"
     }
   },
   "scripts": {

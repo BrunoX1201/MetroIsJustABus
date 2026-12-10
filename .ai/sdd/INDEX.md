@@ -42,7 +42,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | — | — | — | — | — |
 | `staff-management` | — | — | — | — | — |
-| `observability` | revisto (PR #53) | revisto (PR #53) | ordem revista (PR #53) | revisão humana de Miguel (PR #53); R-07 a R-10 alinhados | implementação por iniciar |
+| `observability` | revisto (PR #53) | revisto (PR #53) | ordem revista (PR #53) | revisão humana de Miguel (PR #53); R-07 a R-10 alinhados | OBS-03 integrado (PR #58); OBS-04 em revisão; OBS-05/06 pendentes |
 
 ## Trabalho anterior
 

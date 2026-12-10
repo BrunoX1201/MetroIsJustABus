@@ -21,17 +21,40 @@ before(async () => {
 
 after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-test('should return a generated trace ID for a notification request without one (AC-01)', pending('TASK-OBS-04'), async () => {
+test('should return a generated trace ID for a notification request without one (AC-01)', async () => {
   const response = await fetch(`${baseUrl}/health`);
   assert.equal(response.status, 200);
   assert.match(response.headers.get('x-trace-id') ?? '', tracePattern);
 });
 
-test('should ignore a client supplied trace ID at the public notification boundary (AC-02)', pending('TASK-OBS-04'), async () => {
+test('should ignore a client supplied trace ID at the public notification boundary (AC-02)', async () => {
   const response = await fetch(`${baseUrl}/health`, { headers: { 'X-Trace-Id': suppliedTrace } });
   const effective = response.headers.get('x-trace-id') ?? '';
   assert.match(effective, tracePattern);
   assert.notEqual(effective, suppliedTrace);
+});
+
+test('should log a completed notification request as JSON with the effective trace ID (AC-01/02)', async () => {
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...values: unknown[]) => { lines.push(values.join(' ')); };
+  try {
+    const response = await fetch(`${baseUrl}/health`, { headers: { 'X-Trace-Id': suppliedTrace } });
+    await response.arrayBuffer();
+    const effective = response.headers.get('x-trace-id');
+    assert.match(effective ?? '', tracePattern);
+    const records = lines.flatMap((line) => {
+      try { return [JSON.parse(line) as Record<string, unknown>]; } catch { return []; }
+    });
+    const record = records.find((item) => item.traceId === effective && item.service === 'notification-service');
+    assert.ok(record, 'expected a JSON request log with the response trace ID');
+    assert.equal(typeof record.timestamp, 'string');
+    assert.equal(typeof record.level, 'string');
+    assert.equal(typeof record.msg, 'string');
+    assert.doesNotMatch(JSON.stringify(record), /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|Authorization|Bearer /);
+  } finally {
+    console.log = original;
+  }
 });
 
 test('should expose normalized notification request metrics without raw identifiers (AC-05)', pending('TASK-OBS-06'), async () => {

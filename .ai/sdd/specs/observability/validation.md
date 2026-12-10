@@ -1,12 +1,13 @@
 # Validação — Observabilidade (`observability`)
 
 **Requisitos do projeto cobertos:** NFR-6, NFR-8 · **Data:** 2026-12-10 (PL7)
-**Estado:** contratos integrados no PR #55; testes HTTP vermelhos de OBS-03 criados, implementação pendente.
+**Estado:** contratos e testes HTTP vermelhos integrados; middleware e logger de OBS-04 implementados em PR, OBS-05/06 pendentes.
 
 | Cenário | Tarefa | Resultado |
 |---|---|---|
 | AC-01/02/05/06 (HTTP) | TASK-OBS-03 | 13 asserções vermelhas nos três serviços; marcadas `todo` até OBS-04/06. |
-| AC-01 (logs), AC-03/04 e AC-06 (falha de dependências) | TASK-OBS-03/05/06 | Testes de integração condicionados aos logger, clientes e fluxos reais. |
+| AC-01/02 (logs e adoção interna) | TASK-OBS-04 | 9 testes HTTP dos três serviços e 3 testes do middleware autenticado passaram. |
+| AC-03/04 e AC-06 (falha de dependências) | TASK-OBS-05/06 | Testes de integração condicionados aos clientes e fluxos reais. |
 | AC-07 a AC-11 | TASK-OBS-07/08 | Não executado; depende dos fluxos integrados. |
 | AC-12 | TASK-OBS-06/08 | Não executado; depende do proxy e endpoints implementados. |
 
@@ -22,7 +23,13 @@ Comando vermelho: `OBS_RED=1 node --import tsx --conditions=development --test b
 
 Sem `OBS_RED=1`, o mesmo comando termina com **0 falhas e 13 `todo`**. As asserções continuam a executar e serão ativadas removendo o `todo` em OBS-04/06. `npm run typecheck` e `npm run lint` passaram após `npm ci --ignore-scripts` no worktree temporário.
 
-Ainda faltam testes de JSON em stdout (AC-01), propagação entre validação e Core e através da outbox (AC-03/04), e readiness com falha real de PostgreSQL/RabbitMQ (AC-06). Estes exigem os pontos de injeção e fluxos de domínio correspondentes; não há evidência de que os AC estejam cumpridos. OBS-08 cobrirá os cenários integrados e AC-12. PR #58 aberto; os checks de CI ainda estão a correr. A execução integrada fica para OBS-08.
+OBS-04 acrescentou testes de JSON em stdout (AC-01). Ainda faltam propagação entre validação e Core e através da outbox (AC-03/04), e readiness com falha real de PostgreSQL/RabbitMQ (AC-06). Estes exigem os pontos de injeção e fluxos de domínio correspondentes; não há evidência de que esses AC estejam cumpridos. OBS-08 cobrirá os cenários integrados e AC-12. PR #58 foi integrado. A execução integrada fica para OBS-08.
+
+## TASK-OBS-04 — trace e logs JSON (2026-12-10)
+
+Foram acrescentadas três asserções de log, uma por backend. Com `OBS_RED=1 node --import tsx --conditions=development --test --test-name-pattern='should log a completed' ...`, **3 falhas por `AssertionError`** (cabeçalho `X-Trace-Id` ausente, exit 1), antes de alterar o middleware. Depois, `node --import tsx --conditions=development --test` nos três `observability.acceptance.test.ts` e em `backend/shared/src/observability.test.ts` terminou com os 9 testes ativos de cabeçalho/log e 3 de autenticação interna verdes; os 7 `todo` de OBS-05/06 e da rota VAL ainda não demonstram implementação. `npm run typecheck`, `npm run lint`, `npm test` e `npm run build` passaram (exit 0; os `todo` continuam listados na saída). O CI será registado quando disponível.
+
+O middleware gera um novo ID público, coloca-o em `X-Trace-Id` e em `response.locals` (usado por Problem Details) e emite um log JSON de conclusão sem URL, cabeçalhos nem corpo. `requireServiceToken()` só adota o ID interno válido depois de validar o token. O teste partilhado cobre ID válido autenticado, token inválido e ID malformado. A rota real `POST /v1/internal/validations` ainda não existe; o respetivo teste de OBS-03 permanece `todo` até VAL-05/OBS-05.
 
 ## Pesquisa de um trace nas duas cores (por executar)
 
