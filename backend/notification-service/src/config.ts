@@ -13,8 +13,8 @@ export interface Config {
   amqpUrl: string;
   /** From `loadAuthConfig` (accounts-access DD-04); no service token in this service. */
   auth: AuthConfig;
-  /** Starts the disruption-events consumer with the HTTP server (default true). */
-  consumerEnabled: boolean;
+  /** WORKERS=on|off (ADR-0014): starts the disruption-events consumer with the HTTP server. Default on. */
+  workers: boolean;
 }
 
 export class ConfigError extends Error {
@@ -34,12 +34,12 @@ function readPort(value: string | undefined): number {
   return port;
 }
 
-function readBoolean(name: string, value: string | undefined, fallback: boolean): boolean {
-  if (value === undefined || value.trim() === '') return fallback;
+function readWorkers(value: string | undefined): boolean {
+  if (value === undefined || value.trim() === '') return true;
   const normalized = value.trim().toLowerCase();
-  if (normalized === 'true') return true;
-  if (normalized === 'false') return false;
-  throw new ConfigError(`${name} must be "true" or "false" (got "${value}")`);
+  if (normalized === 'on') return true;
+  if (normalized === 'off') return false;
+  throw new ConfigError(`WORKERS must be "on" or "off" (got "${value}")`);
 }
 
 export function loadConfig(env: Env = process.env): Config {
@@ -64,6 +64,6 @@ export function loadConfig(env: Env = process.env): Config {
     databaseUrl: env.DATABASE_URL!.trim(),
     amqpUrl: amqpUrl!,
     auth,
-    consumerEnabled: readBoolean('CONSUMER_ENABLED', env.CONSUMER_ENABLED, true),
+    workers: readWorkers(env.WORKERS),
   };
 }

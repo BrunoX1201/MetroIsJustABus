@@ -5,7 +5,7 @@
  * DD-06 fixes the phrase per type, the target forms per kind (singular/plural, "e mais N" after 3) and
  * the body parts. It does not say how to join lines and trips of the same disruption, nor the form for
  * several trips; this module joins the kinds with " e " and lists several trips as
- * "nas viagens das 08:15 para C, das 09:15 para D" (recorded as an open point in `validation.md`).
+ * "nas viagens das 08:15 para C, das 09:15 para D" (decided in DD-06 on 2026-12-10, PR #69 review).
  */
 import type { DisruptionEvent, StopLabel, Targets } from './event.schemas.js';
 

@@ -26,7 +26,7 @@ const server = createApp({ pool }).listen(config.port, config.host, () => {
 
 // The consumer reconnects in the background, so a broker outage never stops the HTTP API (NFR-1).
 let consumer: DisruptionEventsConsumer | undefined;
-if (config.consumerEnabled) {
+if (config.workers) {
   consumer = await startDisruptionEventsConsumer({ pool, amqpUrl: config.amqpUrl });
 }
 

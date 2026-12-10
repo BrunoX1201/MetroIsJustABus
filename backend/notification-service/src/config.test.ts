@@ -16,7 +16,7 @@ test('should read the configuration with defaults when the required variables ar
     databaseUrl: BASE.DATABASE_URL,
     amqpUrl: BASE.AMQP_URL,
     auth: { jwtSecret: SECRET },
-    consumerEnabled: true,
+    workers: true,
   });
 });
 
@@ -43,15 +43,15 @@ test('should fail when AUTH_JWT_SECRET is shorter than 32 bytes', () => {
   assert.throws(() => loadConfig({ ...BASE, AUTH_JWT_SECRET: 'short' }), /at least 32 bytes/);
 });
 
-test('should read PORT, HOST and CONSUMER_ENABLED when they are set', () => {
-  const config = loadConfig({ ...BASE, PORT: '4003', HOST: '0.0.0.0', CONSUMER_ENABLED: 'false' });
+test('should read PORT, HOST and WORKERS when they are set', () => {
+  const config = loadConfig({ ...BASE, PORT: '4003', HOST: '0.0.0.0', WORKERS: 'off' });
 
   assert.equal(config.port, 4003);
   assert.equal(config.host, '0.0.0.0');
-  assert.equal(config.consumerEnabled, false);
+  assert.equal(config.workers, false);
 });
 
-test('should fail when PORT or CONSUMER_ENABLED are invalid', () => {
+test('should fail when PORT or WORKERS are invalid', () => {
   assert.throws(() => loadConfig({ ...BASE, PORT: '70000' }), ConfigError);
-  assert.throws(() => loadConfig({ ...BASE, CONSUMER_ENABLED: 'yes' }), ConfigError);
+  assert.throws(() => loadConfig({ ...BASE, WORKERS: 'true' }), ConfigError);
 });

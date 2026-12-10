@@ -1,7 +1,7 @@
 # Validação — Subscrições e notificações (`notifications`)
 
 **Requisitos do projeto cobertos:** FR-19, FR-20, FR-21; NFR-1; NFR-3 (eventos); NFR-6 (logs do consumidor) · **Data:** 2026-12-10 (PL7)
-**Estado:** em curso. Serviço implementado e testado com PostgreSQL e RabbitMQ reais (TASK-NOT-03 a TASK-NOT-11, incluindo a TASK-NOT-07, que está fora do alvo mínimo). Falta a revisão humana dos testes (TASK-NOT-05) e do contrato (TASK-NOT-02), a web (TASK-NOT-12) e o teste de sistema NFR-1 (TASK-NOT-13). Nada disto foi enviado para o GitHub: está em commits locais (branches abaixo).
+**Estado:** em curso. Serviço implementado e testado com PostgreSQL e RabbitMQ reais (TASK-NOT-03 a TASK-NOT-11, incluindo a TASK-NOT-07, que está fora do alvo mínimo). Falta a revisão humana dos testes (TASK-NOT-05) e do contrato (TASK-NOT-02), a web (TASK-NOT-12) e o teste de sistema NFR-1 (TASK-NOT-13). Enviado nos PR #68 (`feat/shared-events`, TASK-DIS-04) e #69 (`feat/notifications-service`, empilhado no #68); revisão do Bruno a 2026-12-10 (ver "Uso de IA e decisões humanas").
 
 ## Âmbito e rastreabilidade
 
@@ -85,21 +85,28 @@ Comandos (raiz da *worktree* `C:\Users\Miguel\dev\metro\events`, Windows 11, Nod
 - `FRONTEND_BIND_ADDRESS=127.0.0.2 node scripts/smoke.mjs` → exit 0 (3 `/health` diretos, 3 pelo *proxy*, página do *frontend*). Extra: `GET /api/notifications/v1/subscriptions` sem *token* pelo *proxy* → `401`, `WWW-Authenticate: Bearer`, `instance: /api/notifications/v1/subscriptions` (o `sendProblem` de `main`).
 - Não corrido: o *pipeline* do GitHub (nada enviado) e o *deploy* em `metro-dev`.
 
+Revisão do PR #69 (sessão `S-20261210-M02`, 2026-12-10): `CONSUMER_ENABLED=true|false` passou a `WORKERS=on|off` (ADR-0014) em `config.ts`, `index.ts` e `config.test.ts` (`WORKERS=true` passa a ser inválido); `WORKERS: "off"` no `notification-service` de `deploy/prod/app.compose.yaml`.
+- `npm run lint`: exit 0. `npm run typecheck`: exit 0.
+- `npm test --workspace backend/notification-service` com `TEST_DATABASE_URL`/`TEST_AMQP_URL` locais: exit 0, `tests 57, pass 53, fail 0, todo 4`.
+- Não corrido: *smoke* em contentores e o *pipeline* do GitHub antes do *push* (o CI corre no PR).
+
 ## Uso de IA e decisões humanas
 
 - Sessão `S-20261210-M01`, Claude Code (Claude Opus 5.5): *rebase* sobre `main` e troca do `auth`/`problem` local pelo do PR #59, a pedido do Bruno; sem *push*.
 - Sessão `S-20261210-30`, Claude Code (Claude Opus 5.5), autonomia A2: o Miguel pediu para fazer tudo o que não depende de ninguém, com *commits* locais e sem *push*. O contrato OpenAPI (TASK-NOT-02) foi escrito por um subagente e verificado por mim (lint).
-- **Revisão humana: ainda nenhuma.** Os testes (TASK-NOT-05) e o contrato (TASK-NOT-02) têm de ser revistos por um humano antes do PR.
+- **Revisão humana (Bruno, 2026-12-10):** PR #68 aprovado; PR #69 revisto (`userId` do token, `requireRole`, ADR-0009, consumidor, prefixo `/api/notifications`, variáveis de produção) com um ajuste obrigatório: a variável do consumidor passa a `WORKERS=on|off` (ADR-0014; por omissão `on`) e o `deploy/prod/app.compose.yaml` fica com `WORKERS: "off"` até haver contentores de *worker* (sessão `S-20261210-M02`). O contrato (TASK-NOT-02, branch `docs/notifications-openapi`) ainda não foi revisto.
 - **Correções aos testes (princípio 20; feitas antes de qualquer revisão, nos testes que eu próprio escrevi):**
   1. AC-09: o evento "marcador" (cópia de `E_div` com outro `disruptionId`) também tinha `L1` em `affected`, por isso `P1` recebia uma notificação legítima dele. O marcador passou a ter `affected` vazio. O AC não muda.
   2. AC-22: o teste exigia `P1` sem notificações, mas `E_div` também afeta `L1` (`P1` está subscrito a `L1`). O AC diz "sem notificações" de `E_reg`; o teste passou a contar só as de `E_reg` e a confirmar que `P2` recebe a de `E_div`. Diagnóstico: falha do teste, não do código nem da especificação.
-- **Precisa de decisão humana (não decidido pela spec):**
-  - DD-06 não diz como juntar linhas e viagens da mesma perturbação nem a forma para várias viagens. Implementado: tipos juntos com " e " e "nas viagens das 08:15 para C, das 09:15 para D". "e mais N" conta todos os alvos.
-  - O `design.md` §9 chama `AMQP_URL` à variável do *broker*; o `deploy/prod/app.compose.yaml` (plataforma) já usa `RABBITMQ_URL`. O serviço aceita as duas (`RABBITMQ_URL` primeiro).
-  - A `design.md` §9 previa `MIGRATE_ON_START`; o ADR-0010 (posterior) proíbe migrar no arranque em produção. Implementado: `node backend/notification-service/dist/migrate.js` como passo próprio; no `compose.yaml` de desenvolvimento corre antes do serviço; **o `scripts/deploy-production.sh` ainda não o chama** (plataforma).
+- **Decisões humanas pedidas no PR (Bruno, 2026-12-10; aceites):**
+  - Correções AC-09 e AC-22 acima: aceites (o erro estava nos dados do teste, não no código nem no AC).
+  - DD-06, alvos mistos: aceite o implementado (tipos juntos com " e ", "nas viagens das 08:15 para C, das 09:15 para D", "e mais N" conta todos os alvos); registado no DD-06 do `design.md` e no `review.md`.
+  - `RABBITMQ_URL` primeiro, `AMQP_URL` como alternativa: aceite; `design.md` §9 atualizado.
+  - Um ficheiro por módulo: aceite para módulos deste tamanho; separa-se em `routes/service/repository` se algum crescer.
+- **Outros pontos:**
+  - A `design.md` §9 previa `MIGRATE_ON_START`; o ADR-0010 (posterior) proíbe migrar no arranque em produção (§9 corrigido a 2026-12-10). Implementado: `node backend/notification-service/dist/migrate.js` como passo próprio; no `compose.yaml` de desenvolvimento corre antes do serviço; **o `scripts/deploy-production.sh` ainda não o chama** (plataforma; seguimento do Gonçalo pedido na revisão do PR #69).
   - ~~`@metro/shared/auth` local~~: resolvido. O Bruno pôs o dele em `main` (PR #59) e a cópia local foi apagada no *rebase* (sessão `S-20261210-M01`, ver abaixo).
-  - Cada módulo está num ficheiro (rotas, serviço e repositório em secções) em vez de `routes/service/repository/schemas.ts` separados como no `design.md` §2.
 
 ## Limitações e reflexão
 
-Não verificado: Node 24; o pipeline do GitHub (nada foi enviado); AC-16 (sistema) e AC-17 (web); o comportamento com duas instâncias do consumidor (o *lock* por perturbação existe mas não há teste com dois processos). O limite de 5 tentativas é por execução do processo (DD-05). Os ACs e o `design.md` foram precisos o suficiente para escrever os 26 testes sem perguntas; o julgamento humano faz falta nos pontos acima, sobretudo nos textos de alvos mistos e na integração do passo de migração na produção.
+Não verificado localmente: Node 24 (o CI corre com Node 24 e passou no PR #69); AC-16 (sistema) e AC-17 (web); o comportamento com duas instâncias do consumidor (o *lock* por perturbação existe mas não há teste com dois processos). O limite de 5 tentativas é por execução do processo (DD-05). Os ACs e o `design.md` foram precisos o suficiente para escrever os 26 testes sem perguntas; o julgamento humano faz falta nos pontos acima, sobretudo na integração do passo de migração na produção (Gonçalo, ADR-0010) e nos contentores de *worker* do ADR-0014 (Gonçalo): até lá, em produção o consumidor não corre e as notificações não são geradas.
