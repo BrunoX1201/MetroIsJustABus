@@ -185,7 +185,12 @@ test('should not notify again when the same event is delivered twice (AC-09)', {
   await publish(publisher, E_reg);
   // A marker event of another disruption, published after the duplicate: with prefetch 1 the
   // duplicate has been handled once the marker is processed.
-  const marker = { ...E_div, eventId: uuidv7(), payload: { ...E_div.payload, disruptionId: uuidv7() } };
+  // It affects no target, so it never notifies P1 itself.
+  const marker = {
+    ...E_div,
+    eventId: uuidv7(),
+    payload: { ...E_div.payload, disruptionId: uuidv7(), affected: { lineIds: [], stopIds: [], tripIds: [] } },
+  };
   await publishAndWait(marker);
 
   assert.equal((await notificationsOf(P1)).length, 1);
@@ -334,9 +339,10 @@ test('should dead-letter a valid event after 5 failed attempts and keep processi
     assert.equal(JSON.parse(dead.content.toString('utf8')).eventId, E_reg.eventId);
     const attempts = logs.filter((entry) => entry.fields?.eventId === E_reg.eventId && entry.message.includes('attempt'));
     assert.equal(attempts.length, 5);
-    assert.equal((await notificationsOf(P1)).length, 0);
+    // E_reg leaves no notification (P1 may still get one from E_div, which also affects L1).
+    assert.equal((await notificationsOf(P1)).filter((row) => row.event_id === E_reg.eventId).length, 0);
     assert.equal(await processed(E_reg.eventId), false);
-    assert.equal((await notificationsOf(P2)).length, 1);
+    assert.deepEqual((await notificationsOf(P2)).map((row) => row.event_id), [E_div.eventId]);
   } finally {
     await db.pool.query('DROP TRIGGER fail_generic ON notifications; DROP FUNCTION fail_generic();');
   }
