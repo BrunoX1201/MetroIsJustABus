@@ -28,6 +28,9 @@ info:
     - `ticket-purchase` (TASK-TP-02): ticket catalogue, idempotent purchase and the passenger's
       wallet (`.ai/sdd/specs/ticket-purchase/`, `requirements.md` REQ-TP-01 to REQ-TP-12 and
       `design.md` §3).
+    - `network-consultation` (PL6): public queries of the original network plan.
+      The proposed HTTP representation of operational effects in the two trip details is
+      documented in `.ai/sdd/specs/network-consultation/design.md` §4 and awaits joint review.
   license:
     name: Academic project, not licensed for reuse
     identifier: LicenseRef-Proprietary
@@ -41,6 +44,8 @@ security:
 tags:
   - name: tickets
     description: Ticket catalogue, purchase and wallet (`ticket-purchase`).
+  - name: network
+    description: Public network catalogue, dated plans and trip details.
   - name: observability
     description: Internal operational endpoints (`observability`, TASK-OBS-02).
 paths:
@@ -352,6 +357,441 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/lines:
+    get:
+      operationId: "listLines"
+      summary: List lines
+      description: Returns the public line catalogue.
+      tags: [network]
+      security: []
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: '#/components/schemas/Line'
+              examples:
+                catalogue:
+                  value:
+                    - id: "01900000-0000-7000-8000-000000000103"
+                      code: "U3"
+                      name: "U3"
+                      lineType: "urban"
+                empty:
+                  value: []
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/lines/{id}:
+    get:
+      operationId: "getLine"
+      summary: Get a line
+      description: Each pattern includes intermediate stops in traversal order.
+      tags: [network]
+      security: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: Line UUID.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+          example: "01900000-0000-7000-8000-000000000103"
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                $ref: '#/components/schemas/LineDetail'
+              examples:
+                linha:
+                  value:
+                    id: "01900000-0000-7000-8000-000000000103"
+                    code: "U3"
+                    name: "U3"
+                    lineType: "urban"
+                    patterns:
+                      - direction: "P-S"
+                        patternNo: 1
+                        stopIds: ["01900000-0000-7000-8000-000000000473", "01900000-0000-7000-8000-000000000472", "01900000-0000-7000-8000-000000000471", "01900000-0000-7000-8000-000000000470", "01900000-0000-7000-8000-000000000432", "01900000-0000-7000-8000-000000000474", "01900000-0000-7000-8000-000000000475", "01900000-0000-7000-8000-000000000476"]
+        "400":
+          $ref: '#/components/responses/InvalidId'
+        "404":
+          $ref: '#/components/responses/LineNotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/stops:
+    get:
+      operationId: "listStops"
+      summary: List stops
+      description: Returns the public stop catalogue.
+      tags: [network]
+      security: []
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: '#/components/schemas/Stop'
+              examples:
+                catalogue:
+                  value:
+                    - id: "01900000-0000-7000-8000-000000000473"
+                      code: "cbr_mm031"
+                      name: "Coimbra B"
+                empty:
+                  value: []
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/stops/{id}:
+    get:
+      operationId: "getStop"
+      summary: Get a stop
+      description: Returns the requested stop.
+      tags: [network]
+      security: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: Stop UUID.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+          example: "01900000-0000-7000-8000-000000000473"
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                $ref: '#/components/schemas/Stop'
+              examples:
+                paragem:
+                  value:
+                    id: "01900000-0000-7000-8000-000000000473"
+                    code: "cbr_mm031"
+                    name: "Coimbra B"
+        "400":
+          $ref: '#/components/responses/InvalidId'
+        "404":
+          $ref: '#/components/responses/StopNotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/lines/{id}/trips:
+    get:
+      operationId: "listLineTrips"
+      summary: List trips by line and service date
+      description: Uses the service date and its weekday variant. Returns persisted trips or dated forecasts. A valid date without service returns an empty list.
+      tags: [network]
+      security: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: Line UUID.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+          example: "01900000-0000-7000-8000-000000000103"
+        - name: "date"
+          in: "query"
+          required: true
+          description: Service date in Lisbon.
+          schema:
+            $ref: '#/components/schemas/CalendarDate'
+          example: "2026-07-10"
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: '#/components/schemas/DatedPlan'
+              examples:
+                concrete:
+                  value:
+                    - id: "01900000-0000-7000-8001-202607100500"
+                      tripId: "01900000-0000-7000-8001-202607100500"
+                      materialized: true
+                      scheduleId: "01900000-0000-7000-8000-000000000405"
+                      lineId: "01900000-0000-7000-8000-000000000103"
+                      serviceDate: "2026-07-10"
+                      departureAt: "2026-07-10T04:25:00Z"
+                      direction: "P-S"
+                      finalDestination: "República (asc)"
+                      stopTimes:
+                        - position: 1
+                          stopId: "01900000-0000-7000-8000-000000000473"
+                          plannedAt: "2026-07-10T04:25:00Z"
+                          passageLocalDate: "2026-07-10"
+                        - position: 2
+                          stopId: "01900000-0000-7000-8000-000000000472"
+                          plannedAt: "2026-07-10T04:26:18Z"
+                          passageLocalDate: "2026-07-10"
+                        - position: 3
+                          stopId: "01900000-0000-7000-8000-000000000471"
+                          plannedAt: "2026-07-10T04:27:25Z"
+                          passageLocalDate: "2026-07-10"
+                        - position: 4
+                          stopId: "01900000-0000-7000-8000-000000000470"
+                          plannedAt: "2026-07-10T04:28:38Z"
+                          passageLocalDate: "2026-07-10"
+                        - position: 5
+                          stopId: "01900000-0000-7000-8000-000000000432"
+                          plannedAt: "2026-07-10T04:30:10Z"
+                          passageLocalDate: "2026-07-10"
+                        - position: 6
+                          stopId: "01900000-0000-7000-8000-000000000474"
+                          plannedAt: "2026-07-10T04:31:08Z"
+                          passageLocalDate: "2026-07-10"
+                        - position: 7
+                          stopId: "01900000-0000-7000-8000-000000000475"
+                          plannedAt: "2026-07-10T04:32:31Z"
+                          passageLocalDate: "2026-07-10"
+                        - position: 8
+                          stopId: "01900000-0000-7000-8000-000000000476"
+                          plannedAt: "2026-07-10T04:33:35Z"
+                          passageLocalDate: "2026-07-10"
+                forecast:
+                  value:
+                    - id: null
+                      tripId: null
+                      materialized: false
+                      scheduleId: "01900000-0000-7000-8000-000000000405"
+                      lineId: "01900000-0000-7000-8000-000000000103"
+                      serviceDate: "2026-08-14"
+                      departureAt: "2026-08-14T04:25:00Z"
+                      direction: "P-S"
+                      finalDestination: "República (asc)"
+                      stopTimes:
+                        - position: 1
+                          stopId: "01900000-0000-7000-8000-000000000473"
+                          plannedAt: "2026-08-14T04:25:00Z"
+                          passageLocalDate: "2026-08-14"
+                        - position: 2
+                          stopId: "01900000-0000-7000-8000-000000000472"
+                          plannedAt: "2026-08-14T04:26:18Z"
+                          passageLocalDate: "2026-08-14"
+                        - position: 3
+                          stopId: "01900000-0000-7000-8000-000000000471"
+                          plannedAt: "2026-08-14T04:27:25Z"
+                          passageLocalDate: "2026-08-14"
+                        - position: 4
+                          stopId: "01900000-0000-7000-8000-000000000470"
+                          plannedAt: "2026-08-14T04:28:38Z"
+                          passageLocalDate: "2026-08-14"
+                        - position: 5
+                          stopId: "01900000-0000-7000-8000-000000000432"
+                          plannedAt: "2026-08-14T04:30:10Z"
+                          passageLocalDate: "2026-08-14"
+                        - position: 6
+                          stopId: "01900000-0000-7000-8000-000000000474"
+                          plannedAt: "2026-08-14T04:31:08Z"
+                          passageLocalDate: "2026-08-14"
+                        - position: 7
+                          stopId: "01900000-0000-7000-8000-000000000475"
+                          plannedAt: "2026-08-14T04:32:31Z"
+                          passageLocalDate: "2026-08-14"
+                        - position: 8
+                          stopId: "01900000-0000-7000-8000-000000000476"
+                          plannedAt: "2026-08-14T04:33:35Z"
+                          passageLocalDate: "2026-08-14"
+                empty:
+                  value: []
+        "400":
+          $ref: '#/components/responses/InvalidDatedRequest'
+        "404":
+          $ref: '#/components/responses/LineNotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/stops/{id}/passages:
+    get:
+      operationId: "listStopPassages"
+      summary: List passages by stop and local date
+      description: Uses the civil date in Lisbon and includes plans from any service date whose passage falls in that interval. Results can mix concrete trips and forecasts. A date without passages returns an empty list.
+      tags: [network]
+      security: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: Stop UUID.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+          example: "01900000-0000-7000-8000-000000000473"
+        - name: "date"
+          in: "query"
+          required: true
+          description: Civil date in Lisbon.
+          schema:
+            $ref: '#/components/schemas/CalendarDate'
+          example: "2026-07-10"
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: '#/components/schemas/StopPassage'
+              examples:
+                passages:
+                  value:
+                    - id: "01900000-0000-7000-8001-202607100500"
+                      tripId: "01900000-0000-7000-8001-202607100500"
+                      materialized: true
+                      scheduleId: "01900000-0000-7000-8000-000000000405"
+                      lineId: "01900000-0000-7000-8000-000000000103"
+                      serviceDate: "2026-07-10"
+                      departureAt: "2026-07-10T04:25:00Z"
+                      position: 1
+                      stopId: "01900000-0000-7000-8000-000000000473"
+                      plannedAt: "2026-07-10T04:25:00Z"
+                      passageLocalDate: "2026-07-10"
+                empty:
+                  value: []
+        "400":
+          $ref: '#/components/responses/InvalidDatedRequest'
+        "404":
+          $ref: '#/components/responses/StopNotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/trips/{id}:
+    get:
+      operationId: "getTrip"
+      summary: Get a concrete trip
+      description: Resolves a persisted trips.id regardless of the creation window. Returns the original plan and the effective view.
+      tags: [network]
+      security: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: Concrete UUID from trips.id.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+          example: "01900000-0000-7000-8001-202607100500"
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                $ref: '#/components/schemas/ConcreteTripDetail'
+              examples:
+                concrete:
+                  $ref: '#/components/examples/DelayedTripDetail'
+        "400":
+          $ref: '#/components/responses/InvalidId'
+        "404":
+          $ref: '#/components/responses/TripNotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/schedules/{scheduleId}/trips/{serviceDate}:
+    get:
+      operationId: "getScheduleOccurrence"
+      summary: Get a trip plan by schedule and service date
+      description: Resolves the persisted occurrence first, materializes missing plans inside the inclusive Lisbon window from yesterday through 30 days ahead, and calculates forecasts without writes outside it. Returns the original plan and effective view.
+      tags: [network]
+      security: []
+      parameters:
+        - name: "scheduleId"
+          in: "path"
+          required: true
+          description: Recurring schedule UUID.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+          example: "01900000-0000-7000-8000-000000000405"
+        - name: "serviceDate"
+          in: "path"
+          required: true
+          description: Service date in Lisbon.
+          schema:
+            $ref: '#/components/schemas/CalendarDate'
+          example: "2026-08-14"
+      responses:
+        "200":
+          description: Successful lookup.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            "application/json":
+              schema:
+                $ref: '#/components/schemas/DatedTripDetail'
+              examples:
+                concrete:
+                  $ref: '#/components/examples/DelayedTripDetail'
+                forecast:
+                  $ref: '#/components/examples/ScheduledForecastDetail'
+        "400":
+          $ref: '#/components/responses/InvalidDatedRequest'
+        "404":
+          $ref: '#/components/responses/ScheduleOccurrenceNotFound'
+        "500":
+          $ref: '#/components/responses/InternalError'
+          description: Unexpected network error. The Problem Details type ends in internal-error.
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+          description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+
 components:
   securitySchemes:
     bearerAuth:
@@ -461,6 +901,116 @@ components:
                 title: Internal Server Error
                 status: 500
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    InvalidId:
+      description: "O identificador do caminho é inválido (invalid-id)."
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        "application/problem+json":
+          schema:
+            "$ref": "#/components/schemas/Problem"
+          examples:
+            invalid-id:
+              value:
+                type: "https://metroisjustabus.example/problems/invalid-id"
+                title: "Identificador inválido"
+                status: 400
+                instance: /api/v1/lines/invalid
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+    InvalidDatedRequest:
+      description: "A data é inválida, está em falta ou o identificador é inválido."
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        "application/problem+json":
+          schema:
+            "$ref": "#/components/schemas/Problem"
+          examples:
+            invalid-date:
+              value:
+                type: "https://metroisjustabus.example/problems/invalid-date"
+                title: "Data inválida"
+                status: 400
+                instance: /api/v1/lines/01900000-0000-7000-8000-000000000103/trips
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+                detail: "2026-02-30 não é uma data de calendário válida."
+            invalid-id:
+              value:
+                type: "https://metroisjustabus.example/problems/invalid-id"
+                title: "Identificador inválido"
+                status: 400
+                instance: /api/v1/lines/invalid
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+    LineNotFound:
+      description: "Linha inexistente."
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        "application/problem+json":
+          schema:
+            "$ref": "#/components/schemas/Problem"
+          examples:
+            line-not-found:
+              value:
+                type: "https://metroisjustabus.example/problems/line-not-found"
+                title: "Linha não encontrada"
+                status: 404
+                instance: /api/v1/lines/01900000-0000-7000-8000-000000000999
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+    StopNotFound:
+      description: "Paragem inexistente."
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        "application/problem+json":
+          schema:
+            "$ref": "#/components/schemas/Problem"
+          examples:
+            stop-not-found:
+              value:
+                type: "https://metroisjustabus.example/problems/stop-not-found"
+                title: "Paragem não encontrada"
+                status: 404
+                instance: /api/v1/stops/01900000-0000-7000-8000-000000000999
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+    TripNotFound:
+      description: "Ocorrência concreta inexistente."
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        "application/problem+json":
+          schema:
+            "$ref": "#/components/schemas/Problem"
+          examples:
+            trip-not-found:
+              value:
+                type: "https://metroisjustabus.example/problems/trip-not-found"
+                title: "Viagem não encontrada"
+                status: 404
+                instance: /api/v1/trips/01900000-0000-7000-8000-000000000999
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+    ScheduleOccurrenceNotFound:
+      description: "O horário não existe ou o par não tem ocorrência nem plano aplicável."
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        "application/problem+json":
+          schema:
+            "$ref": "#/components/schemas/Problem"
+          examples:
+            schedule-occurrence-not-found:
+              value:
+                type: "https://metroisjustabus.example/problems/schedule-occurrence-not-found"
+                title: "Plano não encontrado"
+                status: 404
+                instance: /api/v1/schedules/01900000-0000-7000-8000-000000000999/trips/2026-07-10
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
   schemas:
     Readiness:
       type: object
@@ -670,6 +1220,385 @@ components:
         nextCursor:
           type: [string, 'null']
           description: Cursor of the next page, or `null` on the last page.
+    CalendarDate:
+      type: "string"
+      format: "date"
+      pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+    UtcInstant:
+      type: "string"
+      format: "date-time"
+      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    Line:
+      type: "object"
+      required: ["id","code","name","lineType"]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        code:
+          type: "string"
+        name:
+          type: "string"
+        lineType:
+          type: "string"
+          enum: ["urban","suburban"]
+    LinePattern:
+      type: "object"
+      required: ["direction","patternNo","stopIds"]
+      properties:
+        direction:
+          type: "string"
+          enum: ["P-S","S-P"]
+        patternNo:
+          type: "integer"
+          minimum: 1
+        stopIds:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Uuid"
+          minItems: 1
+    LineDetail:
+      type: "object"
+      required: ["id","code","name","lineType","patterns"]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        code:
+          type: "string"
+        name:
+          type: "string"
+        lineType:
+          type: "string"
+          enum: ["urban","suburban"]
+        patterns:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LinePattern"
+    Stop:
+      type: "object"
+      required: ["id","code","name"]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        code:
+          type: "string"
+        name:
+          type: "string"
+    PlannedStopTime:
+      type: "object"
+      required: ["position","stopId","plannedAt","passageLocalDate"]
+      properties:
+        position:
+          type: "integer"
+          minimum: 1
+        stopId:
+          "$ref": "#/components/schemas/Uuid"
+        plannedAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        passageLocalDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        expectedAt: false
+    ConcreteTrip:
+      type: "object"
+      required: ["id","tripId","materialized","scheduleId","lineId","serviceDate","departureAt","direction","finalDestination","stopTimes"]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        tripId:
+          "$ref": "#/components/schemas/Uuid"
+        materialized:
+          const: true
+        scheduleId:
+          "$ref": "#/components/schemas/Uuid"
+        lineId:
+          "$ref": "#/components/schemas/Uuid"
+        serviceDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        departureAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        direction:
+          type: "string"
+          enum: ["P-S","S-P"]
+        finalDestination:
+          type: "string"
+        stopTimes:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/PlannedStopTime"
+          minItems: 1
+          description: "Passagens ordenadas por position. departureAt é o plannedAt da primeira passagem."
+      description: "Ocorrência com materialized true. id e tripId devem ser iguais ao mesmo UUID de trips.id. A igualdade entre campos é um invariante verificado nos testes de contrato."
+    TripForecast:
+      type: "object"
+      required: ["id","tripId","materialized","scheduleId","lineId","serviceDate","departureAt","direction","finalDestination","stopTimes"]
+      properties:
+        id:
+          type: "null"
+        tripId:
+          type: "null"
+        materialized:
+          const: false
+        scheduleId:
+          "$ref": "#/components/schemas/Uuid"
+        lineId:
+          "$ref": "#/components/schemas/Uuid"
+        serviceDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        departureAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        direction:
+          type: "string"
+          enum: ["P-S","S-P"]
+        finalDestination:
+          type: "string"
+        stopTimes:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/PlannedStopTime"
+          minItems: 1
+          description: "Passagens ordenadas por position. departureAt é o plannedAt da primeira passagem."
+      description: "Plano calculado com materialized false e id e tripId nulos. O detalhe é identificado pelo par scheduleId/serviceDate."
+    DatedPlan:
+      oneOf:
+        -
+          "$ref": "#/components/schemas/ConcreteTrip"
+        -
+          "$ref": "#/components/schemas/TripForecast"
+    ConcreteStopPassage:
+      type: "object"
+      required: ["id","tripId","materialized","scheduleId","lineId","serviceDate","departureAt","position","stopId","plannedAt","passageLocalDate"]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        tripId:
+          "$ref": "#/components/schemas/Uuid"
+        materialized:
+          const: true
+        scheduleId:
+          "$ref": "#/components/schemas/Uuid"
+        lineId:
+          "$ref": "#/components/schemas/Uuid"
+        serviceDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        departureAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        position:
+          type: "integer"
+          minimum: 1
+        stopId:
+          "$ref": "#/components/schemas/Uuid"
+        plannedAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        passageLocalDate:
+          "$ref": "#/components/schemas/CalendarDate"
+      description: "Passagem de ocorrência com materialized true. id e tripId devem ser iguais ao mesmo UUID de trips.id. A igualdade entre campos é um invariante verificado nos testes de contrato."
+    ForecastStopPassage:
+      type: "object"
+      required: ["id","tripId","materialized","scheduleId","lineId","serviceDate","departureAt","position","stopId","plannedAt","passageLocalDate"]
+      properties:
+        id:
+          type: "null"
+        tripId:
+          type: "null"
+        materialized:
+          const: false
+        scheduleId:
+          "$ref": "#/components/schemas/Uuid"
+        lineId:
+          "$ref": "#/components/schemas/Uuid"
+        serviceDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        departureAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        position:
+          type: "integer"
+          minimum: 1
+        stopId:
+          "$ref": "#/components/schemas/Uuid"
+        plannedAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        passageLocalDate:
+          "$ref": "#/components/schemas/CalendarDate"
+    StopPassage:
+      oneOf:
+        -
+          "$ref": "#/components/schemas/ConcreteStopPassage"
+        -
+          "$ref": "#/components/schemas/ForecastStopPassage"
+      description: "Uma entrada por passagem na paragem consultada. position é a posição no plano completo da viagem."
+    EffectiveView:
+      type: object
+      additionalProperties: false
+      required: [status, delayMinutes, notServedStopIds, applied]
+      properties:
+        status:
+          type: string
+          enum: [scheduled, delayed, diverted, cancelled]
+        delayMinutes:
+          type: [integer, 'null']
+          minimum: 1
+        notServedStopIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
+        applied:
+          type: array
+          description: Applicable disruptions ordered by startsAt.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, type, version]
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              type:
+                type: string
+                enum: [delay, cancellation, diversion, closure]
+              version:
+                type: integer
+                minimum: 1
+      if:
+        additionalProperties: true
+        properties:
+          status: {const: delayed}
+      then:
+        additionalProperties: true
+        properties:
+          delayMinutes: {type: integer}
+      else:
+        additionalProperties: true
+        properties:
+          delayMinutes: {type: 'null'}
+      allOf:
+        - if:
+            properties:
+              status: {not: {const: diverted}}
+          then:
+            additionalProperties: true
+            properties:
+              notServedStopIds: {maxItems: 0}
+    DelayedStopTime:
+      type: "object"
+      required: ["position","stopId","plannedAt","passageLocalDate", "expectedAt"]
+      properties:
+        position:
+          type: "integer"
+          minimum: 1
+        stopId:
+          "$ref": "#/components/schemas/Uuid"
+        plannedAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        passageLocalDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        expectedAt:
+          description: Original plannedAt plus delayMinutes in UTC.
+          $ref: '#/components/schemas/UtcInstant'
+    ConcreteTripDetail:
+      type: "object"
+      required: ["id","tripId","materialized","scheduleId","lineId","serviceDate","departureAt","direction","finalDestination","stopTimes", "effectiveView"]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Uuid"
+        tripId:
+          "$ref": "#/components/schemas/Uuid"
+        materialized:
+          const: true
+        scheduleId:
+          "$ref": "#/components/schemas/Uuid"
+        lineId:
+          "$ref": "#/components/schemas/Uuid"
+        serviceDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        departureAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        direction:
+          type: "string"
+          enum: ["P-S","S-P"]
+        finalDestination:
+          type: "string"
+        effectiveView:
+          $ref: '#/components/schemas/EffectiveView'
+        stopTimes:
+          type: "array"
+          minItems: 1
+          description: "Passagens ordenadas por position. departureAt é o plannedAt da primeira passagem."
+      description: "Ocorrência com materialized true. id e tripId devem ser iguais ao mesmo UUID de trips.id. A igualdade entre campos é um invariante verificado nos testes de contrato."
+      if:
+        additionalProperties: true
+        properties:
+          effectiveView:
+            additionalProperties: true
+            properties:
+              status: {const: delayed}
+      then:
+        additionalProperties: true
+        properties:
+          stopTimes:
+            type: array
+            items:
+              $ref: '#/components/schemas/DelayedStopTime'
+      else:
+        additionalProperties: true
+        properties:
+          stopTimes:
+            type: array
+            items:
+              $ref: '#/components/schemas/PlannedStopTime'
+    TripForecastDetail:
+      type: "object"
+      required: ["id","tripId","materialized","scheduleId","lineId","serviceDate","departureAt","direction","finalDestination","stopTimes", "effectiveView"]
+      properties:
+        id:
+          type: "null"
+        tripId:
+          type: "null"
+        materialized:
+          const: false
+        scheduleId:
+          "$ref": "#/components/schemas/Uuid"
+        lineId:
+          "$ref": "#/components/schemas/Uuid"
+        serviceDate:
+          "$ref": "#/components/schemas/CalendarDate"
+        departureAt:
+          "$ref": "#/components/schemas/UtcInstant"
+        direction:
+          type: "string"
+          enum: ["P-S","S-P"]
+        finalDestination:
+          type: "string"
+        effectiveView:
+          $ref: '#/components/schemas/EffectiveView'
+        stopTimes:
+          type: "array"
+          minItems: 1
+          description: "Passagens ordenadas por position. departureAt é o plannedAt da primeira passagem."
+      description: "Plano calculado com materialized false e id e tripId nulos. O detalhe é identificado pelo par scheduleId/serviceDate."
+      if:
+        additionalProperties: true
+        properties:
+          effectiveView:
+            additionalProperties: true
+            properties:
+              status: {const: delayed}
+      then:
+        additionalProperties: true
+        properties:
+          stopTimes:
+            type: array
+            items:
+              $ref: '#/components/schemas/DelayedStopTime'
+      else:
+        additionalProperties: true
+        properties:
+          stopTimes:
+            type: array
+            items:
+              $ref: '#/components/schemas/PlannedStopTime'
+    DatedTripDetail:
+      oneOf:
+        - $ref: '#/components/schemas/ConcreteTripDetail'
+        - $ref: '#/components/schemas/TripForecastDetail'
+
   examples:
     InitialCatalogue:
       summary: Seed catalogue (FD-03; fictitious values)
@@ -768,3 +1697,128 @@ components:
         detail: The service is temporarily unavailable. Try again later.
         instance: /api/v1/ticket-purchases
         traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    DelayedTripDetail:
+      value:
+        id: "01900000-0000-7000-8001-202607100500"
+        tripId: "01900000-0000-7000-8001-202607100500"
+        materialized: true
+        scheduleId: "01900000-0000-7000-8000-000000000405"
+        lineId: "01900000-0000-7000-8000-000000000103"
+        serviceDate: "2026-07-10"
+        departureAt: "2026-07-10T04:25:00Z"
+        direction: "P-S"
+        finalDestination: "República (asc)"
+        effectiveView:
+          status: delayed
+          delayMinutes: 10
+          notServedStopIds: []
+          applied:
+            - id: 01900000-0000-7000-8000-000000000901
+              type: delay
+              version: 1
+        stopTimes:
+          -
+            position: 1
+            stopId: "01900000-0000-7000-8000-000000000473"
+            plannedAt: "2026-07-10T04:25:00Z"
+            expectedAt: "2026-07-10T04:35:00Z"
+            passageLocalDate: "2026-07-10"
+          -
+            position: 2
+            stopId: "01900000-0000-7000-8000-000000000472"
+            plannedAt: "2026-07-10T04:26:18Z"
+            expectedAt: "2026-07-10T04:36:18Z"
+            passageLocalDate: "2026-07-10"
+          -
+            position: 3
+            stopId: "01900000-0000-7000-8000-000000000471"
+            plannedAt: "2026-07-10T04:27:25Z"
+            expectedAt: "2026-07-10T04:37:25Z"
+            passageLocalDate: "2026-07-10"
+          -
+            position: 4
+            stopId: "01900000-0000-7000-8000-000000000470"
+            plannedAt: "2026-07-10T04:28:38Z"
+            expectedAt: "2026-07-10T04:38:38Z"
+            passageLocalDate: "2026-07-10"
+          -
+            position: 5
+            stopId: "01900000-0000-7000-8000-000000000432"
+            plannedAt: "2026-07-10T04:30:10Z"
+            expectedAt: "2026-07-10T04:40:10Z"
+            passageLocalDate: "2026-07-10"
+          -
+            position: 6
+            stopId: "01900000-0000-7000-8000-000000000474"
+            plannedAt: "2026-07-10T04:31:08Z"
+            expectedAt: "2026-07-10T04:41:08Z"
+            passageLocalDate: "2026-07-10"
+          -
+            position: 7
+            stopId: "01900000-0000-7000-8000-000000000475"
+            plannedAt: "2026-07-10T04:32:31Z"
+            expectedAt: "2026-07-10T04:42:31Z"
+            passageLocalDate: "2026-07-10"
+          -
+            position: 8
+            stopId: "01900000-0000-7000-8000-000000000476"
+            plannedAt: "2026-07-10T04:33:35Z"
+            expectedAt: "2026-07-10T04:43:35Z"
+            passageLocalDate: "2026-07-10"
+    ScheduledForecastDetail:
+      value:
+        id: null
+        tripId: null
+        materialized: false
+        scheduleId: "01900000-0000-7000-8000-000000000405"
+        lineId: "01900000-0000-7000-8000-000000000103"
+        serviceDate: "2026-08-14"
+        departureAt: "2026-08-14T04:25:00Z"
+        direction: "P-S"
+        finalDestination: "República (asc)"
+        effectiveView:
+          status: scheduled
+          delayMinutes: null
+          notServedStopIds: []
+          applied: []
+        stopTimes:
+          -
+            position: 1
+            stopId: "01900000-0000-7000-8000-000000000473"
+            plannedAt: "2026-08-14T04:25:00Z"
+            passageLocalDate: "2026-08-14"
+          -
+            position: 2
+            stopId: "01900000-0000-7000-8000-000000000472"
+            plannedAt: "2026-08-14T04:26:18Z"
+            passageLocalDate: "2026-08-14"
+          -
+            position: 3
+            stopId: "01900000-0000-7000-8000-000000000471"
+            plannedAt: "2026-08-14T04:27:25Z"
+            passageLocalDate: "2026-08-14"
+          -
+            position: 4
+            stopId: "01900000-0000-7000-8000-000000000470"
+            plannedAt: "2026-08-14T04:28:38Z"
+            passageLocalDate: "2026-08-14"
+          -
+            position: 5
+            stopId: "01900000-0000-7000-8000-000000000432"
+            plannedAt: "2026-08-14T04:30:10Z"
+            passageLocalDate: "2026-08-14"
+          -
+            position: 6
+            stopId: "01900000-0000-7000-8000-000000000474"
+            plannedAt: "2026-08-14T04:31:08Z"
+            passageLocalDate: "2026-08-14"
+          -
+            position: 7
+            stopId: "01900000-0000-7000-8000-000000000475"
+            plannedAt: "2026-08-14T04:32:31Z"
+            passageLocalDate: "2026-08-14"
+          -
+            position: 8
+            stopId: "01900000-0000-7000-8000-000000000476"
+            plannedAt: "2026-08-14T04:33:35Z"
+            passageLocalDate: "2026-08-14"
