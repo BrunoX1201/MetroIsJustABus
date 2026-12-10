@@ -15,7 +15,7 @@ test('should read the configuration with defaults when the required variables ar
     host: '127.0.0.1',
     databaseUrl: BASE.DATABASE_URL,
     amqpUrl: BASE.AMQP_URL,
-    authJwtSecret: SECRET,
+    auth: { jwtSecret: SECRET },
     consumerEnabled: true,
   });
 });

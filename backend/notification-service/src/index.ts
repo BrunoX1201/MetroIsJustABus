@@ -1,3 +1,5 @@
+import { configureAuth } from '@metro/shared/auth';
+import { configureProblem } from '@metro/shared/problem';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { createApp } from './app.js';
 import { createPool } from './infra/db.js';
@@ -12,9 +14,13 @@ try {
   process.exit(1);
 }
 
+configureAuth(config.auth);
+// The proxy strips /api/notifications (frontend/nginx.conf), so problems show the public path.
+configureProblem({ publicPathPrefix: '/api/notifications' });
+
 // The pool connects lazily: the HTTP server starts even when the database is down (AC-24).
 const pool = createPool({ connectionString: config.databaseUrl });
-const server = createApp({ pool, authJwtSecret: config.authJwtSecret }).listen(config.port, config.host, () => {
+const server = createApp({ pool }).listen(config.port, config.host, () => {
   console.log(`notification-service listening on http://${config.host}:${config.port}`);
 });
 

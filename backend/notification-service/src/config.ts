@@ -4,12 +4,15 @@
  * The broker URL is RABBITMQ_URL (the name the production compose already uses, deploy/prod) or
  * AMQP_URL (the name in design §9).
  */
+import { AuthConfigError, loadAuthConfig, type AuthConfig } from '@metro/shared/auth';
+
 export interface Config {
   port: number;
   host: string;
   databaseUrl: string;
   amqpUrl: string;
-  authJwtSecret: string;
+  /** From `loadAuthConfig` (accounts-access DD-04); no service token in this service. */
+  auth: AuthConfig;
   /** Starts the disruption-events consumer with the HTTP server (default true). */
   consumerEnabled: boolean;
 }
@@ -47,9 +50,12 @@ export function loadConfig(env: Env = process.env): Config {
     throw new ConfigError(`Missing required environment variable(s): ${missing.join(', ')}`);
   }
 
-  const authJwtSecret = env.AUTH_JWT_SECRET!.trim();
-  if (Buffer.byteLength(authJwtSecret, 'utf8') < 32) {
-    throw new ConfigError('AUTH_JWT_SECRET must have at least 32 bytes (backend/contracts/auth-token.md §2)');
+  let auth: AuthConfig;
+  try {
+    auth = loadAuthConfig(env, { serviceToken: 'none' });
+  } catch (error) {
+    if (error instanceof AuthConfigError) throw new ConfigError(error.message);
+    throw error;
   }
 
   return {
@@ -57,7 +63,7 @@ export function loadConfig(env: Env = process.env): Config {
     host: env.HOST?.trim() || '127.0.0.1',
     databaseUrl: env.DATABASE_URL!.trim(),
     amqpUrl: amqpUrl!,
-    authJwtSecret,
+    auth,
     consumerEnabled: readBoolean('CONSUMER_ENABLED', env.CONSUMER_ENABLED, true),
   };
 }

@@ -1,8 +1,10 @@
 /**
- * Problem Details (RFC 9457) for the notification-service, with the types of
- * `backend/contracts/openapi/notification-service.yaml`.
+ * Errors of the notification-service as Problem Details, with the types of
+ * `backend/contracts/openapi/notification-service.yaml`. The body is built by the shared
+ * `sendProblem` (`accounts-access` DD-06); this file only maps errors to problems.
  */
-import type { ErrorRequestHandler, Request, Response } from 'express';
+import type { ErrorRequestHandler } from 'express';
+import { sendProblem } from '@metro/shared/problem';
 import { isConnectionError } from '../infra/db.js';
 
 const PROBLEMS = 'https://metroisjustabus.example/problems';
@@ -37,21 +39,6 @@ export const alreadySubscribed = () =>
     'Already subscribed',
     'There is already an active subscription to this target.',
   );
-
-export function sendProblem(request: Request, response: Response, problem: HttpProblem): void {
-  response
-    .status(problem.status)
-    .type('application/problem+json')
-    .send(
-      JSON.stringify({
-        type: problem.type,
-        title: problem.title,
-        status: problem.status,
-        detail: problem.detail,
-        instance: request.originalUrl,
-      }),
-    );
-}
 
 /** Last middleware: known problems as they are, database outages as `503`, anything else `500`. */
 export const problemHandler: ErrorRequestHandler = (error, request, response, next) => {

@@ -12,7 +12,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
-import { signTestToken } from '@metro/shared/auth';
+import { configureAuth, loadAuthConfig, signTestToken } from '@metro/shared/auth';
+import { configureProblem } from '@metro/shared/problem';
 import { assertTopology, connect, publish, type EventEnvelope } from '@metro/shared/events';
 import type { ChannelModel, ConfirmChannel } from 'amqplib';
 import { v7 as uuidv7 } from 'uuid';
@@ -60,7 +61,9 @@ before(async () => {
   assert.ok(databaseUrl && amqpUrl, 'TEST_DATABASE_URL and TEST_AMQP_URL are required in CI');
   db = await createTestDatabase(databaseUrl, 'not05http');
 
-  server = createApp({ pool: db.pool, authJwtSecret: process.env.AUTH_JWT_SECRET! }).listen(0, '127.0.0.1');
+  configureAuth(loadAuthConfig(process.env, { serviceToken: 'none' }));
+  configureProblem({ publicPathPrefix: '/api/notifications' });
+  server = createApp({ pool: db.pool }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Invalid test address');
@@ -303,7 +306,7 @@ test('should answer 400 for invalid preferences or inbox queries and keep the pr
 
 test('should answer 503 with Retry-After when the database is unreachable (AC-24)', { skip }, async () => {
   const unreachable = createPool({ connectionString: 'postgres://nobody:nothing@127.0.0.1:1/none' });
-  const down = createApp({ pool: unreachable, authJwtSecret: process.env.AUTH_JWT_SECRET! }).listen(0, '127.0.0.1');
+  const down = createApp({ pool: unreachable }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => down.once('listening', resolve));
   const address = down.address();
   if (!address || typeof address === 'string') throw new Error('Invalid test address');

@@ -3,7 +3,8 @@
  * Routes → service → repository in one file: the module is small.
  */
 import { createHash } from 'node:crypto';
-import express, { Router, type RequestHandler } from 'express';
+import express, { type Router } from 'express';
+import { createRouter, requireRole } from '@metro/shared/auth';
 import type pg from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -133,11 +134,11 @@ export async function cancelSubscription(pool: pg.Pool, passengerId: string, id:
 
 // --- routes -------------------------------------------------------------------------------------
 
-export function subscriptionsRouter(options: { pool: pg.Pool; requirePassenger: RequestHandler }): Router {
-  const { pool, requirePassenger } = options;
-  const router = Router();
+export function subscriptionsRouter(options: { pool: pg.Pool }): Router {
+  const { pool } = options;
+  const router = createRouter();
 
-  router.post('/v1/subscriptions', requirePassenger, express.json(), async (request, response) => {
+  router.post('/v1/subscriptions', requireRole('passenger'), express.json(), async (request, response) => {
     const key = request.header('Idempotency-Key');
     if (key === undefined || !IDEMPOTENCY_KEY.test(key)) {
       throw badRequest('Idempotency-Key is required: 8 to 128 characters of A-Z, a-z, 0-9, "_" and "-".');
@@ -148,11 +149,11 @@ export function subscriptionsRouter(options: { pool: pg.Pool; requirePassenger: 
     response.status(201).json(subscription);
   });
 
-  router.get('/v1/subscriptions', requirePassenger, async (request, response) => {
+  router.get('/v1/subscriptions', requireRole('passenger'), async (request, response) => {
     response.json({ items: await listSubscriptions(pool, request.auth!.accountId) });
   });
 
-  router.delete('/v1/subscriptions/:subscriptionId', requirePassenger, async (request, response) => {
+  router.delete('/v1/subscriptions/:subscriptionId', requireRole('passenger'), async (request, response) => {
     const id = String(request.params.subscriptionId);
     if (!UUID.test(id)) throw badRequest('subscriptionId must be a UUID.');
     await cancelSubscription(pool, request.auth!.accountId, id.toLowerCase());

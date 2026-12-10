@@ -86,11 +86,6 @@ jobs:
           done
       - name: Build the four images
         run: docker compose --profile container build
-      - name: Generate a per-job AUTH_JWT_SECRET
-        run: |
-          secret="$(openssl rand -hex 32)"
-          echo "::add-mask::$secret"
-          echo "AUTH_JWT_SECRET=$secret" >> "$GITHUB_ENV"
       - name: Start the complete stack
         run: docker compose --profile container up -d --no-build --wait
       - name: Check every service and the frontend proxy
@@ -186,11 +181,6 @@ jobs:
           done
       - name: Pull the published images
         run: docker compose --profile container pull
-      - name: Generate a per-job AUTH_JWT_SECRET
-        run: |
-          secret="$(openssl rand -hex 32)"
-          echo "::add-mask::$secret"
-          echo "AUTH_JWT_SECRET=$secret" >> "$GITHUB_ENV"
       - name: Start the published version
         run: docker compose --profile container up -d --no-build --wait
       - name: Verify the published version
@@ -237,13 +227,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Use the development AUTH_JWT_SECRET or generate one
-        env:
-          CONFIGURED_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
-        run: |
-          secret="${CONFIGURED_SECRET:-$(openssl rand -hex 32)}"
-          echo "::add-mask::$secret"
-          echo "AUTH_JWT_SECRET=$secret" >> "$GITHUB_ENV"
       - name: Deploy and verify on development VM
         run: bash scripts/deploy-development.sh
       - name: Remove registry credentials

@@ -1,7 +1,8 @@
 /**
  * Preferences (TASK-NOT-07): REQ-NOT-03; DV-08 (4 global preferences, all on by default).
  */
-import express, { Router, type RequestHandler } from 'express';
+import express, { type Router } from 'express';
+import { createRouter, requireRole } from '@metro/shared/auth';
 import type pg from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -39,15 +40,15 @@ export async function savePreferences(pool: pg.Pool, passengerId: string, prefer
   return rows[0];
 }
 
-export function preferencesRouter(options: { pool: pg.Pool; requirePassenger: RequestHandler }): Router {
-  const { pool, requirePassenger } = options;
-  const router = Router();
+export function preferencesRouter(options: { pool: pg.Pool }): Router {
+  const { pool } = options;
+  const router = createRouter();
 
-  router.get('/v1/preferences', requirePassenger, async (request, response) => {
+  router.get('/v1/preferences', requireRole('passenger'), async (request, response) => {
     response.json(await getPreferences(pool, request.auth!.accountId));
   });
 
-  router.put('/v1/preferences', requirePassenger, express.json(), async (request, response) => {
+  router.put('/v1/preferences', requireRole('passenger'), express.json(), async (request, response) => {
     const preferences = parseOrBadRequest(preferencesBody, request.body);
     response.json(await savePreferences(pool, request.auth!.accountId, preferences));
   });

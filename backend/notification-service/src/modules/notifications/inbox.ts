@@ -1,7 +1,8 @@
 /**
  * Inbox (TASK-NOT-10): REQ-NOT-08; FD-08, FD-09. Newest first, cursor on (created_at, id).
  */
-import { Router, type RequestHandler } from 'express';
+import type { Router } from 'express';
+import { createRouter, requireRole } from '@metro/shared/auth';
 import type pg from 'pg';
 import { badRequest } from '../../http/problem.js';
 import { UUID } from '../../http/validation.js';
@@ -104,11 +105,11 @@ export async function listInbox(
   };
 }
 
-export function inboxRouter(options: { pool: pg.Pool; requirePassenger: RequestHandler }): Router {
-  const { pool, requirePassenger } = options;
-  const router = Router();
+export function inboxRouter(options: { pool: pg.Pool }): Router {
+  const { pool } = options;
+  const router = createRouter();
 
-  router.get('/v1/notifications', requirePassenger, async (request, response) => {
+  router.get('/v1/notifications', requireRole('passenger'), async (request, response) => {
     const limit = parseLimit(request.query.limit);
     const rawCursor = request.query.cursor;
     if (rawCursor !== undefined && typeof rawCursor !== 'string') throw badRequest('cursor is not valid.');

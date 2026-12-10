@@ -95,8 +95,7 @@ services:
       PORT: 3003
       DATABASE_URL: postgres://metro_notifications:metro_notifications_dev@postgres:5432/metro_notifications
       RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
-      # No default (backend/contracts/auth-token.md §2): the CI jobs generate it, locally it comes from the shell.
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
     ports:
       - "127.0.0.1:3003:3003"
     depends_on:
