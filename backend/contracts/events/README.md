@@ -25,7 +25,7 @@ Igual em todos os eventos (convenções).
 | `schemaVersion` | inteiro | `1` nestes schemas. |
 | `occurredAt` | string, ISO 8601 UTC com `Z` | Instante da operação no Core (o mesmo que fica na perturbação e na auditoria). |
 | `producer` | string | `"core-api"`. |
-| `correlationId` | string, 1–128 caracteres | O `traceId` do pedido do pessoal que originou o evento (NFR-6). O formato do `traceId` é definido em `observability`. |
+| `correlationId` | string, 1–128 caracteres no schema v1 | Nos eventos novos, o `traceId` efetivo do pedido do pessoal que originou o evento: 32 hex minúsculos não nulos (`observability.md`, ADR-0011). O schema mantém a margem 1–128 para eventos v1 já gravados e compatibilidade; o teste do produtor impõe o novo formato. |
 | `payload` | objeto | Ver abaixo. |
 
 ## Payload
@@ -74,10 +74,15 @@ Calculada pelo Core **dentro da transação** da operação, com o plano em vigo
 |---|---|---|---|
 | `delay` ou `cancellation` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: todas as viagens de L) | Todas as paragens de L |
 | `delay` ou `cancellation` de uma viagem T | A linha de T | T | Todas as paragens de T |
-| `diversion` de uma linha L ou viagem T | Como nas linhas acima | Como nas linhas acima | Só as paragens de `notServedStops` |
+| `diversion` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: todas as viagens de L) **e que servem pelo menos uma paragem de `notServedStops`** | Só as paragens de `notServedStops` |
+| `diversion` de uma viagem T | A linha de T | T | Só as paragens de `notServedStops` |
 | `closure` de uma paragem S | Linhas com viagens que servem S no intervalo efetivo | Essas viagens | S |
 
 Com vários alvos, faz-se a união, sem repetidos.
+
+Num desvio de uma linha, as viagens que não passam em nenhuma paragem não servida (outro sentido ou outra variante do percurso, `line_stops.direction` e `pattern_no` no `network-model.md`) não são afetadas e não entram em `tripIds` (R-05 de `disruptions`).
+
+**Percurso de cada ocorrência** (DD-13 de `disruptions`): "servir uma paragem" (desvio e encerramento) avalia-se no percurso do plano aplicável a cada ocorrência no intervalo efetivo, pela regra do `network-model.md` (plano persistido vigente; senão, a versão publicada com maior `effective_from` ≤ data de serviço), com as versões publicadas no instante da operação. Uma viagem entra em `tripIds` se pelo menos uma das suas ocorrências cumprir a regra. Uma publicação de horário posterior não altera um evento já gravado nem gera eventos novos; o evento seguinte da perturbação usa o plano novo.
 
 **Em `disruption.ended`**, `affected` é o da versão anterior, calculado **sem** `endedAt`. Terminar encolhe o intervalo efetivo, mas são precisamente as viagens que deixam de ser afetadas que interessam a quem recebe o aviso do fim.
 
@@ -88,6 +93,7 @@ Com vários alvos, faz-se a união, sem repetidos.
 - Mensagens persistentes (`deliveryMode: 2`), `contentType: application/json`, corpo = o evento completo (envelope + *payload*), propriedade `messageId` = `eventId`.
 - O produtor **não** cria filas. Cada consumidor cria e liga a sua fila durável, com a sua *dead-letter*, e confirma (*ack*) manualmente.
 - Publicação a partir do *outbox* do Core (D-04, ADR-0005): o evento é gravado na mesma transação que a perturbação e a auditoria, e o *relay* publica-o depois.
+- O Core guarda `correlationId` com o ID efetivo no outbox; o *relay* preserva-o ao publicar e em reentregas. O consumidor usa-o para correlacionar os seus logs; `eventId` continua a chave de deduplicação (`observability.md`, ADR-0011). Exemplo: `correlationId: "4bf92f3577b34da6a3ce929d0e0e4736"` num evento liga os logs do pedido, do *relay* e do consumidor.
 
 ## Garantias para quem consome (política de reentrega)
 

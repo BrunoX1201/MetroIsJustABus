@@ -18,6 +18,11 @@ info:
     - identifiers are UUID v7;
     - authenticated operations take `Authorization: Bearer <JWT>` (`backend/contracts/auth-token.md`);
       the account comes only from the token (`sub`), never from the request body.
+    - every backend response returns an effective `X-Trace-Id`; a public request's supplied value
+      is ignored, and an internal value is adopted only after service-token validation
+      (`backend/contracts/observability.md`, ADR-0011). This applies to every operation below.
+    - `/metrics` and `/ready` are internal operational paths; the public proxy returns `404`
+      for their `/api` equivalents (TASK-OBS-06).
 
     Features covered so far:
     - `ticket-purchase` (TASK-TP-02): ticket catalogue, idempotent purchase and the passenger's
@@ -36,7 +41,61 @@ security:
 tags:
   - name: tickets
     description: Ticket catalogue, purchase and wallet (`ticket-purchase`).
+  - name: observability
+    description: Internal operational endpoints (`observability`, TASK-OBS-02).
 paths:
+  /metrics:
+    get:
+      tags: [observability]
+      operationId: getCoreMetrics
+      summary: Internal Prometheus metrics
+      description: Docker-network access only; never exposed through the public `/api/metrics` proxy path (ADR-0011).
+      servers:
+        - url: /
+          description: Direct Docker-network access only.
+      security: []
+      responses:
+        '200':
+          description: Prometheus exposition text with normalized route labels and no personal data.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: "# HELP http_requests_total Total HTTP requests.\nhttp_requests_total{service=\"core-api\",method=\"GET\",route=\"/v1/ticket-types\",status_code=\"200\"} 1\n"
+  /ready:
+    get:
+      tags: [observability]
+      operationId: getCoreReadiness
+      summary: Internal dependency readiness
+      description: Docker-network access only; `/health` remains a separate liveness check (ADR-0011).
+      servers:
+        - url: /
+          description: Direct Docker-network access only.
+      security: []
+      responses:
+        '200':
+          description: All dependencies currently used by this service are responsive.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              example: {status: ready, service: core-api}
+        '503':
+          description: At least one real dependency is unavailable; names are generic.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              example: {status: not_ready, service: core-api, dependencies: [postgres]}
   /v1/ticket-types:
     get:
       tags: [tickets]
@@ -317,6 +376,12 @@ components:
         pattern: '^[A-Za-z0-9_-]{8,128}$'
       example: 0193a1f2-5b6c-7d8e-9f00-112233445566
   headers:
+    TraceId:
+      description: Effective request correlation ID, generated or accepted under ADR-0011.
+      schema:
+        type: string
+        pattern: '^(?!0{32}$)[0-9a-f]{32}$'
+      example: 4bf92f3577b34da6a3ce929d0e0e4736
     IdempotencyReplayed:
       description: |
         Present, with the value `true`, only when the response repeats the result of an earlier
@@ -397,6 +462,22 @@ components:
                 status: 500
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
+    Readiness:
+      type: object
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        service:
+          type: string
+          const: core-api
+        dependencies:
+          type: array
+          description: Generic names of unavailable dependencies; present on a 503 response.
+          items:
+            type: string
+      additionalProperties: false
     Problem:
       type: object
       description: Problem Details (RFC 9457) plus the `traceId` extension (`conventions.md`, "Errors").
