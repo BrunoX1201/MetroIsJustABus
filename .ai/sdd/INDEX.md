@@ -35,7 +35,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | Pasta | requirements | design | tasks | review | validation |
 |---|---|---|---|---|---|
 | `accounts-access` | — | — | — | — | — |
-| `network-consultation` | — | — | — | — | — |
+| `network-consultation` | revisto | revisto | revisto | revisão independente realizada, decisões internas D09 registadas e aprovação humana pendente | — |
 | `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | em curso (TP-02, contrato OpenAPI, em revisão a 10/12) |
 | `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 (David) e DD por confirmar | — |
 | `ticket-validation` | — | — | — | — | — |

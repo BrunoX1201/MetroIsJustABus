@@ -25,7 +25,7 @@ Cada pessoa abre a sua **primeira funcionalidade** com o guia `2026-12-05-fluxo-
 | Pessoa | Primeira coisa | Primeira funcionalidade (prompts 1–3) | Meta para segunda |
 |---|---|---|---|
 | Gonçalo | Acabar P-F1/P-F2 de manhã (os outros dependem disto) | `observability` (pode esperar por terça) | Plataforma em `main`; VM de produção preparada (fases 1–2) |
-| David | Contrato do modelo de rede e *seed* (horários reais do Metrobus: pedir os ficheiros JSON ao Miguel) | `network-consultation` | Spec aprovada até às 13h; plataforma do Core e *seed* em `main` ao fim do dia |
+| David | Contrato do modelo de rede e *seed* (horários reais do Metrobus: ficheiros JSON fornecidos por Gonçalo) | `network-consultation` | Spec aprovada até às 13h; plataforma do Core e *seed* em `main` ao fim do dia |
 | Bruno | Registar a DV-14 no `review.md` de `ticket-purchase` (TASK-TP-01) | `accounts-access` | Spec aprovada até às 13h; auth partilhada (`requireRole`, `signTestToken`) em `main` ao fim do dia |
 | João | ADR do NFR-2 | `ticket-validation` | Spec aprovada até às 13h; testes vermelhos à tarde (prompt 4) |
 | Miguel | Registar as decisões e fazer merge do PR das dúvidas até às 10h; contrato do evento | `disruptions` | Spec aprovada até às 13h; testes vermelhos à tarde (prompt 4) |

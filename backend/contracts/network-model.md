@@ -1,6 +1,6 @@
 # Contrato do modelo de rede e seed
 
-**Estado:** proposta para revisão pelas funcionalidades consumidoras.
+**Estado:** aceite no [PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20) por Miguel, João e Gonçalo, integrado em `2a1a82d`.
 
 **Responsável:** David, dono de `network-consultation` e `staff-management` (DV-06). Cada dono assegura especificação, backend, frontend, testes e a sua secção do relatório.
 
@@ -16,7 +16,7 @@ A consulta da rede e o plano original pertencem a `network-consultation` (NET). 
 
 David adotou o modelo de oito tabelas após a [segunda revisão de Miguel no PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20#issuecomment-7525895865). O [ADR-0006](../../Documentation/adr/0006-versioned-schedules-and-operational-overlays.md) regista a decisão técnica submetida à aprovação da equipa. O esquema separa os horários recorrentes das ocorrências concretas, reduz os discriminadores e as verificações entre linhas e preserva as referências e os UUIDs já definidos.
 
-João confirmou as regras de contexto do validador, capacidade e referência da validação. Os limites da janela, as previsões sem persistência e respostas HTTP, a vigência inicial do seed e a revisão de ocorrências materializadas são propostas técnicas do responsável NET submetidas à revisão dos consumidores. A aprovação formal decorre no PR #20.
+João confirmou o contexto do validador, a capacidade e a referência da validação. O PR #20 aprovou janela, previsões sem escrita, respostas HTTP do plano base, vigência inicial do seed e revisão de ocorrências materializadas.
 
 ## Esquema PostgreSQL
 
@@ -147,7 +147,7 @@ As chaves e FKs compostas suportam as quatro identidades. Dois horários da mesm
 
 ### Revisão de ocorrências materializadas
 
-Proposta NET para revisão dos consumidores. Uma publicação afeta as ocorrências para as quais a nova versão se torna aplicável pela data de serviço e cuja partida prevista no plano concreto vigente ainda é posterior ao instante da publicação. Cada ocorrência afetada já materializada recebe nova revisão concreta, com o mesmo `trips.id`, todas as passagens recalculadas e a referência exata à versão de horário publicada. As revisões e passagens anteriores são preservadas.
+Uma publicação afeta as ocorrências para as quais a nova versão se torna aplicável pela data de serviço e cuja partida prevista no plano concreto vigente ainda é posterior ao instante da publicação. Cada ocorrência afetada já materializada recebe nova revisão concreta, com o mesmo `trips.id`, todas as passagens recalculadas e a referência exata à versão de horário publicada. As revisões e passagens anteriores são preservadas.
 
 Se a partida vigente já ocorreu, ou se a nova partida calculada for anterior ou igual ao instante da publicação, a ocorrência mantém a revisão vigente e as respetivas passagens. Neste segundo caso, o horário publicado continua aplicável às outras ocorrências elegíveis. O Core coordena publicação e materialização concorrentes por horário lógico para que uma ocorrência elegível use a versão aplicável ou receba a revisão correspondente. A mudança de versão e as passagens são atómicas e a auditoria da publicação regista o resultado relevante segundo DV-10. A implementação e os pormenores da auditoria serão definidos em `staff-management`.
 
@@ -176,7 +176,7 @@ A capacidade pertence a `occupancy-usage`, que aplica uma capacidade standard ú
 
 ### Janela de criação e respostas HTTP
 
-A proposta do responsável NET fixa **N = 1 dia** e **M = 30 dias**. A janela inclusiva `[hoje − 1 dia, hoje + 30 dias]` avança automaticamente. O Core determina hoje pela data civil em `Europe/Lisbon`, uma vez por pedido, e aplica os limites à **data de serviço original** de cada ocorrência por criar. Os testes usam relógio controlado. A janela limita exclusivamente novas ocorrências. As ocorrências persistidas e as respetivas versões continuam consultáveis e conservadas fora da janela (DV-12).
+O contrato fixa **N = 1 dia** e **M = 30 dias**. A janela inclusiva `[hoje − 1 dia, hoje + 30 dias]` avança automaticamente. O Core determina hoje pela data civil em `Europe/Lisbon`, uma vez por pedido, e aplica os limites à **data de serviço original** de cada ocorrência por criar. Os testes usam relógio controlado. A janela limita exclusivamente novas ocorrências. As ocorrências persistidas e as respetivas versões continuam consultáveis e conservadas fora da janela (DV-12).
 
 Os quatro JSON confirmam um `day_offset` máximo de 1. A hora estendida máxima é `25:29:28` em DU. Assim, um dia de recuo cobre as passagens da madrugada de hoje cujo serviço começou ontem.
 
@@ -188,7 +188,7 @@ Por exemplo, com hoje a 9 de dezembro de 2026, uma passagem em 9 de janeiro de 2
 
 O detalhe por `(scheduleId, serviceDate)` usa a mesma resolução: devolve o plano persistido se existir, materializa dentro da janela se necessário e devolve a previsão completa fora da janela sem escritas. O detalhe direto por UUID concreto continua disponível. Os paths definitivos, a forma das coleções e os schemas serão fixados no OpenAPI da spec NET.
 
-| Cenário | Resposta proposta |
+| Cenário | Resposta |
 |---|---|
 | Consulta pública por linha ou paragem e data com plano aplicável, dentro ou fora da janela | `200 OK`, coleção completa de planos persistidos e previsões. Só são materializadas ocorrências em falta com data de serviço dentro da janela. Repetições preservam os UUIDs já atribuídos. |
 | Consulta pública por data sem serviço ou passagens aplicáveis, para recurso existente e data válida | `200 OK`, coleção vazia. Inclui datas anteriores à vigência inicial sem plano persistido aplicável. |
@@ -233,7 +233,7 @@ Os erros usam `application/problem+json`. Os códigos estáveis correspondem ao 
 
 ### Compatibilidade com consultas obrigatórias
 
-FR-1 mantém a consulta do catálogo e das sequências ordenadas sem janela. A seleção por variante e vigência preserva FR-2. As coleções completas e o detalhe ordenado por UUID ou por horário e data permitem consultar as viagens planeadas e as horas previstas exigidas por FR-3, incluindo o plano aplicável fora da janela (REQ-NET-03 a REQ-NET-05 e §9.1). A vista efetiva conserva o plano de referência e aplica as perturbações em separado (D-05). A cobertura continua condicionada à existência de um plano publicado aplicável ou persistido. A aprovação da representação, o alinhamento PL6/OpenAPI e a validação da vista efetiva ainda estão pendentes.
+FR-1 mantém a consulta do catálogo e das sequências ordenadas sem janela. A seleção por variante e vigência preserva FR-2. As coleções completas e o detalhe ordenado por UUID ou por horário e data permitem consultar as viagens planeadas e as horas previstas exigidas por FR-3, incluindo o plano aplicável fora da janela (REQ-NET-03 a REQ-NET-05 e §9.1). A vista efetiva conserva o plano de referência e aplica as perturbações em separado (D-05). A cobertura continua condicionada à existência de um plano publicado aplicável ou persistido. A revisão PL6 do OpenAPI e a validação da vista efetiva ainda estão pendentes.
 
 ## Dados de origem
 
@@ -266,7 +266,7 @@ A hora estendida é uma representação da origem. Por exemplo, `24:00:20` de `s
 
 ## Seed operacional
 
-O script de seed do Core importa a rede completa dos quatro JSON do Metrobus fornecidos por Gonçalo. Os originais foram analisados localmente em `metrobus-json-filtrados/`. O local previsto para os originais na implementação é `backend/core-api/seed/metrobus/`. As migrações criam o esquema. O script valida e importa os dados numa transação idempotente, preservando a sequência e a precisão de todas as passagens. A data de publicação e a vigência original do conjunto estão por confirmar. Como proposta NET, o seed operacional publica as versões iniciais com vigência desde a data civil de Lisboa da primeira instalação menos N dias (um dia). Este carregamento inicial numa base vazia é distinto da publicação operacional normal. O seed isolado usa vigência fixa e relógio controlado, cobrindo D0, D1 e as restantes datas de serviço dos cenários, incluindo as candidatas às passagens da madrugada.
+O script de seed do Core importa a rede completa dos quatro JSON do Metrobus fornecidos por Gonçalo. Os originais foram analisados localmente em `metrobus-json-filtrados/`. O local previsto para os originais na implementação é `backend/core-api/seed/metrobus/`. As migrações criam o esquema. O script valida e importa os dados numa transação idempotente, preservando a sequência e a precisão de todas as passagens. A data de publicação e a vigência original do conjunto estão por confirmar. O seed operacional publica as versões iniciais com vigência desde a data civil de Lisboa da primeira instalação menos N dias (um dia). Este carregamento inicial numa base vazia é distinto da publicação operacional normal. O seed isolado usa vigência fixa e relógio controlado, cobrindo D0, D1 e as restantes datas de serviço dos cenários, incluindo as candidatas às passagens da madrugada.
 
 | Variante | Linhas | Paragens servidas | Percursos | Entradas de percurso | Horários | Passagens recorrentes |
 |---|---:|---:|---:|---:|---:|---:|
@@ -388,7 +388,7 @@ As chaves únicas por versão e posição suportam a leitura ordenada. A chave �
 
 ## Representações JSON para consumidores
 
-Os nomes abaixo são a proposta para as interfaces do Core. Os endpoints e schemas OpenAPI serão definidos na respetiva spec. Uma ocorrência concreta conserva o campo `id` já publicado, igual a `tripId`. Uma previsão tem `id: null`, `tripId: null` e `materialized: false`. O par `(scheduleId, serviceDate)` identifica o plano datado nas duas formas. Nenhum UUID é atribuído à previsão. Cada passagem inclui `passageLocalDate`, a data civil de `plannedAt` em Lisboa.
+Os nomes abaixo descrevem as interfaces do plano de rede. Os endpoints e schemas OpenAPI serão definidos na respetiva spec. Uma ocorrência concreta conserva o campo `id` já publicado, igual a `tripId`. Uma previsão tem `id: null`, `tripId: null` e `materialized: false`. O par `(scheduleId, serviceDate)` identifica o plano datado nas duas formas. Nenhum UUID é atribuído à previsão. Cada passagem inclui `passageLocalDate`, a data civil de `plannedAt` em Lisboa.
 
 | Recurso | Campos públicos |
 |---|---|
@@ -468,30 +468,22 @@ As etiquetas de linha e paragem usam `{id, code}` e `{id, name}`. A etiqueta de 
 
 O `id` da etiqueta e os `tripIds` do evento referenciam os UUIDs lógicos dos horários recorrentes, distintos do `tripId` da validação, que referencia `trips.id`. A primeira passagem da versão recorrente fornece `departureLocalTime` e `dayOffset`. A etiqueta permite apresentar o horário e destino sem consulta adicional ao Core.
 
-Segundo AMB-1 e FD-02 de `disruptions`, o alvo por viagem é o horário do tipo de dia. O instante UTC da primeira passagem prevista da ocorrência seleciona o efeito no intervalo `[startsAt, min(endsAt, endedAt))` de FD-04, tratando limites superiores ausentes como infinito. Assim, um intervalo que cubra uma partida pode atingir uma só ocorrência. Uma perturbação sem data de fim continua representável por um conjunto finito de UUIDs de horários. A vista efetiva recebe `scheduleId`, `serviceDate`, `lineId`, `departureAt` e as paragens do plano. Pode receber `tripId` nulo. Aplica FD-02 tanto aos planos persistidos como às previsões, usando o par horário/data para identificar cada resultado. Para alvos de linha e paragem, usa a linha e o percurso aplicável. A comparação temporal usa a primeira passagem prevista no plano original. A avaliação e a expansão de alvos usam apenas leituras, incluindo o cálculo de partidas quando necessário. Os efeitos são devolvidos em separado do plano original segundo DV-03.
+Segundo AMB-1 e FD-02 de `disruptions`, o alvo por viagem é o horário do tipo de dia. O instante UTC da primeira passagem prevista da ocorrência seleciona o efeito no intervalo `[startsAt, min(endsAt, endedAt))` de FD-04, tratando limites superiores ausentes como infinito. Assim, um intervalo que cubra uma partida pode atingir uma só ocorrência. Uma perturbação sem data de fim continua representável por um conjunto finito de UUIDs de horários. A vista efetiva recebe `scheduleId`, `serviceDate`, `lineId`, `departureAt` e as paragens do plano. Pode receber `tripId` nulo. Aplica FD-02 tanto aos planos persistidos como às previsões, usando a chave `scheduleId|serviceDate` para identificar cada resultado. Para alvos de linha e paragem, usa a linha e o percurso aplicável. A comparação temporal usa a primeira passagem prevista no plano original. A avaliação e a expansão de alvos usam apenas leituras, incluindo o cálculo de partidas quando necessário. Os efeitos são devolvidos em separado do plano original segundo DV-03.
 
-A atualização do contrato de eventos é dependência do PR de Miguel, em seguimento do [PR #18](https://github.com/BrunoX1201/MetroIsJustABus/pull/18). Os schemas, exemplos e README existentes ainda usam `departureTime`. Miguel coordena a alteração e o alinhamento de `disruptions` e `notifications`; se a v1 já tiver sido aceite, uma mudança incompatível exige nova versão.
+O [PR #35](https://github.com/BrunoX1201/MetroIsJustABus/pull/35) integrou as etiquetas e os UUIDs recorrentes nos eventos v1, com a exceção pré-publicação registada no contrato. O [PR #38](https://github.com/BrunoX1201/MetroIsJustABus/pull/38) integrou o alinhamento do design DIS. David confirmou R-05: o desvio só afeta viagens que sirvam pelo menos uma paragem não servida. Miguel coordena o alinhamento desta regra na expansão do evento.
 
 ### Integridade do alvo recorrente
 
-`schedule_versions.schedule_id` repete-se por revisão e não serve, sozinho, de destino de FK. As opções abaixo são propostas de coordenação com Miguel. O esquema de rede permanece com oito tabelas.
-
-| Opção | Garantias e custos |
-|---|---|
-| **Recomendada:** ancorar o alvo à primeira revisão retida, com FK composta para `schedule_versions (schedule_id, version)` e valor de versão fixo em 1 na tabela de alvos. | Reutiliza a chave única existente e garante a existência da série sem novas tabelas de rede. A série tem de ter a sua revisão inicial publicada e retida. A transação de registo verifica a publicação e a validade do alvo. O Core coordena a verificação com publicações concorrentes, a FK impede referências pendentes e a retenção sem cascata preserva a âncora. A revisão 1 comprova a existência, enquanto o efeito usa o UUID lógico e o plano aplicável à data. |
-| Guardar a revisão publicada que comprova a existência do alvo, com FK composta para a chave existente `(id, line_id, schedule_id)`. | A FK protege a correspondência entre revisão, linha e horário sob concorrência. Preserva a referência à revisão conhecida no registo, à custa de mais campos e seleção transacional dessa revisão. O efeito continua a ser avaliado pelo horário lógico. |
-| Validar a existência no Core com escritas coordenadas e retenção das revisões. | Mantém só o UUID lógico na tabela de alvos. Para proteger contra corridas, todas as escritas relevantes têm de respeitar a mesma serialização por horário lógico e verificar a existência de publicação na transação. A base não assegura por FK o vínculo e escritas fora desse caminho podem quebrá-lo. |
-
-Proposta para Miguel. Guardar o UUID lógico como alvo, usar a primeira revisão publicada e retida como âncora declarativa e manter os `tripIds` do evento como IDs lógicos. Confirmar esta opção e o invariante da revisão inicial, incluindo a ordem das duas escritas concorrentes de publicação inicial e de registo, antes de alterar o design de `disruptions`. Se a revisão 1 não puder servir de âncora publicada, a segunda opção preserva uma FK declarativa com a revisão publicada verificada no registo.
+`disruption_trips` guarda `schedule_id` e `schedule_version` com `CHECK (schedule_version = 1)` e FK composta para `schedule_versions(schedule_id, version)`, sem cascata. No registo e na alteração, DIS verifica em transação a publicação da revisão 1 com `FOR SHARE`. Ausência ou rascunho devolvem `422` como alvo desconhecido. Uma revisão 1 publicada nunca volta a rascunho e as referências impedem a eliminação da âncora. A revisão 1 comprova a existência do alvo. O cálculo usa o horário lógico e o plano aplicável. [Confirmação do Miguel no PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20#issuecomment-7561805493).
 
 ## Garantias e questões pendentes
 
 | Responsável | Garantia ou decisão já tomada | Questão pendente |
 |---|---|---|
-| David, consumidores e equipa | Materialização a pedido, calendário e regras de data consolidados. | Rever a janela, o HTTP, a vigência inicial do seed e a revisão automática propostos. Aprovar as previsões e a resolução por horário/data e alinhar a spec NET e o OpenAPI. |
+| David, consumidores e equipa | Materialização, calendário, janela, previsões, vigência inicial e revisão aprovados. | Rever a spec NET e o OpenAPI. |
 | David, em `staff-management` | Planos e passagens históricos preservados (DV-12). Autoria e auditoria segundo DV-10. | Detalhar a implementação da revisão de ocorrências e da auditoria, e decidir sobre eventual histórico próprio da topologia corrente. |
-| Miguel | Alvos recorrentes de perturbações e respetiva etiqueta definidos. | Atualizar o contrato de eventos e alinhar a expansão, a vista efetiva e as subscrições. Acordar a FK, a chave horário/data em `effectiveFor`, o substituto de `departureTime` e a cobertura da vista efetiva nas listas (REQ-DIS-16). |
-| Equipa | Decisão técnica adotada pelo responsável. | Revisão do contrato e aprovação formal do ADR no PR, com revisão PL6 das alterações às specs. |
+| Miguel e David | FK, chave da vista efetiva e etiquetas confirmadas. | Acordar as assinaturas NET/DIS ainda propostas, o HTTP dos efeitos e as listas (REQ-DIS-16). Miguel consolida R-05 no contrato de eventos. |
+| Equipa | Modelo de rede e ADR-0006 aceites no PR #20. | Revisão PL6 das alterações à spec NET. |
 
 ## Verificações previstas para o contrato
 
