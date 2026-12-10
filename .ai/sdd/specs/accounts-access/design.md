@@ -46,6 +46,7 @@ backend/shared/src/
   auth.ts                         # @metro/shared/auth (contrato auth-token.md §3)
   auth.test.ts                    # AC-12..AC-17 e parte do AC-19 (loadAuthConfig), com Express em porta 0 e tokens de signTestToken
   problem.ts                      # @metro/shared/problem (DD-06)
+  problem.test.ts                 # instance = prefixo + caminho, sem query string e sem prefixo em /v1/internal/*; Content-Type (ADR-0012)
 backend/core-api/src/
   config.ts                       # + auth: loadAuthConfig(env, { serviceToken: 'required' })
   index.ts                        # configureAuth(config.auth) e configureProblem({ publicPathPrefix: '/api' }) antes de listen
