@@ -121,6 +121,13 @@ describe('computeEffectiveView', () => {
     assert.deepEqual(view.applied.map((a) => a.id), [d5.id, d15.id], 'applied ordered by startsAt');
   });
 
+  test('should order applied disruptions with the same startsAt by id (design §4.3)', () => {
+    const first = delay({ startsAt: at(DEP_T1_D, -60), targets: { tripIds: [T1] }, delayMinutes: 5 });
+    const second = delay({ startsAt: at(DEP_T1_D, -60), targets: { tripIds: [T1] }, delayMinutes: 10 });
+    const view = computeEffectiveView(t1D, [second, first]);
+    assert.deepEqual(view.applied.map((a) => a.id), [first.id, second.id]);
+  });
+
   test('should be cancelled without delay when a cancellation and a line delay cover the departure (AC-15)', () => {
     const lineDelay = delay({ startsAt: at(DEP_T1_D, -120), targets: { lineIds: [L1] }, delayMinutes: 10 });
     const cancel = cancellation({ startsAt: at(DEP_T1_D, -60), endsAt: at(DEP_T1_D, 30), targets: { tripIds: [T1] } });
