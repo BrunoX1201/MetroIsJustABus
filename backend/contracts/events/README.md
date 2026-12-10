@@ -2,7 +2,7 @@
 
 Contratos dos eventos publicados no RabbitMQ (princípios 3 a 5; formato em `../README.md`). Cada tipo de evento tem um JSON Schema (draft 2020-12) por versão, `<eventType>.v<schemaVersion>.schema.json`, e pelo menos um exemplo válido em `examples/`.
 
-**Estado:** contrato do Dia 0 de `disruptions`, versão 1, 2026-12-07. Fontes: `Documentation/Requirements.md` §9.1 (fluxo Notificação), DV-03, DV-08, DV-09 e DV-12 (`Documentation/plans/duvidas.md`), `.ai/steering/conventions.md` (secção Events), plano da equipa ("Dependências entre funcionalidades") e `.ai/sdd/specs/disruptions/requirements.md` (REQ-DIS-09, REQ-DIS-10, FD-01 a FD-06).
+**Estado:** contrato do Dia 0 de `disruptions`, versão 1, 2026-12-07; revisto a 2026-12-09 (viagens = horários recorrentes do #20, etiqueta com `departureLocalTime` e `dayOffset`), antes de haver produtor ou consumidor. Esta revisão é incompatível e foi feita na própria v1, como exceção única (ver "Exceção antes da implementação"). Fontes: `Documentation/Requirements.md` §9.1 (fluxo Notificação), DV-03, DV-08, DV-09 e DV-12 (`Documentation/plans/duvidas.md`), `.ai/steering/conventions.md` (secção Events), plano da equipa ("Dependências entre funcionalidades") e `.ai/sdd/specs/disruptions/requirements.md` (REQ-DIS-09, REQ-DIS-10, FD-01 a FD-06).
 
 ## Lista de eventos
 
@@ -43,7 +43,7 @@ A mesma forma nos três eventos: é sempre o estado da perturbação **depois** 
 | `effect` | objeto | Depende do tipo: `delay` → `{delayMinutes}` (inteiro ≥ 1); `diversion` → `{notServedStops: [{id, name}]}` (não vazio); `cancellation` e `closure` → `{}`. Na API o desvio recebe `notServedStopIds`; no evento vão também os nomes. |
 | `description` | string ou `null` | Texto livre para os passageiros (FD-10). |
 | `targets` | objeto | Os alvos tal como o pessoal os registou, com etiquetas para mostrar (ver abaixo). |
-| `affected` | objeto | `lineIds`, `stopIds` e `tripIds` afetados, já expandidos (ver "Expansão dos alvos"). É o que o consumidor usa para encontrar subscrições. |
+| `affected` | objeto | `lineIds`, `stopIds` e `tripIds` afetados, já expandidos (ver "Expansão dos alvos"). Os `tripIds` são UUIDs de horários recorrentes (ver "Viagens = horários recorrentes"). É o que o consumidor usa para encontrar subscrições. |
 | `previousAffected` | objeto | **Só** em `disruption.updated`: o `affected` da versão anterior. O contrato só dá os dados; se quem deixou de ser afetado é avisado decide a spec de `notifications`. |
 
 Os estados `scheduled`/`active`/`expired`/`ended` **não** vão no evento, porque dependem do instante em que se leem (FD-06). Quem precisar deles calcula-os a partir de `startsAt`, `endsAt` e `endedAt`.
@@ -56,11 +56,15 @@ O `notification-service` não chama o Core (plano da equipa), por isso o evento 
 |---|---|
 | `lines` | `{id, code}`, por exemplo `{"code": "U1"}` |
 | `stops` | `{id, name}` |
-| `trips` | `{id, lineId, dayType, departureTime, finalDestination}`; `dayType` ∈ `weekday`/`saturday`/`sunday`; `departureTime` é a hora local de Lisboa da primeira paragem, `HH:MM:SS`, e pode passar das 24:00 (DV-11) |
+| `trips` | `{id, lineId, dayType, departureLocalTime, dayOffset, finalDestination}`; `id` é o UUID do horário recorrente; `dayType` ∈ `weekday`/`saturday`/`sunday`; `departureLocalTime` é a hora local de Lisboa da primeira paragem, `HH:MM:SS`, sempre abaixo de `24:00:00`; `dayOffset` (inteiro ≥ 0) é o número de dias depois da data de serviço em que essa hora acontece (DV-11). Uma partida de origem `24:25:00` fica `{"departureLocalTime": "00:25:00", "dayOffset": 1}` |
 
 Regras por tipo (FD-01), verificadas pelo schema: `delay`, `cancellation` e `diversion` têm pelo menos uma linha ou viagem e nenhuma paragem; `closure` tem pelo menos uma paragem e nenhuma linha ou viagem. As regras que dependem da rede (a paragem não servida pertence à linha) só o Core as verifica.
 
-Os nomes dos campos `code`, `name`, `dayType`, `departureTime` e `finalDestination` têm de coincidir com o contrato do modelo de rede (`../network-model.md`). Se esse contrato usar outros nomes, este muda antes de haver código.
+Os nomes dos campos `code`, `name`, `dayType`, `departureLocalTime`, `dayOffset` e `finalDestination` têm de coincidir com o contrato do modelo de rede (`../network-model.md`). Se esse contrato usar outros nomes, este muda antes de haver código.
+
+### Viagens = horários recorrentes
+
+No evento, uma "viagem" é sempre um **horário recorrente** do modelo de rede (`schedule_versions.schedule_id` no `network-model.md`, PR #20), não uma viagem concreta numa data (`trips.id`). Isto vale para `targets.trips[].id` e para `affected.tripIds`, que usam o mesmo UUID. As perturbações aplicam-se ao horário recorrente; a viagem concreta só existe na validação (decisão do #20). As etiquetas vêm da versão do horário em vigor quando o evento é gravado. Quem subscreve uma viagem subscreve, por isso, o horário recorrente.
 
 ### Expansão dos alvos (`affected`)
 
@@ -91,14 +95,20 @@ Com vários alvos, faz-se a união, sem repetidos.
 - **Ordem não garantida**, nem entre eventos da mesma perturbação.
 - **Deduplicação por `eventId`:** o consumidor regista os `eventId` processados antes de confirmar e ignora os repetidos (princípio 8; convenções).
 - **Versão:** o consumidor guarda a última `version` processada por `disruptionId` e ignora um evento com `version` menor ou igual. Assim, um `registered` que chegue depois de um `updated` não repõe dados antigos. Consequência: o primeiro evento que o consumidor vê de uma perturbação pode ser um `updated` ou um `ended`, e o `registered` que chegar depois é descartado. Que notificação se envia nesse caso decide a spec de `notifications`.
-- **Tolerância:** o produtor valida contra o schema (estrito, `additionalProperties: false`). O consumidor ignora campos que não conheça, para que acrescentar um campo opcional seja compatível com a versão 1. Uma mudança incompatível cria `schemaVersion` 2 e ficheiros novos; os ficheiros da v1 nunca se editam de forma incompatível (princípio 5). Como o consumidor valida, ver "Validação no consumidor".
+- **Tolerância:** o produtor é verificado contra o schema estrito (`additionalProperties: false`) nos testes (TASK-DIS-13); não há validação em *runtime* no produtor (DD-09, R-14 de `disruptions`). O consumidor ignora campos que não conheça, para que acrescentar um campo opcional seja compatível com a versão 1. Uma mudança incompatível cria `schemaVersion` 2 e ficheiros novos; os ficheiros da v1 nunca se editam de forma incompatível (princípio 5). A única exceção foi a revisão de 2026-12-09, antes da implementação (ver "Exceção antes da implementação"). Como o consumidor valida, ver "Validação no consumidor".
 - Um evento a que falte um campo obrigatório, ou com um valor que viola o schema, é rejeitado pelo consumidor para a *dead-letter*, sem *requeue*. Campos desconhecidos não tornam um evento inválido para o consumidor (ver o ponto anterior). Um `eventType` ou `schemaVersion` que o consumidor não conhece também vai para a *dead-letter*.
+
+### Exceção antes da implementação
+
+A revisão de 2026-12-09 (PR #35) mudou a v1 de forma incompatível: os `tripIds` passaram a ser UUIDs de horários recorrentes, e a etiqueta de viagem trocou `departureTime` por `departureLocalTime` + `dayOffset`. Não se criou a v2 porque, nessa data, não havia produtor nem consumidor, e nenhum evento v1 tinha sido publicado nem gravado num *outbox*. O princípio 5 protege eventos publicados, e uma v2 deixaria uma v1 que ninguém iria produzir.
+
+A exceção vale só esta vez. A partir do primeiro *merge* em `main` de código que produza ou consuma estes eventos (TASK-DIS-13 ou o consumidor de `notifications`), a regra volta a ser estrita: uma mudança incompatível cria `schemaVersion` 2.
 
 ### Validação no consumidor
 
 Os schemas têm `additionalProperties: false` em todos os objetos, também dentro dos `if`/`then` e dos `$defs`. Por isso, o consumidor **não** valida com o schema tal como está:
 
-1. Ao arrancar (e no teste de contrato), o consumidor deriva uma **cópia tolerante** de cada schema: percorre o JSON e retira todas as ocorrências de `additionalProperties: false`, a qualquer profundidade. Tudo o resto fica igual (campos obrigatórios, tipos, `pattern`, regras por tipo). Valida o evento com essa cópia.
+1. Ao arrancar (e no teste de contrato), o consumidor deriva uma **cópia tolerante** de cada schema: percorre o JSON e retira todas as ocorrências de `additionalProperties: false`, a qualquer profundidade. Tudo o resto fica igual (campos obrigatórios, tipos, `pattern`, regras por tipo). Valida o evento com essa cópia ou com um validador equivalente, desde que o teste de contrato verifique a equivalência: aceita os mesmos exemplos (incluindo o `extra-field`) e recusa as mesmas variações inválidas. Como o `ajv` só está autorizado como *devDependency*, o `notification-service` valida em *runtime* com `zod` não estrito e usa a cópia tolerante só no teste (DD-03 de `notifications`).
 2. Não usar a opção `removeAdditional` do `ajv` em vez disso. Com estes schemas, `removeAdditional: "all"` apaga o `payload` inteiro, mesmo num evento válido, e o evento é depois recusado por faltarem campos obrigatórios (verificado a 2026-12-07).
 3. O teste de contrato do consumidor tem de aceitar [`examples/disruption.registered.v1.extra-field.example.json`](examples/disruption.registered.v1.extra-field.example.json). Esse exemplo tem campos que não existem na v1 (no envelope, no `payload` e dentro de `targets.lines`) e por isso o schema estrito **recusa-o**. Serve para provar que o consumidor tolera campos novos.
 
@@ -118,4 +128,5 @@ Os IDs de linhas, paragens e viagens dos exemplos são **ilustrativos** (`000000
 
 - Os exemplos validam contra os schemas com `ajv` 8 (`ajv/dist/2020`, `strict: true`), e 14 variações inválidas são recusadas (atraso numa paragem, encerramento de uma linha, `delayMinutes = 0`, `occurredAt` sem `Z`, `eventId` que não é v7, campo a mais, `updated` sem `previousAffected`, `ended` sem `endedAt`, entre outras). Corrido a 2026-12-07, fora do repositório; o teste automático entra com a tarefa do publicador.
 - A 2026-12-07, também fora do repositório: o exemplo `extra-field` é recusado pelo schema estrito e aceite pela cópia tolerante; os outros quatro exemplos passam nas duas; a cópia tolerante continua a recusar um evento sem `version`, com `delayMinutes = 0` e um atraso com paragens. Os `$defs` dos três schemas são idênticos.
+- A 2026-12-09, depois da mudança para horários recorrentes, fora do repositório, com `ajv` 8.20.0 (`ajv/dist/2020`, `strict: true`): os quatro exemplos válidos passam no schema estrito e na cópia tolerante; o `extra-field` é recusado pelo estrito e aceite pela tolerante; são recusadas 7 etiquetas de viagem inválidas (o campo antigo `departureTime`, `departureLocalTime` = `24:25:00`, sem `dayOffset`, `dayOffset` negativo, decimal ou em texto, sem `departureLocalTime`) e aceite `00:25:00` com `dayOffset: 1`. Os `$defs` dos três schemas continuam idênticos.
 - Implementação (`../README.md`, passo 5): cada evento que o *relay* publica valida contra o seu schema estrito num teste de integração (`disruptions`), e o consumidor tem um teste de contrato com estes exemplos e a cópia tolerante (`notifications`). O teste de `disruptions` confirma também que os `$defs` dos três schemas continuam iguais, porque cada ficheiro tem a sua cópia. O `ajv` está autorizado só como *devDependency* para estes testes.
