@@ -39,6 +39,8 @@ Com os endpoints implementados, as 6 asserções de métricas/readiness foram at
 
 Readiness de validation-service e notification-service responde por agora pela saúde do processo; estes serviços ainda não criam clientes de PostgreSQL/RabbitMQ em `main`. Assim que os fluxos respetivos forem integrados, acrescentar checks das dependências reais e testes de falha antes de declarar AC-06 completo. Também falta confirmar AC-12 no proxy real/CI; esta sessão não demonstra ainda essa execução.
 
+A revisão do smoke identificou um risco de rollback para uma imagem anterior que ainda não bloqueia `/metrics`: o script novo rejeitaria essa imagem apesar de estar saudável. O smoke do CI e do deploy novo mantém a verificação; o rollback define `SMOKE_CHECK_MONITORING=off` apenas para a imagem anterior e continua a testar a saúde HTTP e a página.
+
 ## Pesquisa de um trace nas duas cores (por executar)
 
 Depois de instalar os serviços e obter um `traceId` real, usar os nomes de contentor correspondentes no Compose de produção e pesquisar ambas as cores. Substituir `TRACE_ID_AQUI` pelo valor devolvido na resposta; guardar o comando e a saída relevante na evidência, sem tokens ou dados pessoais.
