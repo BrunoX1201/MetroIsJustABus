@@ -1,17 +1,19 @@
 import { version as sharedVersion } from '@metro/shared';
 import { app } from './app.js';
+import { ConfigError, loadConfig, type Config } from './config.js';
 
-const port = Number(process.env.PORT ?? 3001);
-const host = process.env.HOST ?? '127.0.0.1';
-
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error('PORT must be a valid TCP port');
+let config: Config;
+try {
+  config = loadConfig();
+} catch (error) {
+  if (!(error instanceof ConfigError)) throw error;
+  console.error(`core-api: invalid configuration. ${error.message}`);
+  process.exit(1);
 }
 
-const server = app.listen(port, host, () => {
-  console.log(`core-api listening on http://${host}:${port} (@metro/shared ${sharedVersion})`);
+const server = app.listen(config.port, config.host, () => {
+  console.log(`core-api listening on http://${config.host}:${config.port} (@metro/shared ${sharedVersion})`);
 });
 
 process.on('SIGTERM', () => server.close());
 process.on('SIGINT', () => server.close());
-

@@ -9,6 +9,7 @@ Esta pasta é a **fonte de verdade das interfaces** entre serviços e entre func
 | Pedidos HTTP (web → backend, ou entre backends) | OpenAPI 3.1 (YAML) | `openapi/<serviço>.yaml`, um por serviço (ex.: `openapi/core-api.yaml`). Cada funcionalidade acrescenta os seus `paths`; puxa `main` antes de editar. |
 | Eventos no RabbitMQ | JSON Schema (draft 2020-12), um ficheiro por tipo e versão | `events/<eventType>.v<schemaVersion>.schema.json` (ex.: `events/disruption.registered.v1.schema.json`) |
 | Tabelas do Core usadas por várias funcionalidades, e interfaces internas (funções de serviço exportadas, *middleware*) | Markdown | `<nome>.md` nesta pasta |
+| Correlação e endpoints operacionais transversais | Markdown + OpenAPI por serviço | [`observability.md`](observability.md), `openapi/core-api.yaml`, `openapi/validation-service.yaml`, `openapi/notification-service.yaml` (TASK-OBS-02; ADR-0011) |
 
 Todo o contrato tem **pelo menos um exemplo completo e válido** (um pedido e resposta, um evento, umas linhas do *seed*). É o exemplo que os consumidores copiam para os testes.
 
@@ -49,7 +50,7 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 - Nas perturbações, os `tripIds` dos eventos referenciam os UUIDs dos horários recorrentes. A vista efetiva usa `scheduleId` e a partida prevista para planos concretos e previsões, sem escrever ocorrências. A etiqueta usa `departureLocalTime` e `dayOffset` da primeira passagem. Na validação, `tripId` é o UUID da ocorrência concreta.
 - João confirmou que a página do validador obtém `tripId` por linha e data, os testes usam UUIDs fixos e o fluxo interno pode resolver ou materializar a ocorrência. A validação exige `trips.id` existente e dispensa guardar ou expor `trip_version_id`. `occupancy-usage` aplica uma capacidade standard única por omissão associada à viagem concreta, fora do esquema de rede.
 - A revisão de ocorrências mantém as versões anteriores e o mesmo `trips.id`. Uma ocorrência materializada é revista se tanto a partida vigente como a nova partida forem posteriores à publicação.
-- O PR #20 aprovou a janela, o HTTP do plano base, a vigência inicial e a revisão de ocorrências. Os PRs #35 e #38 integraram as etiquetas e o desenho de DIS. Continuam em revisão a representação HTTP dos efeitos, as listas e as interfaces NET/DIS propostas. Miguel coordena o ajuste do contrato de eventos para R-05. A implementação da publicação e o eventual histórico próprio da topologia são assuntos de `staff-management`. Ver [questões pendentes no contrato](network-model.md#garantias-e-questões-pendentes).
+- O PR #20 aprovou o modelo e a janela de materialização. O #41 integrou os eventos e o percurso do plano aplicável (DD-13), após #35/#38. Miguel e David confirmaram no #46 as oito leituras e a representação HTTP dos dois detalhes. A aprovação da PL6 NET e a salvaguarda de vigência em intervalos longos continuam em revisão. As listas permanecem extensão Should. Ver [contrato de rede](network-model.md) e [design NET](../../.ai/sdd/specs/network-consultation/design.md).
 - Regras de uso: as outras funcionalidades leem e podem criar chaves estrangeiras para estas tabelas; só o dono as altera, sempre por migração nova; funções de serviço exportadas, se houver (convenções: um módulo não importa o *repository* de outro).
 
 ### `tickets.md` (Bruno)

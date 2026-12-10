@@ -22,13 +22,13 @@ Deriva de [requirements.md](requirements.md) e do steering. O [PR #20](https://g
 
 ## 2. Componentes e responsabilidades
 
-O Core, o serviço de validação e o serviço de notificações expõem atualmente apenas `GET /health`. O Core exporta `app` e trata o arranque em `index.ts`. Ainda não tem configuração de BD, pool, migrações ou módulos de domínio. O SQL de infraestrutura cria as bases e os papéis locais. A aplicação web concentra a navegação em estado de `App.tsx`, consulta `/api/health` e usa `demoData.ts`. Vite e Nginx já encaminham `/api` para o Core e removem esse prefixo. Antes da implementação, confirmar com `ticket-purchase` e com a plataforma se alguma peça comum entretanto entrou em `main`.
+A main já entrega configuração do Core, acesso PostgreSQL, migração inicial de bilhética e fixtures de aceitação (#42–#44). `index.ts` carrega configuração e arranca o servidor. `createApp({ pool })` ainda é um stub. O ciclo de vida do pool partilhado, a construção da aplicação e o fecho do pool após o servidor estão por completar. NET-02/03 verificam essas entregas e propõem apenas o complemento que faltar, em coordenação com Bruno e Gonçalo. Vite e Nginx removem o prefixo público `/api`. A web atual usa dados de demonstração.
 
 | Componente | Responsabilidade nesta funcionalidade | Alteração prevista |
 |---|---|---|
-| `backend/core-api/src/config.ts`, `index.ts` | Validar ambiente no arranque, incluindo `DATABASE_URL`, `MIGRATE_ON_START`, porta e host. Coordenar arranque e fecho do servidor e do pool. Preservar a importação de `app` nos testes. | Novo e alterado |
-| `backend/core-api/src/infra/` e migrações do Core | Pool PostgreSQL com prazos explícitos de ligação e consulta. `withTransaction` usa a mesma ligação, confirma ou reverte e liberta-a. Integrar `node-pg-migrate` e a execução condicionada no arranque. | Novo, reutilizável pelos restantes módulos |
-| `backend/core-api/src/http/problem.ts` | Traduzir `DomainError` para Problem Details e dar tratamento coerente às falhas de infraestrutura. | Novo |
+| `backend/core-api/src/config.ts`, `index.ts` e `createApp` | Reutilizar `loadConfig` (porta, host e `DATABASE_URL`) e o arranque comum. Coordenar com Bruno e Gonçalo a injeção e o fecho do pool. O contrato de segredos e os marcadores de rota cabem a ACC. | Verificar e complementar apenas lacunas. |
+| `backend/core-api/src/infra/db.ts`, migrações e utilitários de teste | Reutilizar `createPool()`, `withTransaction()`, `isConnectionError()`, `node-pg-migrate` e a infraestrutura de esquemas isolados. Preservar `001_ticketing.sql` e coordenar a numeração NET. A execução condicionada no arranque dev/CI ainda exige acordo com Bruno e plataforma. | Fundação existente. NET acrescenta apenas as suas migrações e verificações. |
+| `@metro/shared/auth` e `@metro/shared/problem` | Usar `createRouter()` e `publicRoute()`, e mapear erros de domínio para `sendProblem`. Configurar `configureProblem({ publicPathPrefix: "/api" })` no arranque partilhado. | ADR-0012, TASK-ACC-04 e integração no Core. |
 | `backend/core-api/src/modules/network/` | `routes` valida e mapeia HTTP. `service` seleciona planos, converte horas, resolve viagens e orquestra materialização. `repository` é o único ponto de acesso aos dados do módulo. | Novo |
 | `frontend/src/api.ts` e navegação de consulta | Abstrair chamadas a `/api/v1`, ligar a página inicial ao backend e apresentar lista, detalhe de linha e paragem, horários por data e detalhe de viagem. Reutilizar o layout atual e distinguir carregamento, vazio e erro. | Novo e alterado |
 | Outros módulos do Core e serviços independentes | Usar o serviço exportado do módulo ou as interfaces publicadas conforme a fronteira. O serviço de notificações fica fora do percurso de leitura. | Articulação nas respetivas specs |
@@ -66,7 +66,7 @@ Na implementação, guardar os originais em `backend/core-api/seed/metrobus/`. O
 
 Nos detalhes, planos por linha e passagens por paragem, `materialized: true` exige `id = tripId = trips.id`. Nas previsões, ambos os campos são nulos e `materialized` é falso. O contrato descreve a igualdade entre campos como um invariante semântico, verificado por asserções de contrato.
 
-O [OpenAPI 3.1](../../../../backend/contracts/openapi/core-api.yaml) especifica o plano base. Os caminhos já indicados no plano da equipa são preservados. Os caminhos de catálogo de paragens, passagens e detalhe por horário/data e a coleção em array são decisões da spec para revisão, nos pontos delegados pelo contrato de rede. Vite/Nginx retiram `/api`.
+O [OpenAPI 3.1](../../../../backend/contracts/openapi/core-api.yaml) especifica o plano base e a representação dos efeitos nos dois detalhes. Os caminhos já indicados no plano da equipa são preservados. Os caminhos de catálogo de paragens, passagens e detalhe por horário/data e a coleção em array são decisões da spec para revisão, nos pontos delegados pelo contrato de rede. Vite/Nginx retiram `/api`.
 
 | Interação | Contrato e resultado | Falhas ou condição |
 |---|---|---|
@@ -74,51 +74,61 @@ O [OpenAPI 3.1](../../../../backend/contracts/openapi/core-api.yaml) especifica 
 | `GET /v1/stops`, `GET /v1/stops/{id}` | Catálogo e detalhe da paragem. | `404` para paragem inexistente no detalhe. |
 | `GET /v1/lines/{id}/trips?date=` | Coleção completa por data de serviço. | `400 invalid-date`, `404` linha inexistente. |
 | `GET /v1/stops/{id}/passages?date=` | Uma entrada por passagem na data civil, com identidade do plano, linha e horário da passagem. | `400 invalid-date`, `404` paragem inexistente. |
-| `GET /v1/trips/{id}` | Ocorrência concreta e todas as passagens. | `404 trip-not-found`. |
-| `GET /v1/schedules/{scheduleId}/trips/{serviceDate}` | Plano completo persistido ou calculado. | `400 invalid-date`, `404 schedule-occurrence-not-found`. |
-| `ticket-validation` | Serviço NET resolve ou materializa por horário/data quando o contexto o permite. A web do validador só seleciona itens com `materialized: true`. `POST /v1/internal/validations` usa apenas `trips.id` existente como identidade de viagem. | João coordena o fluxo, sem derivar horário/data de um UUID desconhecido. |
+| `GET /v1/trips/{id}` | Ocorrência concreta, passagens ordenadas e `effectiveView`. | `404 trip-not-found`. |
+| `GET /v1/schedules/{scheduleId}/trips/{serviceDate}` | Plano completo persistido ou calculado, com `effectiveView`. | `400 invalid-date`, `404 schedule-occurrence-not-found`. |
+| `ticket-validation` | O validador seleciona itens com `materialized: true` na consulta pública por linha/data, conforme João no #45. A validação verifica `trips.id` via serviço NET usando a transação em curso. | Assinatura a alinhar com João. A capacidade interna de resolver por horário/data continua local ao Core. |
 | `occupancy-usage` | João associa capacidade padrão por omissão a `trips.id` no módulo de ocupação. | Uma previsão não pode ter ocupação associada pelo identificador concreto. |
 | `staff-management` | Serviço de rede coordena a escrita sobre horários. O módulo dono da publicação gere autorização e auditoria. | Critérios de publicação da §3. |
 
 DV-17 usa token de serviço na chamada Validation → Core, DV-18 usa sessão sem renovação, DV-19 delega o consumo a `ticketsService.consumeForValidation(tx, ticketId, at)` na transação do validador, com hora do Core, e DV-20 exige `staff` na entrada de validação. O [ADR-0001](../../../../Documentation/adr/0001-validation-service-core-call.md) fixa uma tentativa síncrona de validation-service → Core, com timeout inicial de 3 s, sem retry automático nem circuit breaker. Timeout ou indisponibilidade devolve `503` com `Retry-After` ao cliente de validação, que repete com a mesma `Idempotency-Key`. A exceção ao princípio 10 aplica-se a essa chamada interna.
 
-O [ADR-0004](../../../../Documentation/adr/0004-private-data-and-validation-authority.md) mantém cada base privada ao respetivo serviço. O Core decide a validação e reúne consumo, registo autoritativo e incremento de ocupação numa transação ACID. NET fornece a resolução por horário/data ou a leitura por `trips.id` através do seu serviço. Quando integrado numa transação em curso, o acesso usa o cliente dessa transação, sem gerir o seu commit. O módulo de validação coordena a transação e os módulos de bilhética e ocupação executam as respetivas escritas.
+O [ADR-0004](../../../../Documentation/adr/0004-private-data-and-validation-authority.md) mantém cada base privada ao respetivo serviço. O Core decide a validação e reúne consumo, registo autoritativo e incremento de ocupação numa transação ACID. NET fornece a resolução por horário/data ou a leitura por `trips.id` através do seu serviço. Quando integrado numa transação em curso, o acesso usa o cliente dessa transação, sem abrir outra transação nem gerir commit ou rollback. VAL decide a validação, aplica anti-passback e coordena a transação e os módulos de bilhética e ocupação executam as respetivas escritas.
 
 ### Vista efetiva e alvos
 
-O [design DIS integrado](../disruptions/design.md#43-interface-interna-com-network-consultation-a-combinar-oq-3) apresenta estas assinaturas. `db` é o cliente da transação em curso ou o pool. O formato de `effectiveFor`, as identidades e as etiquetas foram confirmados no PR #20. As sete assinaturas NET e a integração final seguem para acordo conjunto (DIS OQ-3 e NET OQ-9).
+As assinaturas seguintes reproduzem o [design DIS §4.3](../disruptions/design.md), integrado no [PR #41](https://github.com/BrunoX1201/MetroIsJustABus/pull/41). Miguel confirmou este conjunto no #46 e David aceitou as oito assinaturas e a DD-13 no Step 5. `findTrips` omite `stopIds`, `occurrences` inclui `stopIds` do plano aplicável, `routesInInterval` devolve os percursos aplicáveis no intervalo e `tripsServingStop` devolve candidatos sujeitos ao filtro DD-13. Todas são de leitura e preservam o cliente `db` da transação em curso quando fornecido.
 
 ```ts
 // exportado por modules/network (David) — leitura apenas
 networkService.findLines(db, ids)  → { id, code }[]
 networkService.findStops(db, ids)  → { id, name }[]
 // "horário" = horário recorrente; id = schedule_versions.schedule_id (PR #20)
-// etiquetas e stopIds vêm da versão publicada em vigor no instante da operação (contrato do evento)
-networkService.findTrips(db, scheduleIds) → { id, lineId, dayType, departureLocalTime, dayOffset, finalDestination, stopIds }[]
+// etiquetas: da versão publicada em vigor no instante da operação (contrato do evento)
+networkService.findTrips(db, scheduleIds) → { id, lineId, dayType, departureLocalTime, dayOffset, finalDestination }[]
 //   departureLocalTime 'HH:MM:SS' < 24:00:00 e dayOffset ≥ 0: da primeira passagem da versão (DV-11)
-networkService.lineStopIds(db, lineId) → uuid[]                 // ordem da linha
+networkService.lineStopIds(db, lineId) → uuid[]                 // ordem da linha (validação FD-01)
 networkService.tripsOfLine(db, lineId) → uuid[]                 // scheduleIds da linha
 networkService.tripsServingStop(db, stopId) → { scheduleId, lineId }[]
-networkService.occurrences(db, scheduleIds, from, to) → { scheduleId, serviceDate, departureAt }[]
-//   partida em UTC (DV-11); só leituras: inclui planos não materializados, sem criar trips (network-model.md)
+//   candidatos: horários com alguma versão publicada ou plano persistido que serve a paragem; o filtro final é o da DD-13
+networkService.occurrences(db, scheduleIds, from, to) → { scheduleId, serviceDate, departureAt, stopIds }[]
+//   partida em UTC (DV-11); stopIds = percurso do plano aplicável à ocorrência (DD-13);
+//   só leituras: inclui planos não materializados, sem criar trips (network-model.md)
+networkService.routesInInterval(db, scheduleIds, from, to | null) → { scheduleId, stopIds }[]
+//   um item por percurso distinto dos planos aplicáveis a alguma data de serviço de [from, to) (to null = sem fim):
+//   versões publicadas no instante da chamada e planos persistidos (DD-13); usado quando o intervalo não se enumera
 
 // exportado por modules/disruptions (Miguel) — chamado pelo endpoint da viagem
 disruptionsService.effectiveFor(db, plans: { scheduleId, tripId: uuid | null, lineId, serviceDate, departureAt, stopIds }[])
   → Map<`${scheduleId}|${serviceDate}`, EffectiveView>
 //   tripId = trips.id se o plano estiver materializado, null numa previsão; não entra no cálculo (FD-02 usa scheduleId)
+//   stopIds = percurso do plano que o endpoint mostra para essa ocorrência (o mesmo da DD-13)
 // EffectiveView = { status: 'scheduled'|'delayed'|'diverted'|'cancelled', delayMinutes: number|null,
 //                   notServedStopIds: uuid[], applied: { id, type, version }[] }
 ```
 
-DIS recebe o identificador lógico `scheduleId` pelos serviços de leitura e no alvo recorrente, inclusive quando o nome do campo no evento é `tripIds`. A validação usa o UUID concreto `trips.id` como `tripId`. O par horário/data permite obter a ocorrência, mas os dois UUIDs têm domínios distintos. A FD-02 de DIS continua a referir `tripId` e é ação a cargo de Miguel.
+DIS usa `scheduleId` como alvo recorrente, inclusive no campo `tripIds`. `tripId` é o UUID concreto de `trips.id`, usado por VAL. DIS rejeita esse UUID como alvo com `422 disruption-target-not-found` (FD-02, AC-36). Conserva-se a FK de DIS ancorada na revisão 1 publicada e a etiqueta da primeira passagem.
 
-O serviço do Miguel expõe `effectiveFor(db, plans)` com planos `{ scheduleId, tripId, lineId, serviceDate, departureAt, stopIds }`, em que `tripId` admite nulo. O resultado é um mapa pela chave `scheduleId|serviceDate`. A avaliação usa o horário lógico e a primeira partida prevista no intervalo efetivo `[startsAt, min(endsAt, endedAt))`, com fim ausente tratado como infinito. O módulo NET chama o serviço exportado de DIS para sobrepor os efeitos de DV-03 ao detalhe, preservando o plano publicado. A expansão e avaliação só leem dados e podem calcular previsões sem materialização. O alargamento às listas e a forma HTTP dos efeitos aguardam articulação no Prompt 3.
+**DD-13.** O percurso vem do plano concreto vigente ou, em previsão, da publicação aplicável à data de serviço. A expansão conhece os planos no instante da operação e usa `occurrences` para intervalos finitos curtos ou `routesInInterval` para os percursos em intervalos abertos ou de pelo menos oito dias. `tripsServingStop` fornece candidatos. O filtro final usa o percurso aplicável. O evento agrega horários recorrentes. Um `scheduleId` incluído em `affected.tripIds` pode ter outra ocorrência `scheduled`. `effectiveFor` avalia pelo par horário/data e pela partida UTC no intervalo efetivo semiaberto `[startsAt, min(endsAt, endedAt))`, tratando fim ausente como infinito. AC-37 DIS fixa a prova por ocorrência e o agregado.
 
-No módulo `disruptions`, `disruption_trips` grava `schedule_id` e `schedule_version` com `CHECK (schedule_version = 1)` e FK composta para `schedule_versions(schedule_id, version)`, sem cascata. O registo ou alteração verifica a revisão 1 publicada em transação com `FOR SHARE`, e trata ausência ou rascunho como alvo desconhecido (`422`). A etiqueta usa `departureLocalTime` e `dayOffset` da primeira passagem da versão em vigor. Os PRs #35 e #38 integram respetivamente o contrato das etiquetas (com a exceção pré-publicação da v1) e este desenho DIS. David confirmou R-05. A vista efetiva só aplica um desvio se o percurso servir alguma das paragens não servidas e devolve a interseção. A regra correspondente de expansão no evento requer atualização por Miguel.
+**Publicações posteriores.** O evento gravado é preservado. Uma publicação de horário não gera automaticamente evento DIS ou notificação (DV-09). A vista efetiva usa o novo plano quando aplicável e a operação DIS seguinte usa os planos conhecidos nesse instante.
 
-### Proposta HTTP para revisão conjunta
+**Salvaguarda proposta para intervalos longos e abertos.** A presença dos três tipos semanais não demonstra uma ocorrência aplicável por horário. David e Miguel devem confirmar o filtro que exclui vigência iniciada depois do intervalo finito e horários sem partida aplicável. Considerar partidas UTC efetivas, datas de serviço, variantes, desvios em dias e planos persistidos. Para um intervalo aberto, verificar existência por segmentos de vigência e pelas ocorrências persistidas, sem enumeração infinita nem materialização. A proposta fica em OQ-9 e não altera DD-13 ou o contrato de eventos integrado.
 
-Nos dois detalhes, conservar `stopTimes[].plannedAt` e acrescentar `effectiveView: { status, delayMinutes, notServedStopIds, applied }`. Usar os estados DIS `scheduled`, `delayed`, `diverted` e `cancelled`. `applied` contém `{ id, type, version }` e `notServedStopIds` identifica as paragens afetadas do percurso. Apenas em `delayed`, acrescentar `stopTimes[].expectedAt` em UTC, calculado como `plannedAt` mais o maior atraso. Nos outros estados, omitir `expectedAt` e usar `delayMinutes: null`. Por exemplo, com atraso de 10 minutos, `plannedAt: 2026-07-10T04:25:00Z` mantém-se e `expectedAt: 2026-07-10T04:35:00Z` apresenta a passagem ajustada. Encerramentos produzem `diverted` e o cancelamento prevalece. A proposta segue FD-02 a FD-04 e §4.3 de DIS. Os schemas base do OpenAPI continuam a descrever o plano original até aprovação. REQ-DIS-16 permanece em aberto.
+### HTTP dos efeitos
+
+Miguel confirmou no #46 a representação para os dois detalhes e David aceitou-a no Step 5. Conservar `stopTimes[].plannedAt`, a ordem das passagens e as identidades do plano. A resposta contém `effectiveView: { status, delayMinutes, notServedStopIds, applied }` conforme o tipo acima. `applied` representa as perturbações aplicáveis por ordem de `startsAt`. Só em `delayed` se acrescenta `stopTimes[].expectedAt`, igual a `plannedAt + delayMinutes` em UTC. Nos restantes estados `delayMinutes` é nulo. O cancelamento prevalece, seguido de desvio/encerramento e atraso. Entre atrasos aplica-se o máximo. As paragens afetadas em `diverted` restringem-se às servidas pelo percurso.
+
+Na divisão confirmada por Miguel e David, DIS implementa `effectiveFor`, precedência, seleção e expansão. NET chama DIS, integra o HTTP e apresenta plano e efeitos na web. A demonstração da §9.1 e DIS AC-26 é conjunta. A mesma vista por item nas listas é proposta Should de REQ-DIS-16 e fica fora do mínimo.
 
 ## 5. Fluxo principal
 
@@ -142,7 +152,7 @@ sequenceDiagram
 
 | ID | Decisão | Alternativas consideradas | Porquê |
 |---|---|---|---|
-| DD-01 | Fundação comum no Core, com pool, transações e erros reutilizáveis. | Fundação por funcionalidade. | A plataforma foi atribuída a NET e é partilhada com bilhética. |
+| DD-01 | Fundação comum no Core, com pool, transações e erros reutilizáveis. | Fundação por funcionalidade. | A base foi entregue em TP-03 (#42) e é reutilizada por NET. |
 | DD-02 | Encapsular as oito tabelas no repositório de rede. | Acesso direto pelas funcionalidades consumidoras. | Mantém propriedade de dados e identidade estável segundo o ADR-0006. |
 | DD-03 | Resolver a pedido, persistindo apenas criações elegíveis. | Job periódico ou criação pelo pessoal. | Mantém o plano consultável para toda a vigência com criação limitada à janela. |
 | DD-04 | Conversão central de calendário e instantes segundo DV-11. | Offset UTC fixo ou conversão independente no browser. | Garante a regra de mudança de hora e o mesmo plano para todos os consumidores. |
@@ -150,13 +160,13 @@ sequenceDiagram
 | DD-06 | Testes no executor existente, com PostgreSQL real para persistência e concorrência. | Simular toda a BD ou introduzir novo executor. | Restrições e atomicidade precisam de verificação na BD. |
 | DD-07 | OpenAPI 3.1 antes das rotas e Problem Details centralizado. | Especificar a API após o código ou mapear erros em cada rota. | Reutiliza a fundação e protege os consumidores contra divergência de contrato. |
 
-**Por decidir:** OQ-8 a OQ-10 em requisitos. O contrato de efeitos na resposta HTTP integrada será revisto com Miguel antes de implementar o enriquecimento.
+**Por decidir:** ver OQ-8 a OQ-13 em requisitos. O acordo NET/DIS da FD-08 está registado em `review.md`. A aprovação da PL6 continua em OQ-8.
 
 ## 7. Falhas, segurança e consistência
 
-- As rotas de consulta são públicas, conforme REQ-NET-02, e validam UUID e data de calendário. Usar `publicRoute()` da infraestrutura de autenticação partilhada. Operações futuras de pessoal têm autorização própria no backend.
-- Data inválida devolve `400`. FD-05 estabelece `404` para um UUID válido inexistente e `200` com lista vazia para um recurso existente sem resultados. Erros usam `application/problem+json`, com `traceId`, e os logs estruturados permitem correlação. Registar `level`, `service`, `traceId` e `msg` e incluir o código de domínio nos erros. Medir pedidos, erros e latência por rota normalizada conforme a infraestrutura de observabilidade. O cliente apresenta mensagens em português europeu. Segredos, dados de ligação e detalhes da BD ficam fora da resposta e dos logs públicos.
-- O mapeador converte entrada inválida em `400` (`invalid-date` ou `invalid-id` nas rotas públicas), recurso inexistente em `404` com o código do recurso, falha interna inesperada em `500 internal-error` e dependência temporariamente indisponível em `503 service-unavailable` com `Retry-After`. Falha de ligação ou timeout da BD classificado como indisponibilidade temporária segue o último caso. O prazo de 3 s de NFR-2 aplica-se ao fluxo validação → Core, sem criar um SLA para as consultas de NET. A indisponibilidade de notificações preserva a leitura do plano.
+- As rotas NET são públicas e validam a data e a sintaxe, versão 7 e variante RFC dos UUID de caminho. O Core gera UUID v7 para novas ocorrências. O OpenAPI reutiliza `Uuid` e AC-06/16 verificam a garantia semântica. Usar `createRouter()` de `@metro/shared/auth` e `publicRoute()` como marcador (ADR-0012 e TASK-ACC-04).
+- Usar `sendProblem` de `@metro/shared/problem` com `configureProblem({ publicPathPrefix: "/api" })`. `instance` usa o caminho público sem query. O corpo usa o schema comum `Problem`. Por ADR-0012, `sendProblem` inclui `traceId` quando definido pela infraestrutura OBS. Após essa integração, ADR-0011 exige `X-Trace-Id` em respostas e o mesmo ID em Problem Details e logs JSON. O ID tem 32 caracteres hexadecimais minúsculos e não é todo zero. Na fronteira pública gera-se outro ID ignorando o fornecido pelo cliente. Uma chamada interna autenticada pode propagar um ID válido. Logs incluem `timestamp`, `level`, `service`, `traceId`, `msg` e código de domínio nos erros. Filtrar dados pessoais, segredos, corpos e cabeçalhos de autorização.
+- O OpenAPI reutiliza as respostas `InternalError` e `ServiceUnavailable`, incluindo o header `Retry-After` da segunda. As descrições das referências NET identificam os tipos de domínio. O mapeador converte entrada inválida em `400` (`invalid-date` ou `invalid-id` nas rotas públicas), recurso inexistente em `404` com o código do recurso, falha interna inesperada em `500 internal-error` e dependência temporariamente indisponível em `503 service-unavailable` com `Retry-After`. Falha de ligação ou timeout da BD classificado como indisponibilidade temporária segue o último caso. O prazo de 3 s de NFR-2 aplica-se ao fluxo validação → Core, sem criar um SLA para as consultas de NET. A indisponibilidade de notificações preserva a leitura do plano.
 - A materialização usa unicidade da ocorrência, transação sobre plano e passagens e releitura da ocorrência confirmada em conflito. Coordena a seleção com a publicação concorrente. A chave de ocorrência é interna às consultas GET. A operação de perturbação e os respetivos eventos seguem idempotência e outbox no módulo dono.
 
 ## 8. Estratégia de verificação
@@ -167,12 +177,12 @@ sequenceDiagram
 | AC-06, AC-13, AC-14 | Contrato e integração HTTP. Devolver os códigos previstos para data inválida ou ausente, UUID inválido, recurso inexistente, erro inesperado, dependência indisponível com Retry-After e pesquisa válida vazia. |
 | AC-07 | Integração com PostgreSQL. Gravar revisões e verificar vínculo exato e passagens históricas. |
 | AC-08 | Sistema, browser → proxy → Core. Navegação pública e conteúdo correspondente ao HTTP. |
-| AC-09 | Sistema com o serviço de notificações parado. Comparar dados antes e depois. |
+| AC-09 | Sistema. Repetir consultas com notificações indisponíveis e depois com RabbitMQ indisponível, em cenários independentes coordenados com OBS. |
 | AC-10 | Sistema com `disruptions`. Comparar plano original, plano afetado e recuperação após cessação. |
 | AC-11 e AC-12 | Testes de conversão isolados e integração do plano. Casos de março e outubro do requisito. |
 | Fundação e invariantes do contrato | PostgreSQL vazio, rollback e fecho de ligação, Problem Details, contagens e UUIDs do seed, repetição do seed. AC-15 cobre também concorrência, repetição sem escrita, incompatibilidade com rollback e o catálogo de cinco linhas no ambiente de entrega. |
 | AC-16 a AC-18 | PostgreSQL real, relógio injetado, sessões concorrentes e verificação de estado antes/depois; validação semântica HTTP de igualdade dos IDs concretos e nulidade dos IDs previstos, incluindo as passagens. |
-| AC-19 | Logs locais e correlação de erros. Métricas do Core após integração de `observability`. |
+| AC-19 | NET-21/19 verificam correlação e filtragem locais com o contrato OBS. Métricas, latência por rota e diagnóstico causal são prova integrada com OBS-06/08 e NET-16. |
 | AC-20 | Repositório em PostgreSQL, seguido de corrida nas duas ordens, proteção de identidade original, publicação e auditoria com `staff-management`. |
 | AC-21 e AC-22 | Adaptador e resolução com fixtures isoladas; fluxo integrado com `disruptions` e `ticket-validation` quando disponíveis. |
 
@@ -182,4 +192,4 @@ O [plano de tarefas](tasks.md) liga os comandos futuros aos cenários. Em PL7, r
 
 ## 9. Impacto em configuração, CI e deployment
 
-`DATABASE_URL` e `MIGRATE_ON_START` são configuração proposta para o Core. `TEST_DATABASE_URL` separa a BD descartável de integração, com ligação compatível com o executor atual. Não expor credenciais. A execução por arranque fica limitada a ambientes não produtivos quando configurada. O ADR-0010 integrado exige que a produção execute migrações num passo dedicado, uma vez por base e sob bloqueio, após backups verificados e antes de arrancar a nova cor. As migrações preservam compatibilidade com a cor ativa. Uma falha interrompe a troca e o rollback aplicacional conserva o schema compatível. Coordenar com a plataforma o carregamento operacional do seed e o ponto de verificação do catálogo. Rever Compose, Dockerfile, script dev e pipeline com a equipa de plataforma antes de os alterar. Reutilizar a cobertura de CI existente e coordenar PostgreSQL real e carregamento do seed com a plataforma. Os proxies existentes suportam os caminhos propostos.
+`DATABASE_URL` já é exigida por `loadConfig()`. `MIGRATE_ON_START` permanece proposta para dev/CI. `TEST_DATABASE_URL` e os utilitários de esquemas isolados de TP são reutilizados. O teste integrado de 001 ainda migra todo o diretório e exige exatamente as três tabelas de bilhética. Antes de introduzir a migração NET, Bruno deve rever a proposta de testar a presença das três tabelas ou isolar o teste da 001. Em produção o ADR-0010 exige passo de migração dedicado por base, bloqueio, backup verificado e compatibilidade entre cores. O rollback da aplicação conserva o schema e não executa down migrations automaticamente. Coordenar com a plataforma o carregamento operacional do seed. Vite/Nginx já suportam os caminhos públicos NET.

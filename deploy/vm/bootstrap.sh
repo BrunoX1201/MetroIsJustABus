@@ -12,7 +12,7 @@ if [[ ${ID:-} != ubuntu ]]; then
   exit 1
 fi
 
-# Both application colors run briefly during a blue-green deployment.
+# Both application colors can remain running after a successful deployment.
 if [[ ! -e /swapfile ]]; then
   fallocate -l 2G /swapfile.metro.tmp
   chmod 600 /swapfile.metro.tmp

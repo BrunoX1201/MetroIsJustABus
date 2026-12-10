@@ -76,12 +76,12 @@ O Core deriva o calendário da variante semanal e da versão publicada aplicáve
 
 João confirmou que a página do validador obtém `tripId` por linha e data, os testes usam UUIDs fixos e o fluxo interno pode resolver ou materializar a ocorrência. A validação exige `trips.id` existente e dispensa guardar ou expor `trip_version_id`. `occupancy-usage` aplica uma capacidade standard única por omissão associada à viagem concreta, fora do esquema de rede.
 
-O PR #20 aprovou estas regras. Os PRs #35 e #38 integraram as etiquetas de eventos e o desenho de `disruptions`. A representação HTTP dos efeitos, as interfaces NET/DIS ainda propostas e a cobertura das listas aguardam acordo conjunto. Miguel coordena a atualização da expansão de desvios no evento segundo R-05. A implementação da revisão e o eventual histórico próprio da topologia são assuntos de `staff-management`. Ver [contrato do modelo de rede](../../backend/contracts/network-model.md#garantias-e-questões-pendentes).
+O PR #20 integrou o modelo de rede. Os PRs #35, #38 e #41 integraram as etiquetas, o desenho DIS e o percurso por plano aplicável (DD-13). O PR #46 consolida a PL6 de NET, com as oito assinaturas e a forma HTTP dos detalhes confirmadas por Miguel e David. A aprovação humana da PL6, a salvaguarda de vigência em intervalos longos e a extensão das listas continuam em revisão.
 
 **Ordem das fundações:**
 
 1. A plataforma do Gonçalo (`@metro/shared` vazio + CI com PostgreSQL) entra primeiro, porque `accounts-access` e `disruptions` escrevem nesse workspace.
-2. A seguir, a plataforma do Core, que é a primeira tarefa de `network-consultation`, porque todas as tabelas do Core usam as suas migrações.
+2. A fundação partilhada do Core foi integrada nos PRs #42–#44. NET verifica as lacunas e reutiliza a infraestrutura nas migrações e no seed. As rotas consomem ACC-04 e a integração de telemetria segue o contrato OBS.
 
 Fluxo de validação (`ticket-validation`), fixado no Dia 0:
 
