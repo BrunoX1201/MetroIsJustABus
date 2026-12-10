@@ -1,13 +1,13 @@
 # Design preliminar — Subscrições e notificações (`notifications`)
 
 **Requisitos do projeto cobertos:** FR-19, FR-20, FR-21; NFR-1; NFR-3 (eventos) · **Estado:** preliminar (PL6) · 2026-12-07
-Deriva de `requirements.md` desta pasta (FD-01 a FD-11 confirmadas pelo Miguel a 2026-12-09; FD-06 espera a equipa, OQ-5; as DD esperam o revisor), de `.ai/steering/`, do contrato do evento (`backend/contracts/events/`, PR #18) e dos ADR-0003, ADR-0005 e ADR-0008 (branch `docs/adr-messaging`). Decisões novas de desenho: **DD-xx**.
+Deriva de `requirements.md` desta pasta (FD-01 a FD-11 confirmadas; FD-04 e FD-06 decididas pela equipa a 2026-12-10), de `.ai/steering/`, do contrato do evento (`backend/contracts/events/`, PR #18 e PR #35) e dos ADR-0003, ADR-0005 e ADR-0008 (aceites, PR #33). DD-01 a DD-07 confirmadas pelo revisor a 2026-12-10 (`review.md`). Decisões novas de desenho: **DD-xx**.
 
 ## 1. Mapeamento requisito → design
 
 | Requisito | Elemento de design |
 |---|---|
-| REQ-NOT-01, 02 | §4 `/v1/subscriptions`; §3 `subscriptions` |
+| REQ-NOT-01, 02 | §4 `/v1/subscriptions` com `Idempotency-Key` (DD-02); §3 `subscriptions` |
 | REQ-NOT-03 | §4 `/v1/preferences`; §3 `notification_preferences` |
 | REQ-NOT-04 | §2 `requireRole('passenger')`; esquemas `zod` *strict* |
 | REQ-NOT-05 | §5 consumidor: seleção dos destinatários; §3 `UNIQUE (event_id, passenger_id)` |
@@ -49,7 +49,7 @@ backend/notification-service/src/
     message-text.test.ts
 backend/notification-service/migrations/<timestamp>_notifications.sql
 backend/notification-service/test/integration/
-  subscriptions.acceptance.test.ts   # AC-01..AC-05, AC-12, AC-15, AC-18, AC-23..AC-25
+  subscriptions.acceptance.test.ts   # AC-01..AC-05, AC-12, AC-15, AC-18, AC-23..AC-27
   disruption-events.consumer.test.ts # AC-06..AC-11, AC-13, AC-14, AC-19..AC-22
   event-schemas.contract.test.ts     # zod vs cópia tolerante do JSON Schema (ajv) com os exemplos do contrato
 backend/contracts/openapi/notification-service.yaml
@@ -63,8 +63,10 @@ scripts/e2e/notifications-nfr1.mjs   # AC-16
 id uuid PK, passenger_id uuid NOT NULL,
 target_type text NOT NULL CHECK (target_type IN ('line','stop','trip')),
 target_id uuid NOT NULL,
+idempotency_key text NOT NULL, request_hash char(64) NOT NULL,   -- FD-04, DD-02
 cancelled_at timestamptz NULL,
 created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+UNIQUE (passenger_id, idempotency_key),
 UNIQUE (passenger_id, target_type, target_id) WHERE cancelled_at IS NULL,
 INDEX (target_type, target_id) WHERE cancelled_at IS NULL
 
@@ -88,22 +90,25 @@ UNIQUE (event_id, passenger_id),
 INDEX (passenger_id, created_at DESC, id DESC)
 ```
 
-Sem chaves estrangeiras para contas nem rede: essas tabelas estão noutras bases (princípio 1). `passenger_id` vem sempre do `sub` do token.
+Sem chaves estrangeiras para contas nem rede: essas tabelas estão noutras bases (princípio 1). `passenger_id` vem sempre do `sub` do token. `request_hash` é o SHA-256 do JSON canónico (chaves ordenadas) do corpo validado, como em `ticket-purchase`. A resposta original reconstrói-se a partir da própria linha (`id`, `targetType`, `targetId`, `createdAt`), por isso não é preciso guardar o corpo da resposta.
 
 ## 4. Interfaces e interações
 
 | Interação | Tipo | Contrato | Falhas relevantes |
 |---|---|---|---|
-| `POST/GET /v1/subscriptions`, `DELETE /v1/subscriptions/{id}` (marca `cancelled_at`, FD-05) | HTTP síncrono (web → serviço) | `backend/contracts/openapi/notification-service.yaml` (TASK-NOT-02) | `400`, `401`, `403`, `404`, `503` com `Retry-After` |
+| `POST/GET /v1/subscriptions`, `DELETE /v1/subscriptions/{id}` (marca `cancelled_at`, FD-05) | HTTP síncrono (web → serviço) | `backend/contracts/openapi/notification-service.yaml` (TASK-NOT-02) | `400` (incluindo `Idempotency-Key` em falta ou inválida), `401`, `403`, `404`, `409 already-subscribed`, `409 idempotency-key-reused`, `503` com `Retry-After` |
 | `GET/PUT /v1/preferences` | HTTP síncrono | idem | `400`, `401`, `403`, `503` |
 | `GET /v1/notifications?limit=&cursor=` | HTTP síncrono | idem | `400`, `401`, `403`, `503` |
 | `disruption.registered/updated/ended` v1 | Evento RabbitMQ (Core → serviço) | `backend/contracts/events/` | Duplicados, ordem trocada, evento inválido, BD indisponível |
 
 ```jsonc
-// POST /api/notifications/v1/subscriptions  (Bearer passenger)
+// POST /api/notifications/v1/subscriptions  (Bearer passenger; Idempotency-Key: K1)
 { "targetType": "line", "targetId": "…" }
-// 201 (nova) ou 200 (já existia)
+// 201; repetição com K1 e o mesmo corpo → 201 com o mesmo corpo + Idempotency-Replayed: true
 { "id": "0193…", "targetType": "line", "targetId": "…", "createdAt": "…Z" }
+// K1 com outro corpo → 409 idempotency-key-reused
+// chave nova, alvo já ativo para o passageiro → 409 already-subscribed (a web mostra "Já subscrito")
+// sem Idempotency-Key, ou chave fora de 8–128 caracteres [A-Za-z0-9_-] → 400
 
 // GET /api/notifications/v1/preferences  → 200
 { "delay": true, "cancellation": true, "diversion": true, "closure": true }
@@ -154,22 +159,16 @@ sequenceDiagram
 Seleção dos destinatários (FD-06, FD-07), uma consulta:
 
 ```sql
-SELECT s.passenger_id,
-       bool_or((s.target_type = 'line' AND s.target_id = ANY($lineIds))
-            OR (s.target_type = 'stop' AND s.target_id = ANY($stopIds))
-            OR (s.target_type = 'trip' AND s.target_id = ANY($tripIds))) AS still_affected
+SELECT DISTINCT s.passenger_id
 FROM subscriptions s
 LEFT JOIN notification_preferences p ON p.passenger_id = s.passenger_id
 WHERE s.cancelled_at IS NULL
-  AND ((s.target_type = 'line' AND s.target_id = ANY($lineIds || $prevLineIds))
-    OR (s.target_type = 'stop' AND s.target_id = ANY($stopIds || $prevStopIds))
-    OR (s.target_type = 'trip' AND s.target_id = ANY($tripIds || $prevTripIds)))
+  AND ((s.target_type = 'line' AND s.target_id = ANY($lineIds))
+    OR (s.target_type = 'stop' AND s.target_id = ANY($stopIds))
+    OR (s.target_type = 'trip' AND s.target_id = ANY($tripIds)))
   AND COALESCE(<coluna da preferência do tipo>, true)
-GROUP BY s.passenger_id
--- $lineIds/$stopIds/$tripIds = affected; $prev* = previousAffected (só em updated; vazio nos outros)
+-- $lineIds/$stopIds/$tripIds = payload.affected; previousAffected não é usado (FD-06, DV-09)
 ```
-
-`still_affected = false` identifica quem só coincide com `previousAffected`: recebe o texto "Já não é afetado: …" (DD-06); os outros recebem o texto normal do evento.
 
 A coluna da preferência é escolhida no código a partir de uma lista fechada (`delay`, `cancellation`, `diversion`, `closure`), nunca interpolada do evento sem validação.
 
@@ -181,22 +180,22 @@ Tratamento de erros (FD-10, DD-05): o *handler* classifica o resultado e devolve
 |---|---|---|
 | Processado, repetido ou versão antiga | `ack` | *ack* |
 | Evento inválido, `eventType` desconhecido, `schemaVersion` ≠ 1 | `deadLetter(reason)` | *nack* sem *requeue* (log com o motivo) |
-| Base indisponível: erro de ligação do `pg` (`ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, falha ao obter ligação do *pool*) ou SQLSTATE da classe `08` ou `57P01`/`57P02`/`57P03` | `retry(delayMs)`, sem limite | espera `delayMs` e faz *nack* com *requeue* |
+| Base indisponível: erro de ligação do `pg` (`ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, falha ao obter ligação do *pool*) ou SQLSTATE da classe `08`, `57P01`/`57P02`/`57P03` ou `53300` (demasiadas ligações) | `retry(delayMs)`, sem limite | espera `delayMs` e faz *nack* com *requeue* |
 | Outro erro, tentativa < 5 | `retry(delayMs)` | idem |
 | Outro erro, 5.ª tentativa | `deadLetter(reason)` | *nack* sem *requeue* (log com o erro) |
 
-As tentativas contam-se em memória, num mapa por `eventId` no processo do consumidor (o *requeue* só traz a *flag* `redelivered`). O mesmo contador dá a espera: 1, 2, 4, 8, 16 s, com máximo de 30 s. Um reinício do serviço repõe o contador a zero, o que só acrescenta tentativas. A entrada sai do mapa quando a mensagem é confirmada ou vai para a *dead-letter*.
+As tentativas contam-se em memória, num mapa por `eventId` no processo do consumidor (o *requeue* só traz a *flag* `redelivered`). O mesmo contador dá a espera: 1, 2, 4, 8, 16 s, com máximo de 30 s. O limite de 5 é, por isso, um **limite operacional por execução do processo**, não uma garantia entre reinícios: um reinício do serviço repõe o contador a zero e a mensagem pode ser tentada mais vezes no total. Isto é aceitável porque o objetivo é não bloquear a fila com um erro determinista, não contar tentativas com exatidão. A entrada sai do mapa quando a mensagem é confirmada ou vai para a *dead-letter*.
 
 ## 6. Decisões, alternativas e questões
 
 | ID | Decisão | Alternativas consideradas | Porquê |
 |---|---|---|---|
 | DD-01 | Infraestrutura própria e mínima no `notification-service` (config, pool, migrações, Problem Details), com o mesmo padrão da plataforma do Core; se o David a puser em `@metro/shared`, reutiliza-se. | Esperar pela plataforma do Core; copiar o código do Core | Não ficar bloqueado; cada serviço tem a sua base (princípio 1). |
-| DD-02 | Subscrição idempotente pela restrição única parcial do alvo (só subscrições ativas), sem `Idempotency-Key` (FD-04): `INSERT … ON CONFLICT DO NOTHING RETURNING` e, se não inseriu, lê a ativa (`200`). **Desvio registado** (R-08, decisão do Miguel a 2026-12-09): as convenções pedem o cabeçalho `Idempotency-Key` nas operações idempotentes que criam recursos e `409` para duplicados; aqui a chave natural (passageiro, tipo, alvo) é a chave de idempotência do princípio 7 e a repetição devolve `200` com a existente. Efeito conhecido: um `POST` cuja resposta se perdeu, repetido depois de um `DELETE`, volta a criar a subscrição, o que corresponde ao último pedido do passageiro. A incluir no ADR-0009 (Bruno). | Exigir `Idempotency-Key` (tabela de operações, como em `ticket-purchase`); `409` na repetição | A operação já é idempotente pelos dados; menos cabeçalhos e menos uma tabela; a web não trata `409` como sucesso. |
+| DD-02 | Subscrição com `Idempotency-Key` (FD-04), com o padrão de `ticket-purchase`, numa transação: (1) `SELECT` por (`passenger_id`, `idempotency_key`); se existe e o `request_hash` coincide → `201` com a resposta original (reconstruída da linha) e `Idempotency-Replayed: true`; se difere → `409 idempotency-key-reused`. (2) Se não existe, `INSERT … ON CONFLICT DO NOTHING RETURNING`; se não inseriu por causa do `UNIQUE` parcial do alvo ativo → `409 already-subscribed`; se não inseriu por causa do `UNIQUE (passenger_id, idempotency_key)` (pedido concorrente com a mesma chave) → volta a (1). A chave e o *hash* ficam como colunas de `subscriptions`, sem tabela à parte. | Chave natural (passageiro, tipo, alvo) sem `Idempotency-Key` e `200` na repetição (decisão de 2026-12-09, R-08); tabela própria para as chaves | Cumpre o princípio 7, as convenções e a D-08 sem exceção, por isso não precisa de ADR de exceção (princípio 21); um `POST` atrasado depois de um `DELETE` devolve a resposta original em vez de recriar a subscrição; um só padrão para o ADR-0009. Decisão da equipa a 2026-12-10 (PR #34). |
 | DD-03 | Validação do evento em *runtime* com `zod` **não estrito** (descarta propriedades desconhecidas a todos os níveis), a espelhar o JSON Schema v1: campos obrigatórios, tipos, padrões e regras por tipo. `eventType` fora dos três conhecidos ou `schemaVersion` ≠ 1 → inválido. Um teste de contrato compara o `zod` com a **cópia tolerante** de cada schema (sem `additionalProperties: false`, `backend/contracts/events/README.md`, "Validação no consumidor") validada pelo `ajv`: os 5 exemplos são aceites pelos dois (incluindo `extra-field`) e as variações inválidas do contrato, exceto "campo a mais", são recusadas pelos dois. | `ajv` em *runtime* com a cópia tolerante, como o passo 1 do contrato descreve (só está autorizado como *devDependency*); `zod` estrito; não validar | O `ajv` não está autorizado em produção; o teste garante a equivalência com o contrato. O passo 1 de "Validação no consumidor" passa a admitir "um validador equivalente verificado no teste de contrato" (no PR ao contrato do evento). Decisão de 2026-12-09 (R-01). |
 | DD-04 | Deduplicação por `processed_events` e verificação de versão com `pg_advisory_xact_lock` por `disruptionId`, tudo na transação que grava as notificações. | Tabela com a última versão por perturbação; confiar na ordem da fila | Duas mensagens da mesma perturbação nunca são avaliadas em paralelo, mesmo com duas instâncias; uma só fonte de verdade para "processado". |
-| DD-05 | *Prefetch* 1. Base indisponível: *rollback*, espera com *backoff* (1 s a 30 s) e *nack* com *requeue*, sem limite. Outro erro num evento válido: o mesmo, até 5 tentativas contadas em memória por `eventId`; depois *dead-letter* com o erro no log. Evento inválido: *nack* sem *requeue* → *dead-letter*. Ver a tabela de §5. | *Requeue* imediato; filas de *retry* com TTL; limite para todos os erros (uma falha longa da base mandaria eventos válidos para a *dead-letter*); fila *quorum* com `x-delivery-limit` (mesmo problema e muda a topologia) | Uma falha da base não perde eventos; um erro determinista não bloqueia a fila; sem filas extra. Decisão de 2026-12-09 (R-03). |
-| DD-06 | Título e texto gerados por uma função pura (`message-text.ts`) a partir do evento e de `still_affected`, com os modelos da tabela abaixo. | Gerar o texto na web a partir de campos estruturados | A caixa fica legível mesmo que a web mude; testável sem BD; os campos estruturados também são guardados. Modelos fixados a 2026-12-09 (R-10). |
+| DD-05 | *Prefetch* 1. Base indisponível: *rollback*, espera com *backoff* (1 s a 30 s) e *nack* com *requeue*, sem limite. Outro erro num evento válido: o mesmo, até 5 tentativas contadas em memória por `eventId` (limite por execução do processo: um reinício recomeça a contagem, §5); depois *dead-letter* com o erro no log. Evento inválido: *nack* sem *requeue* → *dead-letter*. Ver a tabela de §5. | *Requeue* imediato; filas de *retry* com TTL; limite para todos os erros (uma falha longa da base mandaria eventos válidos para a *dead-letter*); fila *quorum* com `x-delivery-limit` (mesmo problema e muda a topologia) | Uma falha da base não perde eventos; um erro determinista não bloqueia a fila; sem filas extra. Decisão de 2026-12-09 (R-03). |
+| DD-06 | Título e texto gerados por uma função pura (`message-text.ts`) a partir do evento, com os modelos da tabela abaixo; o mesmo texto para todos os destinatários do evento. | Gerar o texto na web a partir de campos estruturados | A caixa fica legível mesmo que a web mude; testável sem BD; os campos estruturados também são guardados. Modelos fixados a 2026-12-09 (R-10). |
 | DD-07 | Testes de integração com PostgreSQL e RabbitMQ reais (`TEST_DATABASE_URL`, `TEST_AMQP_URL`); AC-14 e AC-22 forçam a falha com um *trigger* temporário em `notifications` (AC-14: `RAISE … USING ERRCODE = '57P03'`, tratado como base indisponível; AC-22: erro genérico, só para o `disruptionId` de `E_reg`). | *Mocks* | Igual a `disruptions` DD-10/DD-12; PL7 pede código real. |
 
 **Modelos de texto (DD-06).** Português europeu; datas e horas em hora de Lisboa, formato `dd/MM/yyyy HH:mm`.
@@ -205,8 +204,8 @@ As tentativas contam-se em memória, num mapa por `eventId` no processo do consu
 |---|---|
 | Frase por tipo | `delay`: "Atraso de {delayMinutes} min {alvo}" · `cancellation`: "Cancelamento {alvo}" · `diversion`: "Desvio {alvo}" · `closure`: "Encerramento {alvo}" |
 | `{alvo}` (etiquetas de `targets`) | linhas: "na linha U1" / "nas linhas U1, U2" (pelo `code`) · viagens: "na viagem das {hora de partida, HH:mm} para {finalDestination}" · paragens: "na paragem {name}" / "nas paragens A, B". Mais de 3 alvos: os 3 primeiros e "e mais N". |
-| Título | `registered`: "{frase}" · `updated`: "Atualização: {frase}" · `ended`: "Terminou: {frase}" · `updated` com `still_affected = false`: "Já não é afetado: {frase}" |
-| Texto | Intervalo: "De {startsAt} a {endsAt}." ou, sem `endsAt`, "A partir de {startsAt}."; em `ended`: "Terminou a {endedAt}." · Desvio: "Paragens não servidas: {nomes}." · Depois, a `description`. · Com `still_affected = false`: "A perturbação foi alterada e já não afeta o que subscreveu." seguido do intervalo. |
+| Título | `registered`: "{frase}" · `updated`: "Atualização: {frase}" · `ended`: "Terminou: {frase}" |
+| Texto | Intervalo: "De {startsAt} a {endsAt}." ou, sem `endsAt`, "A partir de {startsAt}."; em `ended`: "Terminou a {endedAt}." · Desvio: "Paragens não servidas: {nomes}." · Depois, a `description`. |
 
 Exemplos com os exemplos do contrato: `E_reg` → "Atraso de 10 min na linha U1" / "De 09/12/2026 07:00 a 09/12/2026 10:00. Trânsito condicionado por obras."; `E_div` → "Desvio na viagem das 08:15 para Paragem Exemplo C" / "A partir de 09/12/2026 08:00. Paragens não servidas: Paragem Exemplo B. Rua cortada; a paragem Exemplo B não é servida."; `E_end` → "Terminou: Atraso de 15 min na linha U1" / "Terminou a 09/12/2026 09:30. Trânsito condicionado por obras."
 
@@ -214,6 +213,7 @@ Exemplos com os exemplos do contrato: `E_reg` → "Atraso de 10 min na linha U1"
 
 | Situação | Comportamento | Requisito |
 |---|---|---|
+| Subscrição repetida (resposta perdida, *retry*, `POST` atrasado depois de um `DELETE`) | Mesma `Idempotency-Key` e mesmo corpo → resposta original com `Idempotency-Replayed: true`, sem criar outra; outro corpo → `409 idempotency-key-reused`; chave nova para um alvo ativo → `409 already-subscribed`. | REQ-NOT-01, AC-02, AC-26, AC-27 |
 | Mesmo evento entregue duas vezes | O segundo encontra o `eventId` em `processed_events`: *ack* sem efeitos. | REQ-NOT-06, AC-09 |
 | Eventos fora de ordem | Versão ≤ última processada → registado como `stale`, *ack* sem notificações. | REQ-NOT-06, AC-10 |
 | Evento inválido | *Dead-letter*, sem registo. | REQ-NOT-07, AC-13 |
@@ -230,7 +230,7 @@ Exemplos com os exemplos do contrato: `E_reg` → "Atraso de 10 min na linha U1"
 
 | AC | Tipo de teste | Onde |
 |---|---|---|
-| AC-01..AC-05, AC-12, AC-15, AC-18, AC-23..AC-25 | Integração HTTP com PostgreSQL real | `subscriptions.acceptance.test.ts` |
+| AC-01..AC-05, AC-12, AC-15, AC-18, AC-23..AC-27 | Integração HTTP com PostgreSQL real | `subscriptions.acceptance.test.ts` |
 | AC-06..AC-11, AC-13, AC-14, AC-19..AC-22 | Integração com PostgreSQL e RabbitMQ reais: o teste publica em `metro.events` e espera pelo resultado com prazo | `disruption-events.consumer.test.ts` |
 | Textos (DD-06) | Unitário | `message-text.test.ts` |
 | Contrato do evento | `zod` vs cópia tolerante (`ajv`) com os exemplos e as variações inválidas | `event-schemas.contract.test.ts` |
