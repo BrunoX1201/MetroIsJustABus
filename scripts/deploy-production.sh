@@ -99,7 +99,6 @@ printf '%s\n' "$GITHUB_SHA" > "$state_dir/installed-commit"
 if [[ -n $active_tag ]]; then
   printf '%s\n' "$active_color" > "$state_dir/previous-color"
   printf '%s\n' "$active_tag" > "$state_dir/previous-tag"
-  app_compose "$active_color" "$active_tag" stop
 fi
 printf '%s %s success color=%s\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" "$target_color" >> "$state_dir/deployments.log"
 
