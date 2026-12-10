@@ -78,7 +78,7 @@ ACC-15 (evidência): contínua
 
 ## Tarefas bloqueadas ou condicionadas
 
-- ~~**TASK-ACC-04:** espera pelo ADR-0012 (TASK-ACC-16).~~ ADR-0012 aceite (PR #57); ACC-03 e ACC-04 feitas a 10/12, antes da confirmação do João (ACC-01), por decisão do Bruno (ver `validation.md`). **TASK-ACC-09:** espera pelo ADR-0013 (TASK-ACC-17).
+- ~~**TASK-ACC-04:** espera pelo ADR-0012 (TASK-ACC-16).~~ ADR-0012 aceite (PR #57); ACC-03 e ACC-04 feitas a 10/12, antes da confirmação do João (ACC-01), por decisão do Bruno (ver `validation.md`). **TASK-ACC-09:** espera pelo ADR-0013 (TASK-ACC-17). TASK-ACC-17 feita a 10/12 (sessão S-20261210-46): ADR-0013 escrito, frase no princípio 7 e nas convenções (*HTTP routes*) e estado "em PR" na tabela do README; fica concluída quando o PR for aprovado.
 - ~~**TASK-ACC-05, ACC-06 e seguintes:** dependem da TASK-TP-03 (#42) e da TASK-TP-04 (#43).~~ Os dois estão em `main` desde 10/12 (`f6c14f0`, `ab006cf`): já não bloqueiam.
 - **TASK-ACC-06:** a FK de `audit_log.actor_id` só entra depois de o Miguel aceitar a mudança na spec de `disruptions` (TASK-ACC-01, DD-08).
 - **TASK-ACC-12:** bloqueada até a carteira existir (TASK-TP-08 e TP-09).

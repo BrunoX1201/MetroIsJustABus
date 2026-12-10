@@ -47,7 +47,7 @@ test/
 - Versioned prefix is mandatory: `/api/v1/...` as seen by clients. The Nginx (`frontend/nginx.conf`) and Vite proxies strip `/api`, so each backend mounts its routers under `/v1/...` (for example, core-api serves `POST /v1/ticket-purchases`, reached by the browser as `POST /api/v1/ticket-purchases`). Operational endpoints (`/health`, `/metrics`, `/ready`) are not versioned. `/metrics` and `/ready` are internal only: Nginx must return `404` for their public paths on every proxied backend, including Core, notifications and validation. Test this boundary when adding each proxy.
 - Resources are plural, lowercase, hyphenated: `/api/v1/bus-lines/{lineId}/stops`.
 - HTTP verbs carry their semantic meaning. Actions that do not fit CRUD use a sub-resource with a verb at the end: `POST /api/v1/tickets/{ticketId}/cancel`.
-- Idempotent operations that create resources (ticket purchase, validation) require the `Idempotency-Key` header. Without it, the request is rejected with `400`.
+- Idempotent operations that create resources (ticket purchase, validation) require the `Idempotency-Key` header. Without it, the request is rejected with `400`. Account registration (`POST /v1/auth/register`) does not use it: the unique e-mail is its natural key and a repeat returns `409` (see ADR-0013).
 - Pagination is cursor-based: `?cursor=...&limit=...`. Never offset on lists that change.
 - Dates are ISO 8601 with `Z`. Monetary values are integer cents with an explicit `currency` field.
 - Identifiers are UUID v7.
