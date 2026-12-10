@@ -14,7 +14,7 @@ Deriva de `requirements.md` desta pasta (FD-01 a FD-09; OQ-1 proposta fechada pe
 | REQ-VAL-05 | §3 `ticket_validations` e `trip_occupancy` em `metro_core` (DD-05); §5 transação ACID única no Core (`ADR-0004`); §7 distinção `500` (erro interno de BD) vs `503` (indisponibilidade, R-08, R-09) |
 | REQ-VAL-06 | §4 resposta `200 OK` com `validationId`, `outcome`, `reason`, `validatedAt`, `clientTime` normalizados (`toISOString()`) e `ticket` (`null` quando `rejected`, FD-01, R-08) |
 | REQ-VAL-07 | §3 `UNIQUE (operation_id)` e `response_body jsonb` (DD-01); §5 replay idempotente com `Idempotency-Replayed: true` e `request_hash` canónico (R-08) |
-| REQ-VAL-08 | §3 `request_hash char(64)` (SHA-256 canónico explícito de `{clientTime, ticketId, tripId, validatorId}`, R-08); §5 conflito `409 idempotency-key-reused` (inclusive em `validation_attempts` após `404`, R-03) |
+| REQ-VAL-08 | §3 `request_hash char(64)` (SHA-256 canónico explícito de `{clientTime, staffAccountId, ticketId, tripId, validatorId}`, R-08); §5 conflito `409 idempotency-key-reused` (inclusive outro operador `staff` ou em `validation_attempts` após `404`, R-03) |
 | REQ-VAL-09 | §3 `UNIQUE (operation_id)` + índice único parcial `(ticket_id, trip_id) WHERE outcome = 'accepted'`; §6 DD-02 (`pg_advisory_xact_lock(hashtextextended(...))` + `SELECT … FOR UPDATE` em `consumeForValidation`, R-04) |
 | REQ-VAL-10 | §2 `infra/core-client.ts` (`fetch` nativo + `AbortSignal.timeout(CORE_TIMEOUT_MS)`, DD-04); §7 política `NFR-2` / `ADR-0001` (1 tentativa, 3 s, sem *retry*, sem *circuit breaker*, `503` + `Retry-After`) |
 | REQ-VAL-11 | §3 retenção sem eliminação em `metro_core` e `metro_validation` (não-regressão de `status = 'completed'`, R-03), `staff_account_id` (FD-09); §7 logs estruturados com `traceId`/`operationId` sem tokens nem dados pessoais |
@@ -99,7 +99,7 @@ Todas as tabelas seguem `conventions.md` (`id` UUID v7 gerado na aplicação com
 CREATE TABLE validation_attempts (
   id uuid PRIMARY KEY,
   operation_id text NOT NULL UNIQUE,         -- Idempotency-Key (FD-05)
-  request_hash char(64) NOT NULL,            -- SHA-256 canónico de {ticketId, tripId, validatorId, clientTime}
+  request_hash char(64) NOT NULL,            -- SHA-256 canónico de {clientTime, staffAccountId, ticketId, tripId, validatorId}
   ticket_id uuid NOT NULL,
   trip_id uuid NOT NULL,
   validator_id text NOT NULL,
@@ -125,8 +125,8 @@ CREATE TABLE validation_attempts (
   - Mesmo após um `404` não persistido no Core (`status = 'rejected_request'`), `operation_id` mantém-se ligada ao `request_hash` original: se chegar um pedido com a mesma `operation_id` e `request_hash` diferente (ex.: outro `tripId`), o `validation-service` devolve `409 idempotency-key-reused` sem alterar os campos originais nem chamar o Core.
 
 **Regra de canonicalização do `request_hash` (FD-05, R-08 — igual em `validation-service` e `core-api`):**
-`SHA-256` (hex minúsculas, 64 carateres) sobre a serialização JSON determinística com chaves ordenadas alfabeticamente:
-`JSON.stringify({ clientTime: new Date(body.clientTime).toISOString(), ticketId: body.ticketId.toLowerCase(), tripId: body.tripId.toLowerCase(), validatorId: body.validatorId })`.
+`SHA-256` (hex minúsculas, 64 carateres) sobre a serialização JSON determinística com chaves ordenadas alfabeticamente (incluindo `staffAccountId` autenticado — de `req.auth.accountId` no `validation-service` e do corpo validado no `core-api`):
+`JSON.stringify({ clientTime: new Date(body.clientTime).toISOString(), staffAccountId: staffAccountId.toLowerCase(), ticketId: body.ticketId.toLowerCase(), tripId: body.tripId.toLowerCase(), validatorId: body.validatorId })`.
 
 ### 3.2. Base `metro_core` (dono do módulo `validations`: `core-api`)
 
@@ -134,7 +134,7 @@ CREATE TABLE validation_attempts (
 CREATE TABLE ticket_validations (
   id uuid PRIMARY KEY,                       -- validationId (UUID v7)
   operation_id text NOT NULL UNIQUE,         -- Idempotency-Key (FD-05, D-08)
-  request_hash char(64) NOT NULL,            -- SHA-256 canónico de {ticketId, tripId, validatorId, clientTime}
+  request_hash char(64) NOT NULL,            -- SHA-256 canónico de {clientTime, staffAccountId, ticketId, tripId, validatorId}
   ticket_id uuid NOT NULL,                   -- sem FK rígida para tickets(id), para permitir guardar 'ticket-not-found' (FD-04, DV-12)
   trip_id uuid NOT NULL REFERENCES trips(id) ON DELETE NO ACTION ON UPDATE NO ACTION,
   validator_id text NOT NULL,
@@ -184,7 +184,7 @@ CREATE TABLE trip_occupancy (
 | Interação | Tipo | Contrato | Falhas relevantes |
 |---|---|---|---|
 | `POST /v1/validations` (web: `POST /api/validation/v1/validations`) | HTTP síncrono (web/cliente → `validation-service`) | `backend/contracts/openapi/validation-service.yaml` | `400` (input/chave inválidos), `401` (sem/inválido JWT ou `SERVICE_TOKEN`), `403` (papel ≠ `staff`), `404` (`trip-not-found`), `409` (`idempotency-key-reused`), `500` (erro interno de BD propagado do Core, R-08), `503` + `Retry-After` (Core indisponível/timeout > 3 s ou BD `metro_validation`/`metro_core` indisponível) |
-| `POST /v1/internal/validations` | HTTP síncrono interno (`validation-service` → `core-api`, prazo 3 s, 1 tentativa) | `backend/contracts/openapi/core-api.yaml` | `400` (payload interno inválido), `401` (`SERVICE_TOKEN` inválido/em falta ou JWT de utilizador), `404` (`trip-not-found`), `409` (`idempotency-key-reused`), `500` (erro interno de BD durante transação, R-08), `503` + `Retry-After` (BD `metro_core` indisponível) |
+| `POST /v1/internal/validations` | HTTP síncrono interno (`validation-service` → `core-api`, prazo 3 s, 1 tentativa) | `backend/contracts/openapi/core-api.yaml` | `400` (payload interno inválido), `401` (`SERVICE_TOKEN` inválido/em falta, JWT de utilizador, ou `staffAccountId` inexistente em `accounts` via `FD-12`/`audit.record`), `404` (`trip-not-found`), `409` (`idempotency-key-reused`), `500` (erro interno de BD durante transação, R-08), `503` + `Retry-After` (BD `metro_core` indisponível) |
 | `ticketsService.consumeForValidation(tx, ticketId, at)` | Chamada interna de módulo no `core-api` (na mesma transação `tx`) | `backend/contracts/tickets.md` §3 | Devolve `accepted` ou `rejected` (`ticket-not-found`, `ticket-exhausted`, `ticket-expired`); erros de BD propagam-se e provocam `ROLLBACK` |
 | Verificação de `trips.id` pelo serviço NET (`tx`) | Chamada interna de módulo no `core-api` (na mesma transação `tx`, sem gerir `COMMIT`) | Interface do serviço NET (`network-consultation` `design.md` §4; assinatura exata a fechar com o David) | `boolean`; `false` → `404 trip-not-found`; erros de BD provocam `ROLLBACK` |
 | `audit.record(tx, entry)` | Chamada interna ao módulo `audit` no `core-api` (na mesma transação `tx`) | `accounts-access/design.md` §2/§3 (`DD-07`, `DD-08`) | `foreign_key_violation` em `actor_id` (conta inexistente) reverte transação e falha o pedido |
@@ -274,8 +274,8 @@ sequenceDiagram
     else Core responde 500 (erro interno inesperado)
       V->>VDB: UPDATE validation_attempts SET status='core_error', last_http_status=500 WHERE operation_id=K AND status <> 'completed'
       V-->>W: 500 Problem Details (sendProblem) + X-Trace-Id
-    else Core responde (200 / 404 / 409)
-      C->>C: requireServiceToken(); zod strict; requestHash canonico
+    else Core responde (200 / 401 / 404 / 409)
+      C->>C: requireServiceToken(); zod strict; requestHash canonico (incl. staffAccountId)
       C->>CDB: (1) SELECT request_hash, response_body FROM ticket_validations WHERE operation_id=K
       alt K ja existe
         alt mesmo requestHash
@@ -307,7 +307,7 @@ sequenceDiagram
               C-->>V: 200 accepted (+ ticket) + X-Trace-Id
             else outcome = rejected (not-found / exhausted / expired)
               C->>CDB: INSERT ticket_validations (outcome='rejected', reason, response_body)
-              C->>CDB: audit.record(tx, ...)
+              C->>CDB: audit.record(tx, ...) [401 se actor_id inexistente -> ROLLBACK]
               C->>CDB: COMMIT
               C-->>V: 200 rejected (+ reason, ticket=null) + X-Trace-Id
             end
@@ -315,7 +315,7 @@ sequenceDiagram
         end
       end
       V->>VDB: UPDATE validation_attempts SET status='completed'|'rejected_request', last_http_status, ... WHERE operation_id=K AND status <> 'completed'
-      V-->>W: Propaga codigo, corpo, X-Trace-Id e Idempotency-Replayed (se presente)
+      V-->>W: Propaga codigo (200 / 401 / 404 / 409), corpo, X-Trace-Id e Idempotency-Replayed (se presente)
     end
   end
 ```
@@ -371,7 +371,7 @@ Questões em aberto (`requirements.md` §9): `OQ-1` (proposta fechada pelo dono,
   - `validation-service`: `DATABASE_URL` (`metro_validation`), `CORE_API_URL` (ex.: `http://core-api:3001` no Compose; `http://127.0.0.1:3001` em dev), `CORE_TIMEOUT_MS` (omissão `3000`), `AUTH_JWT_SECRET` (obrigatório, sem valor por omissão), `SERVICE_TOKEN` (obrigatório, sem valor por omissão e diferente de `AUTH_JWT_SECRET`), `MIGRATE_ON_START` (`true` em dev/CI; `false` em produção, ADR-0010).
   - `core-api`: acrescentar `SERVICE_TOKEN` (obrigatório, igual ao do `validation-service`).
 - **Proxy, Docker, dev e smoke (coordenação com Gonçalo, OQ-3, R-01, R-02):**
-  - `frontend/nginx.conf`: acrescentar `location /api/validation/ { proxy_pass http://${VALIDATION_UPSTREAM}/; ... }` e `location ~ ^/api/v1/internal(/|$) { return 404; }` (bloqueia com e sem `/`).
+  - `frontend/nginx.conf`: acrescentar bloqueio explícito `404` **antes** das localizações gerais de proxy para `/api/validation/metrics` e `/api/validation/ready` (cobrindo todos os métodos HTTP, barra final, variações de maiúsculas e *query string*, conforme `backend/contracts/observability.md` § *Operational endpoints* e `conventions.md`), bem como `location /api/validation/ { proxy_pass http://${VALIDATION_UPSTREAM}/; ... }` e `location ~ ^/api/v1/internal(/|$) { return 404; }` (bloqueia com e sem `/`), acompanhados de teste de Nginx na `TASK-VAL-10`.
   - `frontend/Dockerfile`: acrescentar `VALIDATION_UPSTREAM=validation-service:3002` ao `ENV`.
   - `frontend/vite.config.ts`: acrescentar proxy `'/api/validation'` → `http://127.0.0.1:3002` com `rewrite` retirando `/api/validation`.
   - `compose.yaml`: em `validation-service`, adicionar `depends_on: postgres: service_healthy` (além de `core-api`), `DATABASE_URL`, `CORE_API_URL`, `CORE_TIMEOUT_MS=3000`, `MIGRATE_ON_START=true`, e passar `AUTH_JWT_SECRET` e `SERVICE_TOKEN` do ambiente (validados no arranque do serviço, P-1); em `core-api`, passar `SERVICE_TOKEN`; em `frontend`, adicionar `validation-service: condition: service_healthy` ao `depends_on` (R-01).

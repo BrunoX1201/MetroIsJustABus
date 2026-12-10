@@ -38,7 +38,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `network-consultation` | — | — | — | — | — |
 | `ticket-purchase` | revisto | revisto | revisto | aprovado (TP-01 concluída a 7/12: DV-14; FD-09 da DV-01) | em curso (TP-02 com merge; TP-03, TP-04 e TP-05 em revisão a 10/12) |
 | `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 e DD-01..13 confirmadas (10/12); R-17..R-19 da revisão do PR #41 aplicados | — |
-| `ticket-validation` | revisto | revisto | revisto | findings R-01..R-12 decididos (10/12); revisão PR #45 aplicada (ADR-0012, audit_log, encapsulamento trips); FD/DD por confirmar pelo par em TASK-VAL-01 | — |
+| `ticket-validation` | revisto | revisto | revisto | aprovado (`TASK-VAL-01` confirmada pelo Bruno a 10/12: `FD-01..09`, `DD-01..09`, `OQ-1`; código aguarda `ADR-0007` e `ADR-0009`) | — |
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | — | — | — | — | — |
 | `staff-management` | — | — | — | — | — |
