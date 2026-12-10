@@ -58,3 +58,9 @@ test('should include the trace ID when observability has set it (DD-06)', async 
   assert.equal(response.status, 409);
   assert.equal(((await response.json()) as { traceId: string }).traceId, '4bf92f3577b34da6a3ce929d0e0e4736');
 });
+
+test('should not add the public prefix when the internal path has other letter case, as Express routes it (review of #59)', async () => {
+  const response = await fetch(`${baseUrl}/V1/Internal/thing`);
+  assert.equal(response.status, 409);
+  assert.equal(((await response.json()) as { instance: string }).instance, '/V1/Internal/thing');
+});

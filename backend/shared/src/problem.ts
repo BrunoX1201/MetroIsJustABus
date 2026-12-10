@@ -19,7 +19,8 @@ export function configureProblem(options: { publicPathPrefix: string }): void {
 export function sendProblem(request: Request, response: Response, problem: Problem): void {
   const path = request.originalUrl.split('?')[0];
   // Internal routes never pass through the proxy, so they have no public prefix (auth-token.md §5).
-  const instance = path.startsWith('/v1/internal/') ? path : `${publicPathPrefix}${path}`;
+  // Case-insensitive, as Express routes them.
+  const instance = /^\/v1\/internal\//i.test(path) ? path : `${publicPathPrefix}${path}`;
   const traceId: unknown = response.locals.traceId; // set by observability (ADR-0011) when present
   response
     .status(problem.status)

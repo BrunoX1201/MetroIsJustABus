@@ -74,7 +74,8 @@ export function configureAuth(config: AuthConfig): void {
 
 // ---------- responses (contract §4) ----------
 
-function unauthenticated(request: Request, response: Response): void {
+/** The 401 of contract §4, also for a valid token without an account (FD-12). */
+export function unauthenticated(request: Request, response: Response): void {
   response.set('WWW-Authenticate', 'Bearer');
   sendProblem(request, response, {
     type: `${PROBLEMS}/unauthenticated`,
@@ -108,7 +109,7 @@ function notConfigured(request: Request, response: Response): void {
 function bearer(request: Request): string | null {
   const header = request.headers.authorization;
   if (header === undefined) return null;
-  return /^Bearer (.+)$/.exec(header)?.[1] ?? '';
+  return /^Bearer (.+)$/i.exec(header)?.[1] ?? ''; // the scheme is case-insensitive (RFC 7235)
 }
 
 async function verify(token: string, key: Uint8Array): Promise<AuthContext | undefined> {
@@ -133,6 +134,12 @@ function sign(sub: string, role: string, key: Uint8Array, expiresInSeconds: numb
     .setIssuedAt(iat)
     .setExpirationTime(iat + expiresInSeconds)
     .sign(key);
+}
+
+/** The login token (contract §2): signed with the configured secret, by the same code as signTestToken (DD-05). */
+export function issueAccessToken(claims: { sub: string; role: Role }): Promise<string> {
+  if (!configured) throw new Error('issueAccessToken needs configureAuth at startup');
+  return sign(claims.sub, claims.role, configured.key, TOKEN_LIFETIME_SECONDS);
 }
 
 /** Test only: a token with the same algorithm and claims as the login's. */

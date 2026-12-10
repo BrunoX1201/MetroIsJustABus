@@ -48,6 +48,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Generate ephemeral auth secrets
+        run: |
+          for name in AUTH_JWT_SECRET SERVICE_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
@@ -70,6 +77,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - name: Generate ephemeral auth secrets
+        run: |
+          for name in AUTH_JWT_SECRET SERVICE_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
       - name: Build the four images
         run: docker compose --profile container build
       - name: Start the complete stack
@@ -158,6 +172,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate ephemeral auth secrets
+        run: |
+          for name in AUTH_JWT_SECRET SERVICE_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
       - name: Pull the published images
         run: docker compose --profile container pull
       - name: Start the published version
@@ -188,6 +209,8 @@ jobs:
       IMAGE_TAG: sha-${{ github.sha }}
       COMPOSE_PROJECT_NAME: metro-dev
       FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
+      AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
+      SERVICE_TOKEN: ${{ secrets.SERVICE_TOKEN }}
     steps:
       - uses: actions/checkout@v6
         with:
