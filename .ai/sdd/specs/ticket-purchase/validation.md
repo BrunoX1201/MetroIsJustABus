@@ -1,23 +1,34 @@
 # Validação — Aquisição de bilhetes (`ticket-purchase`)
 
 **Requisitos do projeto cobertos:** FR-9 (catálogo para o passageiro), FR-10, FR-11; NFR-3 (compra), NFR-7 · **Data:** 2026-12-10 (PL7)
-**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI) com merge no PR #40. TASK-TP-03 (infraestrutura do `core-api`, PR #42) e TASK-TP-04 (migração `001_ticketing.sql`) implementadas com testes, à espera de revisão. Ainda não há testes de aceitação.
+**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI) com merge no PR #40. TASK-TP-03 (infraestrutura do `core-api`, PR #42) e TASK-TP-04 (migração `001_ticketing.sql`, PR #43) implementadas com testes, à espera de revisão. TASK-TP-05: os testes de aceitação estão escritos e falham por asserção (vermelho), à espera de revisão.
 
 ## Âmbito e rastreabilidade
 
 Cenário(s) completo(s) selecionado(s): o alvo mínimo de `tasks.md`, **AC-02, AC-03 e AC-06** com PostgreSQL real. A API emite um bilhete, mostra-o na carteira e devolve o mesmo resultado no retry; dois pedidos simultâneos com a mesma chave emitem um só bilhete.
-Tarefas concluídas: TASK-TP-01 e TASK-TP-02. Em revisão: TASK-TP-03 e TASK-TP-04. Trabalho por fazer: TASK-TP-05 a TASK-TP-16.
+Tarefas concluídas: TASK-TP-01 e TASK-TP-02. Em revisão: TASK-TP-03, TASK-TP-04 e TASK-TP-05. Trabalho por fazer: TASK-TP-06 a TASK-TP-16.
 
 | Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
 |---|---|---|---|---|
 | REQ-TP-01…12 / contrato dos 4 endpoints | TASK-TP-02 | `backend/contracts/openapi/core-api.yaml` | lint OpenAPI (Redocly 2.89.0) | Pass (0 erros, 1 aviso justificado); merge no PR #40 |
 | REQ-TP-09; DD-04, DD-06 / infraestrutura | TASK-TP-03 | `backend/core-api/src/config.ts`, `src/infra/db.ts`, `src/index.ts` | `src/config.test.ts`, `src/infra/db.test.ts`, `src/index.test.ts`, `test/integration/db.integration.test.ts` (15 testes) | Pass (local, com PostgreSQL real) |
 | REQ-TP-01, 03, 04, 10, 12; FD-03, FD-05, FD-09 / esquema e *seed* | TASK-TP-04 | `backend/core-api/migrations/001_ticketing.sql` | `test/integration/ticketing.migration.test.ts` (8 testes) | Pass (local, com PostgreSQL real) |
-| REQ-TP-02, 03, 07, 10 / AC-02 | TASK-TP-08, TP-09 | — | — | Not run |
-| REQ-TP-04 / AC-03 | TASK-TP-08 | — | — | Not run |
-| REQ-TP-06 / AC-06 | TASK-TP-10 | — | — | Not run |
+| REQ-TP-01 / AC-01 | TASK-TP-07 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-01)` | Fail (vermelho; `todo` até TASK-TP-07) |
+| REQ-TP-02, 03, 07, 10 / AC-02 | TASK-TP-08, TP-09 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-02)` | Fail (vermelho; `todo` até TASK-TP-09) |
+| REQ-TP-04 / AC-03 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-03)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-05 / AC-04 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-04)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-02, FD-05 / AC-05 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-05)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-06 / AC-06 | TASK-TP-08, TP-10 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-06)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-04, 08 / AC-07 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-07)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-08 / AC-08 | TASK-TP-06 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-08)` | Fail (vermelho; `todo` até TASK-TP-06) |
+| REQ-TP-08 / AC-09 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-09)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-07 / AC-10 | TASK-TP-09 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-10)` | Fail (vermelho; `todo` até TASK-TP-09) |
+| REQ-TP-04, FD-05 / AC-13 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-13)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-04 / AC-14 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-14)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-08 / AC-15 | TASK-TP-06 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-15)` | Fail (vermelho; `todo` até TASK-TP-06) |
+| REQ-TP-12 / AC-16 | TASK-TP-09 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-16)` | Fail (vermelho; `todo` até TASK-TP-09) |
 
-A tabela ganha uma linha por AC quando os testes de TASK-TP-05 forem escritos.
+AC-11 (TASK-TP-12) e AC-12 (TASK-TP-11) ainda não têm teste. AC-17 e AC-18 são da TASK-TP-16.
 
 ## Evidência de execução
 
@@ -89,16 +100,31 @@ Acréscimos ao `design.md` §2 que o revisor deve confirmar: `NOT NULL` e valore
 
 ### Testes de aceitação (TASK-TP-05)
 
-- Comando inicial: por executar (TASK-TP-05).
-- Comando(s) final(is): por executar.
+Branch `feature/ticket-purchase-acceptance-tests`, empilhado sobre o PR #43. Os testes foram propostos (um por AC, com o que cada um verifica) e **aprovados pelo Bruno antes de serem escritos** (2026-12-10), juntamente com três escolhas de infraestrutura de teste:
+
+1. **`createApp({ pool })`** em `src/app.ts` é o ponto de entrada da app com as dependências. Na fase vermelha é um *stub* que ignora o *pool*; as TASK-TP-07 e TP-08 ligam-no às rotas.
+2. **`signTestToken` local** em `test/support/auth.ts`, com a assinatura do `auth-token.md` §3, feito com `jose` (só emite tokens, nunca os valida). Fica até `@metro/shared/auth` existir.
+3. **`AUTH_JWT_SECRET` aleatório** definido em `process.env` pelo teste, antes de carregar a app.
+
+Utilitários: `test/support/database.ts` cria um *schema* novo por ficheiro de teste, corre todas as migrações nele e devolve um *pool* ligado a esse *schema* (`options=-c search_path=…`). `reset()` (antes de cada teste) faz `TRUNCATE` de `tickets` e `ticket_purchases` e repõe `on_sale = true`; `drop()` apaga o *schema*.
+
+- Pré-requisitos: `docker compose up -d --wait postgres`; `TEST_DATABASE_URL=postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core`.
+- Comando inicial: `npx tsx --conditions=development --test backend/core-api/test/integration/ticket-purchase.acceptance.test.ts`
+  Resultado: exit 1; 14 testes, **14 fail, todos por `AssertionError`**: as rotas ainda não existem e respondem `404` (por exemplo, "missing key: expected 400, got 404", "no token: expected 401, got 404", "staff token: expected 403, got 404", "unknown type: expected 422, got 404"). Nenhum erro de import nem de ambiente; no fim não ficou nenhum *schema* `tp05_*`.
+- **Vermelho visível sem partir o pipeline:** com 14 testes a falhar, o `npm test` do CI falharia e o *ruleset* bloqueava o merge. Cada AC ficou com a opção `todo: 'pending TASK-TP-nn'` (mapa `pendingUntil` no ficheiro). O `node:test` continua a correr estes testes e a mostrar as falhas (14 `AssertionError` no *log*), mas não falha a *suite*. **Cada tarefa tira o `todo` dos AC que põe verdes; as asserções não mudam.** Mesmo comando depois desta alteração: exit 0, `tests 14`, `todo 14`, `fail 0`.
+- Duas correções pedidas pelo lint, sem tocar em asserções: o parâmetro do *stub* `createApp` passou a `void dependencies`; o `body: any` das respostas ficou com um `eslint-disable-next-line` justificado (JSON sem tipo, verificado pelas asserções).
+- `npm run lint`, `npm run typecheck`, `npm test` e `npm run build` (raiz): exit 0. `core-api` com PostgreSQL: 40 testes, 26 pass, 14 todo, 0 fail. Sem `TEST_DATABASE_URL`: 14 pass, 26 skipped.
+- **Falha no CI do PR #44 (`source-checks`, run 48461231332):** os 8 testes da migração (TASK-TP-04) falharam com `Error: Another migration is already running. Advisory lock mode is set to 'fail'.` Causa no **teste**, introduzida por esta tarefa: o `node-pg-migrate` tem um *advisory lock* por base de dados, e com dois ficheiros de teste a migrar em paralelo (cada um no seu *schema*) o segundo falhava logo. Localmente não aconteceu em 6 execuções seguidas dos dois ficheiros (questão de tempos). Foi reproduzido segurando o *lock* (`pg_advisory_lock(7241865325823964)`) noutra sessão: o teste da TP-04 falhou com o mesmo erro (8 fail). Correção: `advisoryLockMode: 'wait'` no *runner* de `test/support/database.ts` e no de `ticketing.migration.test.ts`, sem tocar em asserções. Com o *lock* ocupado durante 5 s, o mesmo teste esperou e passou (8/8, 9 s). Depois: `npm run lint`, `typecheck`, `test` e `build` com exit 0 (`core-api`: 26 pass, 14 todo, 0 fail).
+- Comando final (verde): por executar. Cada AC passa na tarefa indicada na tabela acima.
 
 ## Uso de IA e decisões humanas
 
 - Ferramenta/modelo e instrução representativa: Claude Code (desktop) / Claude Opus 5.5, sessão `S-20261210-02`. Instrução: "diz-me qual é a próxima TASK-TP por fazer (respeitando as dependências) e o que bloqueia. Uma tarefa por PR, testes primeiro […], e regista os resultados reais no validation.md."
-- Revisão humana e decisões: o Bruno decidiu que, por regra, o agente pára antes do commit (como o prompt 5 do guia); na TASK-TP-02 pediu depois ao agente que fizesse o commit e abrisse o PR #40. Na TASK-TP-03 decidiu o desvio do `AUTH_JWT_SECRET` descrito acima (sessão `S-20261210-03`). TASK-TP-04: sessão `S-20261210-04`, sem decisões novas. Antes de escrever, o agente não tinha lido o guia `2026-12-05-fluxo-spec-agente.md` nem o *steering*; o Bruno perguntou se o tinha feito e o agente leu-os, o que corrigiu o nome do branch (`feature/…`) e o fluxo de commit.
+- Revisão humana e decisões: o Bruno decidiu que, por regra, o agente pára antes do commit (como o prompt 5 do guia); na TASK-TP-02 pediu depois ao agente que fizesse o commit e abrisse o PR #40. Na TASK-TP-03 decidiu o desvio do `AUTH_JWT_SECRET` descrito acima (sessão `S-20261210-03`). TASK-TP-04: sessão `S-20261210-04`, sem decisões novas. TASK-TP-05 (sessão `S-20261210-05`): o Bruno aprovou os 14 testes e as três escolhas de infraestrutura antes da escrita; decidiu também continuar as tarefas com PRs empilhados. Antes de escrever, o agente não tinha lido o guia `2026-12-05-fluxo-spec-agente.md` nem o *steering*; o Bruno perguntou se o tinha feito e o agente leu-os, o que corrigiu o nome do branch (`feature/…`) e o fluxo de commit.
 - Alterações aos artefactos do PL6: nenhuma.
 
 ## Limitações e reflexão
 
 - O lint valida a estrutura e os exemplos contra os esquemas, mas não diz se o contrato está certo face ao `requirements.md`: isso é a revisão humana do PR.
+- **TASK-TP-06 em espera (decisão do Bruno, 2026-12-10):** não avança até existir a spec de `accounts-access` com o *middleware* partilhado (`requireRole` em `@metro/shared/auth`), que o Bruno vai escrever primeiro. Assim, o AC-08 e o AC-15 continuam `todo`. O `tasks.md` não foi alterado.
 - Bloqueios encontrados (fora de TASK-TP-02): a TASK-TP-06 (`requirePassenger` no `core-api`) contradiz o `conventions.md` e o `auth-token.md` §3, que exigem o *middleware* partilhado `@metro/shared/auth` (de `accounts-access`); a TASK-TP-08 precisa do ADR-0009 (idempotência) e do ADR-0007 (pagamento simulado), ainda "por escrever" em `Documentation/adr/README.md`.
