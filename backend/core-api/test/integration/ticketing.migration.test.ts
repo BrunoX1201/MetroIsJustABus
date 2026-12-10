@@ -119,7 +119,8 @@ test('should create the three ticketing tables when the migration runs on an emp
   );
 
   assert.deepEqual(
-    result.rows.map((row) => row.table_name).filter((name) => name !== 'pgmigrations'),
+    // Later migrations add other tables (TASK-ACC-06): only the ticketing ones are checked here.
+    result.rows.map((row) => row.table_name).filter((name) => name.startsWith('ticket')),
     ['ticket_purchases', 'ticket_types', 'tickets'],
   );
 });
