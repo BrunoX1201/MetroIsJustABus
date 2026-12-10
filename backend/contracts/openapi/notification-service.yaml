@@ -2,18 +2,64 @@ openapi: 3.1.0
 info:
   title: MetroIsJustABus notification-service
   version: 0.1.0
+  summary: HTTP contract of the notification-service (subscriptions, preferences and notification inbox).
   description: |
-    Internal operational routes for the notification-service (TASK-OBS-02). Domain paths are
-    added by notifications before their implementation. All responses return X-Trace-Id;
-    public supplied IDs are ignored (`backend/contracts/observability.md`, ADR-0011).
+    OpenAPI file of the notification-service (`backend/contracts/README.md`). Each feature adds its
+    own paths here before writing code (contract-first, principle 4). Pull `main` before editing.
+
+    Paths are written as the notification-service mounts them (`/v1/...`). The browser reaches
+    them through the Nginx/Vite proxy under `/api/notifications` (for example
+    `GET /api/notifications/v1/subscriptions`), which strips that prefix (`frontend/nginx.conf`,
+    `frontend/vite.config.ts`; `.ai/steering/conventions.md`, "HTTP routes").
+
+    Conventions that apply to every operation:
+    - errors use Problem Details (RFC 9457, `application/problem+json`), with no stack traces,
+      SQL or table names; a `type` of `about:blank` means the HTTP status says it all;
+    - instants are ISO 8601 in UTC with `Z`; identifiers are UUIDs;
+    - every operation takes `Authorization: Bearer <JWT>` with `role = passenger`
+      (`backend/contracts/auth-token.md`; FD-01). The passenger comes only from the token (`sub`),
+      never from the request body or the path, except the internal operational paths below;
+    - every response returns an effective `X-Trace-Id`; a public request's supplied value is
+      ignored (`backend/contracts/observability.md`, ADR-0011);
+    - `/metrics` and `/ready` are internal operational paths (TASK-OBS-02), reachable only on
+      the Docker network; the public proxy must block them.
+
+    The service never calls the core-api and is never called by it (ADR-0008); notifications are
+    created from the `disruption.*` events (`backend/contracts/events/`), not through this API.
+
+    Features covered so far:
+    - `notifications` (TASK-NOT-02): subscriptions, preferences and the notification inbox
+      (`.ai/sdd/specs/notifications/`, `requirements.md` REQ-NOT-01 to REQ-NOT-04 and REQ-NOT-08,
+      `design.md` §4).
+  license:
+    name: Academic project, not licensed for reuse
+    identifier: LicenseRef-Proprietary
 servers:
+  - url: /api/notifications
+    description: Browser-facing prefix (Nginx in containers, Vite proxy in development).
   - url: /
-    description: Direct Docker-network access. The public proxy must block monitor paths.
+    description: Direct access to the notification-service, as mounted by Express.
+security:
+  - bearerAuth: []
+tags:
+  - name: subscriptions
+    description: The passenger's subscriptions to lines, stops and trips (`notifications`).
+  - name: preferences
+    description: The passenger's preferences per disruption type (`notifications`).
+  - name: notifications
+    description: The passenger's notification inbox, the delivery channel (DV-08).
+  - name: observability
+    description: Internal operational endpoints (`observability`, TASK-OBS-02).
 paths:
   /metrics:
     get:
+      tags: [observability]
       operationId: getNotificationMetrics
       summary: Internal Prometheus metrics
+      servers:
+        - url: /
+          description: Direct Docker-network access only.
+      security: []
       responses:
         '200':
           description: Prometheus exposition text with normalized route labels and no personal data.
@@ -26,8 +72,13 @@ paths:
               example: "# HELP http_requests_total Total HTTP requests.\nhttp_requests_total{service=\"notification-service\",method=\"GET\",route=\"/health\",status_code=\"200\"} 1\n"
   /ready:
     get:
+      tags: [observability]
       operationId: getNotificationReadiness
       summary: Internal dependency readiness
+      servers:
+        - url: /
+          description: Direct Docker-network access only.
+      security: []
       responses:
         '200':
           description: Real dependencies used by this service are responsive.
@@ -49,7 +100,397 @@ paths:
               schema:
                 $ref: '#/components/schemas/Readiness'
               example: {status: not_ready, service: notification-service, dependencies: [rabbitmq]}
+  /v1/subscriptions:
+    post:
+      tags: [subscriptions]
+      operationId: createSubscription
+      summary: Subscribe to a line, stop or trip (idempotent)
+      description: |
+        The passenger subscribes to one target (REQ-NOT-01, FD-02, FD-03). The service does not
+        check that the target exists in the network (it never calls the core-api, ADR-0008): an
+        unknown UUID is accepted with `201` and simply never matches an event (AC-18). A `trip`
+        subscription is to the scheduled trip (the `tripId` of the network model), for every day it
+        runs (FD-03).
+
+        Idempotency (FD-04, DD-02, same pattern as `ticket-purchase`):
+        - the key is scoped to the pair (passenger, `Idempotency-Key`); the web app generates one
+          key per click on "Subscrever";
+        - repeating the request with the same key and the same body returns the original `201`
+          and the original body, plus `Idempotency-Replayed: true`, even if the subscription was
+          cancelled meanwhile; the subscription is not created again (AC-02, AC-27);
+        - the same key with a different body returns `409` (`idempotency-key-reused`, AC-26);
+        - a new key for a target that is already active for the passenger returns `409`
+          (`already-subscribed`, AC-02); the web app shows "Já subscrito";
+        - after a cancellation, subscribing the same target with a new key creates a new
+          subscription with a new `id` (FD-05, AC-25);
+        - rejected requests (`4xx`) create nothing.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionRequest'
+            examples:
+              line:
+                summary: Subscribe to line U1
+                value:
+                  targetType: line
+                  targetId: 00000000-0000-0000-0001-000000000001
+      responses:
+        '201':
+          description: |
+            Subscription created (first request), or the original result of a repeated request
+            with the same key and body (then with `Idempotency-Replayed: true`).
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+              examples:
+                lineSubscribed:
+                  $ref: '#/components/examples/LineSubscription'
+        '400':
+          description: |
+            Missing or invalid `Idempotency-Key` (not 8 to 128 characters of `[A-Za-z0-9_-]`,
+            AC-26), or an invalid body: `targetType` outside `line`/`stop`/`trip`, `targetId` that
+            is not a UUID, or any extra property such as `passengerId` (REQ-NOT-04, AC-05).
+            Nothing is recorded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                missingKey:
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: The Idempotency-Key header is required.
+                    instance: /api/notifications/v1/subscriptions
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                invalidTarget:
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: The request body is invalid.
+                    instance: /api/notifications/v1/subscriptions
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            Two cases, told apart by `type`. Nothing changes in either.
+            - `idempotency-key-reused`: the same passenger already used this `Idempotency-Key`
+              with a different body (FD-04, AC-26).
+            - `already-subscribed`: a new key for a target that already has an active
+              subscription of this passenger (FD-04, AC-02).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                keyReused:
+                  value:
+                    type: https://metroisjustabus.example/problems/idempotency-key-reused
+                    title: Idempotency key reused
+                    status: 409
+                    detail: This Idempotency-Key was already used with a different request.
+                    instance: /api/notifications/v1/subscriptions
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                alreadySubscribed:
+                  # TODO(OQ): the spec only fixes that `type` ends in `already-subscribed` (AC-02);
+                  # the base URI, `title` and `detail` follow the core-api.yaml convention.
+                  value:
+                    type: https://metroisjustabus.example/problems/already-subscribed
+                    title: Already subscribed
+                    status: 409
+                    detail: This target already has an active subscription.
+                    instance: /api/notifications/v1/subscriptions
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: |
+            The database is unavailable. Nothing was recorded; the client repeats the request with
+            the same key, and the subscription is created at most once.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                databaseDown:
+                  $ref: '#/components/examples/ServiceUnavailableProblem'
+    get:
+      tags: [subscriptions]
+      operationId: listSubscriptions
+      summary: List the authenticated passenger's active subscriptions
+      description: |
+        Only the caller's subscriptions that are not cancelled (REQ-NOT-02, FD-05, AC-01, AC-03).
+        No pagination: a passenger has few subscriptions (`design.md` §4). The web app shows the
+        target names by asking the network API (FD-02).
+      # TODO(OQ): the order of `items` is not fixed by the spec.
+      responses:
+        '200':
+          description: The caller's active subscriptions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionList'
+              examples:
+                oneSubscription:
+                  summary: Passenger subscribed to line U1
+                  value:
+                    items:
+                      - id: 0193a6b0-4c00-7d00-8000-000000000001
+                        targetType: line
+                        targetId: 00000000-0000-0000-0001-000000000001
+                        createdAt: '2026-12-09T06:50:00.000Z'
+                empty:
+                  summary: Passenger without active subscriptions
+                  value:
+                    items: []
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/subscriptions/{subscriptionId}:
+    delete:
+      tags: [subscriptions]
+      operationId: cancelSubscription
+      summary: Cancel one of the authenticated passenger's subscriptions
+      description: |
+        Marks the subscription as cancelled; nothing is deleted (FD-05, DV-12). It leaves the list
+        and stops counting for notifications; notifications already created stay in the inbox
+        (REQ-NOT-02, AC-04, AC-25).
+      parameters:
+        - name: subscriptionId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: Subscription cancelled.
+        '400':
+          description: '`subscriptionId` is not a UUID.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: |
+            No active subscription with this id belongs to the caller: it does not exist, it is
+            already cancelled, or it belongs to another passenger (FD-05, AC-03, AC-25). Nothing
+            changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                notFound:
+                  value:
+                    type: about:blank
+                    title: Not Found
+                    status: 404
+                    detail: Subscription not found.
+                    instance: /api/notifications/v1/subscriptions/0193a6b0-4c00-7d00-8000-000000000001
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/preferences:
+    get:
+      tags: [preferences]
+      operationId: getPreferences
+      summary: Get the authenticated passenger's notification preferences
+      description: |
+        The 4 global preferences, one per disruption type (REQ-NOT-03, DV-08). A passenger who
+        never saved preferences gets all 4 as `true` (AC-12).
+      responses:
+        '200':
+          description: The caller's preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+              examples:
+                defaults:
+                  summary: Never saved (all on)
+                  value:
+                    delay: true
+                    cancellation: true
+                    diversion: true
+                    closure: true
+                delaysOff:
+                  $ref: '#/components/examples/DelaysOff'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      tags: [preferences]
+      operationId: replacePreferences
+      summary: Replace the authenticated passenger's notification preferences
+      description: |
+        Saves the 4 preferences at once and returns them (REQ-NOT-03, AC-12). Turning a type off
+        stops future notifications of that type; notifications already created stay. A rejected
+        request leaves the previous values unchanged (AC-23).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preferences'
+            examples:
+              delaysOff:
+                $ref: '#/components/examples/DelaysOff'
+      responses:
+        '200':
+          description: The preferences saved, the same as the request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+              examples:
+                delaysOff:
+                  $ref: '#/components/examples/DelaysOff'
+        '400':
+          description: |
+            Invalid body: one of the 4 properties missing or not a boolean, or any extra property
+            such as `passengerId` (REQ-NOT-04, AC-23). Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                missingField:
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: The request body is invalid.
+                    instance: /api/notifications/v1/preferences
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/notifications:
+    get:
+      tags: [notifications]
+      operationId: listNotifications
+      summary: List the authenticated passenger's notifications
+      description: |
+        The passenger's inbox, newest first (`createdAt`, then `id`, both descending), with cursor
+        pagination (REQ-NOT-08, FD-09, AC-15). Only the caller's notifications are returned. There
+        is at most one notification per (event, passenger) (REQ-NOT-05). Title and body are in
+        European Portuguese, with times in Lisbon time, generated when the event is processed
+        (FD-08, DD-06).
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from a previous page's `nextCursor`. A cursor the service did not issue gives `400`.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: One page of the passenger's notifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+              examples:
+                onePage:
+                  $ref: '#/components/examples/InboxPage'
+                empty:
+                  summary: Passenger without notifications
+                  value:
+                    items: []
+                    nextCursor: null
+        '400':
+          description: Invalid `limit` (outside 1 to 100) or `cursor` (AC-23).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                invalidLimit:
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: The limit parameter must be between 1 and 100.
+                    instance: /api/notifications/v1/notifications?limit=0
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        HS256 JWT with `sub` (account UUID), `role` and `exp` (`backend/contracts/auth-token.md`).
+        Every operation of this service requires `role = passenger` (FD-01).
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Chosen by the client once per subscription intent (one per click on "Subscrever") and
+        reused on every retry of that intent. 8 to 128 characters of `[A-Za-z0-9_-]` (FD-04).
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[A-Za-z0-9_-]{8,128}$'
+      example: 0193a6b0-3f00-7e00-8000-1122334455aa
   headers:
     TraceId:
       description: Effective request correlation ID, generated or accepted under ADR-0011.
@@ -57,6 +498,85 @@ components:
         type: string
         pattern: '^(?!0{32}$)[0-9a-f]{32}$'
       example: 4bf92f3577b34da6a3ce929d0e0e4736
+    IdempotencyReplayed:
+      description: |
+        Present, with the value `true`, only when the response repeats the result of an earlier
+        request with the same key and body (FD-04). Absent on the first response.
+      schema:
+        type: string
+        enum: ['true']
+    RetryAfter:
+      description: Seconds to wait before repeating the request.
+      schema:
+        type: integer
+        minimum: 1
+      example: 5
+    WwwAuthenticate:
+      description: Authentication scheme expected by the API.
+      schema:
+        type: string
+        const: Bearer
+  responses:
+    Unauthenticated:
+      description: |
+        Missing, malformed, wrongly signed or expired token. The body is the same in every case
+        (`auth-token.md` §4; AC-05).
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WwwAuthenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            unauthenticated:
+              value:
+                type: https://metroisjustabus.example/problems/unauthenticated
+                title: Authentication required
+                status: 401
+                detail: A valid access token is required.
+                instance: /api/notifications/v1/subscriptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    Forbidden:
+      description: Valid token whose `role` is not `passenger` (`auth-token.md` §4; FD-01, AC-05).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            forbidden:
+              value:
+                type: https://metroisjustabus.example/problems/forbidden
+                title: Forbidden
+                status: 403
+                detail: This account cannot perform this operation.
+                instance: /api/notifications/v1/subscriptions
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ServiceUnavailable:
+      description: The database is temporarily unavailable (AC-24).
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            databaseDown:
+              $ref: '#/components/examples/ServiceUnavailableProblem'
+    InternalError:
+      description: Unexpected error. The details are only in the logs, under the `traceId`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            generic:
+              value:
+                type: about:blank
+                title: Internal Server Error
+                status: 500
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
     Readiness:
       type: object
@@ -69,3 +589,180 @@ components:
           description: Generic names of unavailable dependencies; present on a 503 response.
           items: {type: string}
       additionalProperties: false
+    Problem:
+      type: object
+      description: Problem Details (RFC 9457) plus the `traceId` extension (`conventions.md`, "Errors").
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Stable problem type; `about:blank` when the status code is enough.
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        traceId:
+          type: string
+          description: Correlation id of the request; its format is defined by `observability`.
+    Uuid:
+      type: string
+      format: uuid
+      description: UUID (the service creates UUID v7).
+    TargetType:
+      type: string
+      description: What is subscribed (FD-02). `trip` is the scheduled trip, every day it runs (FD-03).
+      enum: [line, stop, trip]
+    SubscriptionRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Strict body: any other property (for example `passengerId`) is rejected with `400`
+        (REQ-NOT-04). The target is not checked against the network (FD-02).
+      required: [targetType, targetId]
+      properties:
+        targetType:
+          $ref: '#/components/schemas/TargetType'
+        targetId:
+          type: string
+          format: uuid
+          description: Id of the line, stop or scheduled trip in the network model (`network-model.md`).
+    Subscription:
+      type: object
+      additionalProperties: false
+      required: [id, targetType, targetId, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        targetType:
+          $ref: '#/components/schemas/TargetType'
+        targetId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    SubscriptionList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Subscription'
+    Preferences:
+      type: object
+      additionalProperties: false
+      description: |
+        One switch per disruption type (DV-08). In a `PUT` the 4 properties are required and any
+        other property is rejected with `400` (AC-23).
+      required: [delay, cancellation, diversion, closure]
+      properties:
+        delay:
+          type: boolean
+        cancellation:
+          type: boolean
+        diversion:
+          type: boolean
+        closure:
+          type: boolean
+    Notification:
+      type: object
+      additionalProperties: false
+      description: |
+        One notification created from one `disruption.*` event for one passenger (REQ-NOT-05,
+        FD-08). Title and body follow the DD-06 templates.
+      required: [id, title, body, disruptionId, disruptionType, eventType, version, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        title:
+          type: string
+          description: Title in European Portuguese (DD-06).
+        body:
+          type: string
+          description: Text in European Portuguese, with times in Lisbon time (`dd/MM/yyyy HH:mm`, DD-06).
+        disruptionId:
+          type: string
+          format: uuid
+          description: '`payload.disruptionId` of the event.'
+        disruptionType:
+          type: string
+          description: '`payload.type` of the event.'
+          enum: [delay, cancellation, diversion, closure]
+        eventType:
+          type: string
+          description: Event that created the notification.
+          enum: [disruption.registered, disruption.updated, disruption.ended]
+        version:
+          type: integer
+          minimum: 1
+          description: '`payload.version` of the event (disruption version).'
+        createdAt:
+          type: string
+          format: date-time
+          description: When the notification was created (the event was processed).
+    NotificationPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        nextCursor:
+          type: [string, 'null']
+          description: Cursor of the next page, or `null` on the last page.
+  examples:
+    LineSubscription:
+      summary: Line U1 subscribed (AC-01)
+      value:
+        id: 0193a6b0-4c00-7d00-8000-000000000001
+        targetType: line
+        targetId: 00000000-0000-0000-0001-000000000001
+        createdAt: '2026-12-09T06:50:00.000Z'
+    DelaysOff:
+      summary: Delays off, the rest on (AC-12)
+      value:
+        delay: false
+        cancellation: true
+        diversion: true
+        closure: true
+    InboxPage:
+      summary: A page of 2 with more after it (AC-15), texts from the event contract examples (DD-06)
+      value:
+        items:
+          - id: 0193a6c0-1000-7000-8000-000000000003
+            title: 'Terminou: Atraso de 15 min na linha U1'
+            body: Terminou a 09/12/2026 09:30. Trânsito condicionado por obras.
+            disruptionId: 0193a5e0-1f00-7a00-8000-000000000001
+            disruptionType: delay
+            eventType: disruption.ended
+            version: 3
+            createdAt: '2026-12-09T09:30:05.120Z'
+          - id: 0193a6c0-1000-7000-8000-000000000002
+            title: 'Atualização: Atraso de 15 min na linha U1'
+            body: De 09/12/2026 07:00 a 09/12/2026 11:00. Trânsito condicionado por obras.
+            disruptionId: 0193a5e0-1f00-7a00-8000-000000000001
+            disruptionType: delay
+            eventType: disruption.updated
+            version: 2
+            createdAt: '2026-12-09T07:20:04.310Z'
+        nextCursor: eyJjIjoiMjAyNi0xMi0wOVQwNzoyMDowNC4zMTBaIiwiaSI6IjAxOTNhNmMwIn0
+    ServiceUnavailableProblem:
+      value:
+        type: about:blank
+        title: Service Unavailable
+        status: 503
+        detail: The service is temporarily unavailable. Try again later.
+        instance: /api/notifications/v1/subscriptions
+        traceId: 4bf92f3577b34da6a3ce929d0e0e4736
