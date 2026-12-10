@@ -205,8 +205,6 @@ paths:
                     instance: /api/notifications/v1/subscriptions
                     traceId: 4bf92f3577b34da6a3ce929d0e0e4736
                 alreadySubscribed:
-                  # TODO(OQ): the spec only fixes that `type` ends in `already-subscribed` (AC-02);
-                  # the base URI, `title` and `detail` follow the core-api.yaml convention.
                   value:
                     type: https://metroisjustabus.example/problems/already-subscribed
                     title: Already subscribed
@@ -236,9 +234,9 @@ paths:
       summary: List the authenticated passenger's active subscriptions
       description: |
         Only the caller's subscriptions that are not cancelled (REQ-NOT-02, FD-05, AC-01, AC-03).
-        No pagination: a passenger has few subscriptions (`design.md` §4). The web app shows the
+        No pagination: a passenger has few subscriptions (`design.md` §4). Oldest first
+        (`createdAt`, then `id`, ascending; `design.md` §4). The web app shows the
         target names by asking the network API (FD-02).
-      # TODO(OQ): the order of `items` is not fixed by the spec.
       responses:
         '200':
           description: The caller's active subscriptions.
@@ -565,7 +563,9 @@ components:
             databaseDown:
               $ref: '#/components/examples/ServiceUnavailableProblem'
     InternalError:
-      description: Unexpected error. The details are only in the logs, under the `traceId`.
+      description: |
+        Unexpected error, with the same `type` and `title` as the 500 of the shared middleware
+        (`@metro/shared`, ADR-0012). The details are only in the logs, under the `traceId`.
       content:
         application/problem+json:
           schema:
@@ -573,9 +573,11 @@ components:
           examples:
             generic:
               value:
-                type: about:blank
-                title: Internal Server Error
+                type: https://metroisjustabus.example/problems/internal-error
+                title: Internal error
                 status: 500
+                detail: The request could not be processed.
+                instance: /api/notifications/v1/subscriptions
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
     Readiness:
