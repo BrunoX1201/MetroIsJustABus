@@ -9,11 +9,14 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
+import { configureAuth } from '@metro/shared/auth';
 import { signTestToken } from '../support/auth.js';
 import { createTestDatabase, type TestDatabase } from '../support/database.js';
 
 // The secret must exist before the app reads it (auth-token.md §3: read once at startup).
 process.env.AUTH_JWT_SECRET ??= randomBytes(32).toString('hex');
+// index.ts does this at startup (TASK-ACC-05); tests that build the app with createApp do it here.
+configureAuth({ jwtSecret: process.env.AUTH_JWT_SECRET });
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const skip = !connectionString && !process.env.CI ? 'Set TEST_DATABASE_URL to run PostgreSQL integration tests' : false;
@@ -135,19 +138,19 @@ function assertProblem(response: ApiResponse, status: number, message: string): 
  * (tasks.md, "Concluída quando…"); assertions are never changed. Recorded in validation.md.
  */
 const pendingUntil: Record<string, string | undefined> = {
-  'AC-01': 'TASK-TP-07',
+  'AC-01': undefined, // green in TASK-TP-07
   'AC-02': 'TASK-TP-09',
   'AC-03': 'TASK-TP-08',
   'AC-04': 'TASK-TP-08',
   'AC-05': 'TASK-TP-08',
   'AC-06': 'TASK-TP-08',
   'AC-07': 'TASK-TP-08',
-  'AC-08': 'TASK-TP-06',
+  'AC-08': undefined, // green in TASK-TP-06
   'AC-09': 'TASK-TP-08',
   'AC-10': 'TASK-TP-09',
   'AC-13': 'TASK-TP-08',
   'AC-14': 'TASK-TP-08',
-  'AC-15': 'TASK-TP-06',
+  'AC-15': undefined, // green in TASK-TP-06
   'AC-16': 'TASK-TP-09',
 };
 
