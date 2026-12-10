@@ -23,6 +23,8 @@ app_compose() {
   shift 2
   COLOR=$color IMAGE_TAG=$tag GITHUB_SHA=${tag#sha-} docker compose -p "metro-prod-$color" -f deploy/prod/app.compose.yaml "$@"
 }
+source scripts/worker-handoff.sh
+lock_production_state
 set_edge_color() {
   local color=$1
   printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$color" > "$edge_dir/active.conf.tmp"
@@ -56,7 +58,11 @@ fi
 if [[ $active_color != blue && $active_color != green ]]; then echo 'Invalid active production color.' >&2; exit 1; fi
 if [[ -n $active_tag && ! $active_tag =~ ^sha-[0-9a-f]{40}$ ]]; then echo 'Invalid active production tag.' >&2; exit 1; fi
 if [[ $active_color == blue ]]; then target_color=green; else target_color=blue; fi
-if [[ -n $active_tag && $active_tag == "$IMAGE_TAG" ]]; then echo 'This image is already active.' >&2; exit 0; fi
+prepare_worker_handoff "$active_color" "$target_color" "$active_tag"
+if [[ -n $active_tag && $active_tag == "$IMAGE_TAG" && ( $workers_enabled == off || $previous_workers_on == true ) ]]; then
+  echo 'This image and worker mode are already active.' >&2
+  exit 0
+fi
 
 if [[ ! -s $edge_dir/active.conf ]]; then
   printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$active_color" > "$edge_dir/active.conf"
@@ -80,14 +86,26 @@ if ! app_compose "$target_color" "$IMAGE_TAG" pull ||
   exit 1
 fi
 
+if ! handoff_worker_owner "$active_color" "$active_tag" "$target_color" "$IMAGE_TAG"; then
+  app_compose "$target_color" "$IMAGE_TAG" stop || true
+  echo 'Could not transfer the production workers.' >&2
+  exit 1
+fi
+
 if ! set_edge_color "$target_color"; then
-  set_edge_color "$active_color" || true
+  edge_restore_failed=false
+  set_edge_color "$active_color" || edge_restore_failed=true
+  if [[ $workers_enabled == on ]]; then restore_worker_owner "$active_color" "$active_tag" "$target_color" || true; fi
+  if [[ $edge_restore_failed == true ]]; then touch "$state_dir/handoff-in-progress"; fi
   app_compose "$target_color" "$IMAGE_TAG" stop || true
   echo 'Could not switch the production proxy.' >&2
   exit 1
 fi
 if ! SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
-  set_edge_color "$active_color"
+  edge_restore_failed=false
+  set_edge_color "$active_color" || edge_restore_failed=true
+  if [[ $workers_enabled == on ]]; then restore_worker_owner "$active_color" "$active_tag" "$target_color" || true; fi
+  if [[ $edge_restore_failed == true ]]; then touch "$state_dir/handoff-in-progress"; fi
   app_compose "$target_color" "$IMAGE_TAG" stop || true
   printf '%s %s failed-after-switch\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" >> "$state_dir/deployments.log"
   exit 1
@@ -100,6 +118,7 @@ if [[ -n $active_tag ]]; then
   printf '%s\n' "$active_color" > "$state_dir/previous-color"
   printf '%s\n' "$active_tag" > "$state_dir/previous-tag"
 fi
+complete_worker_handoff
 printf '%s %s success color=%s\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" "$target_color" >> "$state_dir/deployments.log"
 
 for database in metro_core metro_validation metro_notifications; do

@@ -8,6 +8,7 @@ services:
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
       RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+      WORKERS: "off"
       IMAGE_TAG: ${IMAGE_TAG}
       GITHUB_SHA: ${GITHUB_SHA:?GITHUB_SHA is required}
     networks: [metro-prod]
@@ -17,6 +18,46 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+
+  core-worker:
+    profiles: [workers]
+    image: ${IMAGE_PREFIX:?IMAGE_PREFIX is required}/core-api:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: metro-${COLOR:?COLOR is required}-core-worker
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://metro_core:${CORE_DB_PASSWORD:?CORE_DB_PASSWORD is required}@metro-prod-postgres:5432/metro_core
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+      RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+      WORKERS: "on"
+      IMAGE_TAG: ${IMAGE_TAG}
+      GITHUB_SHA: ${GITHUB_SHA:?GITHUB_SHA is required}
+    networks: [metro-prod]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/worker-health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  notification-worker:
+    profiles: [workers]
+    image: ${IMAGE_PREFIX:?IMAGE_PREFIX is required}/notification-service:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: metro-${COLOR:?COLOR is required}-notification-worker
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgresql://metro_notifications:${NOTIFICATIONS_DB_PASSWORD:?NOTIFICATIONS_DB_PASSWORD is required}@metro-prod-postgres:5432/metro_notifications
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+      RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+      WORKERS: "on"
+    networks: [metro-prod]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/worker-health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: "no"
 
   validation-service:
     image: ${IMAGE_PREFIX:?IMAGE_PREFIX is required}/validation-service:${IMAGE_TAG:?IMAGE_TAG is required}
@@ -47,6 +88,7 @@ services:
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
       RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+      WORKERS: "off"
     depends_on:
       core-api: {condition: service_healthy}
     networks: [metro-prod]
