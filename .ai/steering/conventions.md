@@ -47,7 +47,7 @@ test/
 - Versioned prefix is mandatory: `/api/v1/...` as seen by clients. The Nginx (`frontend/nginx.conf`) and Vite proxies strip `/api`, so each backend mounts its routers under `/v1/...` (for example, core-api serves `POST /v1/ticket-purchases`, reached by the browser as `POST /api/v1/ticket-purchases`). Operational endpoints (`/health`, `/metrics`, `/ready`) are not versioned. `/metrics` and `/ready` are internal only: Nginx must return `404` for their public paths on every proxied backend, including Core, notifications and validation. Test this boundary when adding each proxy.
 - Resources are plural, lowercase, hyphenated: `/api/v1/bus-lines/{lineId}/stops`.
 - HTTP verbs carry their semantic meaning. Actions that do not fit CRUD use a sub-resource with a verb at the end: `POST /api/v1/tickets/{ticketId}/cancel`.
-- Idempotent operations that create resources (ticket purchase, validation) require the `Idempotency-Key` header. Without it, the request is rejected with `400`.
+- Idempotent operations that create resources (ticket purchase, validation) require the `Idempotency-Key` header. Without it, the request is rejected with `400`. Account registration (`POST /v1/auth/register`) does not use it: the unique e-mail is its natural key and a repeat returns `409` (see ADR-0013).
 - Pagination is cursor-based: `?cursor=...&limit=...`. Never offset on lists that change.
 - Dates are ISO 8601 with `Z`. Monetary values are integer cents with an explicit `currency` field.
 - Identifiers are UUID v7.
@@ -83,7 +83,7 @@ All error responses follow Problem Details (RFC 9457):
 
 - JWT issued by core-api (HS256, 15 min validity). No refresh tokens in this delivery: when the token expires, the user logs in again (DV-18; `backend/contracts/auth-token.md`).
 - The token is validated at each service boundary by the shared Express middleware in `backend/shared/src/auth.ts`, imported from `@metro/shared/auth` (`backend/contracts/auth-token.md`). No service implements its own token validation logic.
-- Roles: `passenger` and `staff`, with no sub-roles (DV-10). Roles are checked with an explicit middleware on each router: `requireRole('staff')`. Routes without an explicit role or an explicit `publicRoute()` marker are rejected by default, not accepted (`public` is a reserved word in strict-mode JavaScript).
+- Roles: `passenger` and `staff`, with no sub-roles (DV-10). Roles are checked with an explicit middleware on each router: `requireRole('staff')`. Routes without an explicit role or an explicit `publicRoute()` marker are rejected by default, not accepted (`public` is a reserved word in strict-mode JavaScript). The markers are `requireRole(...)`, `optionalAuth()`, `publicRoute()` and `requireServiceToken()`; routes are created only with `createRouter()` from `@metro/shared/auth`, and errors are sent with `sendProblem` from `@metro/shared/problem` (ADR-0012).
 - Internal HTTP calls between backends use a service token, distinct from user tokens. Today the only one is validation-service → core-api on `/v1/internal/*`, with the shared secret `SERVICE_TOKEN` (DV-17; `backend/contracts/auth-token.md`).
 - A backend generates a fresh `X-Trace-Id` for a public request. On `/v1/internal/*`, it adopts a valid supplied ID only after `requireServiceToken()` has accepted the service token; an invalid token receives `401` and logs the generated ID. See `backend/contracts/observability.md` and ADR-0011.
 - User identifiers from the request body are never trusted. `userId` is always extracted from the token.
