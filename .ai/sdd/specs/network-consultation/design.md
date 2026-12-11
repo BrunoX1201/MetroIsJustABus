@@ -56,6 +56,8 @@ Na implementação, guardar os originais em `backend/core-api/seed/metrobus/`. O
 
 ### Calendário e resolução
 
+Para a inversão de março, o acordo de Bruno, David e Miguel é aplicar DV-11 e conservar a ordem por posição. A confirmação formal da equipa e a prova de persistência em NET-17/18 e na publicação aplicável continuam pendentes. Ver [OQ-11](requirements.md).
+
 1. Obter o relógio do Core uma vez e calcular hoje em Lisboa. A data de serviço escolhe `weekday`, `saturday` ou `sunday`. Feriados seguem a variante semanal.
 2. Decompor a hora de origem em `dayOffset = floor(horas / 24)` e hora local módulo 24, mantendo minutos e segundos. Somar dias de calendário à data de serviço e converter cada passagem em `Europe/Lisbon`. Em março, avançar uma hora para a hora inexistente. Em outubro, escolher a primeira ocorrência da hora repetida. Serializar ao segundo em UTC com `Z` e calcular `passageLocalDate` em Lisboa.
 3. Na lista por linha, combinar ocorrências existentes e horários aplicáveis à data de serviço. Por paragem, obter passagens persistidas no intervalo civil semiaberto entre duas meias-noites de Lisboa e derivar as datas candidatas pelos desvios dos horários. Converter e filtrar os instantes pelo intervalo, contemplando transições de hora. Unir pelos pares horário/data, preferir sempre a revisão concreta corrente e filtrar as passagens dessa revisão. Incluir passagens relevantes de um percurso histórico mesmo que o horário publicado agora tenha outro percurso. O detalhe por horário/data segue a mesma resolução. O detalhe por UUID realiza leitura direta.

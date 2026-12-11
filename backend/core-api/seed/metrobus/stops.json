@@ -1,0 +1,423 @@
+[
+  {
+    "id": "271",
+    "code": "cbr_mm029",
+    "name": "Açude",
+    "lines": [
+      "S1",
+      "U1",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "269",
+    "code": "cbr_mm027",
+    "name": "Aeminium",
+    "lines": [
+      "S1",
+      "U1"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "270",
+    "code": "cbr_mm028",
+    "name": "Arnado",
+    "lines": [
+      "S1",
+      "U1",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "236",
+    "code": "cbr_mm023",
+    "name": "Arregaça",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "274",
+    "code": "cbr_mm033",
+    "name": "Câmara (asc)",
+    "lines": [
+      "S2",
+      "U2",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "231",
+    "code": "cbr_mm045",
+    "name": "Câmara (desc)",
+    "lines": [
+      "S2",
+      "U2",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "241",
+    "code": "cbr_mm018",
+    "name": "Casa Branca",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "272",
+    "code": "cbr_mm030",
+    "name": "Casa do Sal",
+    "lines": [
+      "S1",
+      "U1",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "259",
+    "code": "lsa_mm042",
+    "name": "Casal de Santo António",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "258",
+    "code": "lsa_mm001",
+    "name": "Casal do Espírito Santo",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "246",
+    "code": "cbr_mm013",
+    "name": "Ceira",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "273",
+    "code": "cbr_mm031",
+    "name": "Coimbra B",
+    "lines": [
+      "S1",
+      "U1",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "235",
+    "code": "cbr_mm024",
+    "name": "Colégios",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "253",
+    "code": "mcv_mm006",
+    "name": "Corvo",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "240",
+    "code": "cbr_mm019",
+    "name": "Fernando Namora",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "251",
+    "code": "mcv_mm008",
+    "name": "Lobazes",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "232",
+    "code": "cbr_mm032",
+    "name": "Loja de Cidadão",
+    "lines": [
+      "S2",
+      "U2",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "257",
+    "code": "lsa_mm002",
+    "name": "Lousã - Estação",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "256",
+    "code": "lsa_mm003",
+    "name": "Lousã - Parque de Exposições",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "255",
+    "code": "lsa_mm004",
+    "name": "Meiral",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "275",
+    "code": "cbr_mm034",
+    "name": "Mercado (asc)",
+    "lines": [
+      "S2",
+      "U2",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "230",
+    "code": "cbr_mm047",
+    "name": "Mercado (desc)",
+    "lines": [
+      "S2",
+      "U2",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "252",
+    "code": "mcv_mm007",
+    "name": "Miranda do Corvo",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "250",
+    "code": "mcv_mm009",
+    "name": "Moinhos",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "237",
+    "code": "cbr_mm022",
+    "name": "Norton de Matos",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "254",
+    "code": "lsa_mm005",
+    "name": "Padrão",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "234",
+    "code": "cbr_mm025",
+    "name": "Parque",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "233",
+    "code": "cbr_mm026",
+    "name": "Portagem",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "244",
+    "code": "cbr_mm015",
+    "name": "Portela",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "245",
+    "code": "cbr_mm014",
+    "name": "Quinta da Ponte",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "276",
+    "code": "cbr_mm035",
+    "name": "República (asc)",
+    "lines": [
+      "S2",
+      "U2",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "229",
+    "code": "cbr_mm048",
+    "name": "República (desc)",
+    "lines": [
+      "S2",
+      "U2",
+      "U3"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "238",
+    "code": "cbr_mm021",
+    "name": "São José",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "260",
+    "code": "lsa_mm000",
+    "name": "Serpins",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "247",
+    "code": "cbr_mm012",
+    "name": "Sobral de Ceira",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "239",
+    "code": "cbr_mm020",
+    "name": "Solum",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "249",
+    "code": "mcv_mm010",
+    "name": "Trémoa",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  },
+  {
+    "id": "242",
+    "code": "cbr_mm017",
+    "name": "Vale das Flores",
+    "lines": [
+      "S1",
+      "S2",
+      "U1",
+      "U2"
+    ],
+    "isSuburbanOnly": false
+  },
+  {
+    "id": "248",
+    "code": "mcv_mm011",
+    "name": "Vale de Açor",
+    "lines": [
+      "S1",
+      "S2"
+    ],
+    "isSuburbanOnly": true
+  }
+]

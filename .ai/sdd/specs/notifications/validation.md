@@ -28,7 +28,7 @@ Tarefas feitas (sem revisão humana ainda): TASK-NOT-02 (branch `docs/notificati
 | NFR-6 / logs com `eventId`, `disruptionId`, `correlationId` | TASK-NOT-09 | `consumer.ts` | `should log the eventId, disruptionId and correlationId of a processed event (NFR-6)` | Pass |
 | DD-06 / textos | TASK-NOT-09 | `message-text.ts` | `message-text.test.ts` (9 testes) | Pass |
 | REQ-NOT-09 / configuração e arranque | TASK-NOT-11 | `compose.yaml`, `scripts/dev.mjs`, `backend/Dockerfile`, `.github/workflows/pipeline.yml` | *smoke* local em contentores (ver abaixo) | ver "TASK-NOT-11" |
-| REQ-NOT-09 / AC-16 | TASK-NOT-13 | — | — | Not run (precisa de `disruptions` e `ticket-validation` em dev) |
+| REQ-NOT-09 / AC-16 | TASK-NOT-13 | — | `scripts/e2e/notifications-nfr1.mjs` | Pass parcial (sessão M21): paragem, registo `201` e 1 notificação, também com reentrega; faltam linhas/viagens e validação (não existem) |
 | REQ-NOT-10 / AC-17 | TASK-NOT-12 | `frontend/src/notifications/` | `notificationsApi.test.ts` (9 testes, `fetch` simulado) | Pass (unidade); AC-17 por verificar no browser (TASK-NOT-13) |
 
 ## Evidência de execução
@@ -99,6 +99,16 @@ Branch `feat/notifications-web`, cortado de `main` depois do PR #72 (login web).
 - Raiz: `npm run lint`, `npm run typecheck`, `npm test` e `npm run build` com código 0 (frontend `tests 25, pass 25`; testes de integração dos backends *skipped*, sem base de teste).
 - Não verificado: o browser com os serviços a correr (AC-17 e a parte web de AC-16 ficam para a TASK-NOT-13). Os nomes dos alvos vêm de `GET /api/v1/lines` e `/api/v1/stops`, que estão no contrato do Core mas ainda não existem em `main`: até lá a página mostra "Linha" e um ID curto, e o painel "Subscrever uma linha" diz que a lista não está disponível. As páginas de linha, paragem e viagem do frontend ainda usam dados de demonstração sem IDs, por isso o botão "Subscrever" está só no painel de linhas da rede; o de paragem e viagem entra com as páginas de `network-consultation` (o componente `SubscribeButton` já aceita os três tipos).
 
+### TASK-NOT-13 (sessão `S-20261211-M21`, 2026-12-11)
+
+Script `scripts/e2e/notifications-nfr1.mjs` (AC-16, contando pela caixa). Corre contra o perfil `container` (`E2E_OUTAGE=on`, por omissão): com `npm run dev` não se consegue parar só o `notification-service` (o `dev.mjs` pára tudo quando uma app termina), por isso aí corre com `E2E_OUTAGE=off` (só o fluxo; ver `validation.md` de `disruptions`). Com `CORE_DATABASE_URL` volta a publicar o evento para provar que a reentrega não duplica.
+
+- Ambiente: projeto compose temporário `metro-m21` (PostgreSQL `55433`, RabbitMQ `5673`, *override* fora do repositório), imagens `metro-local/*:m21` construídas com `docker build --network host` (a primeira construção do `core-api` falhou, a segunda passou; a causa não ficou registada), `docker compose --profile container up -d --no-build --wait` → exit 0. Tudo removido no fim (`down -v`, `docker rmi`).
+- `CORE_DATABASE_URL=… node scripts/e2e/notifications-nfr1.mjs` → **PASS, exit 0**: `P1` subscreve U1 (`201`); `docker compose stop notification-service` (o `/api/notifications/health` deixa de responder); com o serviço parado, `GET /api/v1/ticket-types`, `/api/v1/disruptions`, `/api/v1/me/tickets` → `200` e o pessoal regista um atraso em U1 → `201`; `docker compose start notification-service`; `P1` fica com **exatamente 1** notificação desse atraso, também depois de o evento ser publicado outra vez. `node scripts/smoke.mjs` → exit 0 no mesmo ambiente.
+- Sem vermelho contra *stub*: não houve código de produção novo (o comportamento já existia, NOT-09/10/11). As primeiras execuções falharam por defeitos do script (milissegundos em `startsAt`, SQL), corrigidos sem mudar as verificações.
+- **No pipeline (sessão `S-20261211-M24`, depois do merge de `main` `e901547`, que trouxe o #90):** o `container-smoke` corre agora todos os `scripts/e2e/*.mjs`. O script passou a: (a) sem `STAFF_EMAIL`/`STAFF_PASSWORD` e com `E2E_COMPOSE=on` (só o `container-smoke`, que é dono da pilha), criar uma conta de pessoal descartável com `docker compose exec core-api … create-staff.js`; (b) sem credenciais nem `E2E_COMPOSE=on` (o `system-tests-development` na VM de dev), sair com `SKIP` e exit 0, para não parar serviços de um ambiente partilhado; (c) usar `FRONTEND_BIND_ADDRESS`, como os outros cenários. As verificações não mudaram. Execução local igual à do CI (projeto `metro-m17`, sem `.env`, segredos gerados): `docker compose --profile container build` e `up -d --no-build --wait` → 0; `node scripts/smoke.mjs` → 0; `E2E_COMPOSE=on` nos 3 cenários → `network-and-public` OK, `notifications-nfr1` **PASS (outage: on)**, `passenger-purchase` OK; sem `E2E_COMPOSE` → `SKIP`, exit 0. Pilha removida (`down --volumes`).
+- **AC-16 parcial.** Faltam as consultas de **linhas e viagens** (`GET /v1/lines`, `/v1/trips/{id}`: não existem no Core, NET do David) e a **validação de um bilhete** (o `validation-service` só tem `/health`, TASK-TV); o script consulta o que existe hoje. Também não verificados: a parte web do AC-16 (página da linha com o serviço parado) e o AC-17 no browser; o P-4 (correr isto no pipeline).
+
 ## Uso de IA e decisões humanas
 
 - Sessão `S-20261210-M01`, Claude Code (Claude Opus 5.5): *rebase* sobre `main` e troca do `auth`/`problem` local pelo do PR #59, a pedido do Bruno; sem *push*.
@@ -115,6 +125,17 @@ Branch `feat/notifications-web`, cortado de `main` depois do PR #72 (login web).
 - **Outros pontos:**
   - A `design.md` §9 previa `MIGRATE_ON_START`; o ADR-0010 (posterior) proíbe migrar no arranque em produção (§9 corrigido a 2026-12-10). Implementado: `node backend/notification-service/dist/migrate.js` como passo próprio; no `compose.yaml` de desenvolvimento corre antes do serviço; **o `scripts/deploy-production.sh` ainda não o chama** (plataforma; seguimento do Gonçalo pedido na revisão do PR #69).
   - ~~`@metro/shared/auth` local~~: resolvido. O Bruno pôs o dele em `main` (PR #59) e a cópia local foi apagada no *rebase* (sessão `S-20261210-M01`, ver abaixo).
+
+## TASK-NOT-16 — `/worker-health` e drenagem do consumidor (sessão `S-20261211-M16`, 2026-12-11)
+
+**Decisões (Miguel, 2026-12-11, sessão `S-20261211-M16`):** aceites as 5 propostas: "pronto" no *relay* = canal aberto e último ciclo sem erro; no consumidor = registado na fila; `WORKERS=off` → `503`; no fecho, a espera de nova tentativa termina logo com *nack* e *requeue*; bloqueio no Nginx como o `/ready` (fica para depois do #67, que mexe nas mesmas linhas de `frontend/nginx.conf`, fora deste chat). O limite de saída forçada ficou em 25 s, abaixo dos 30 s do `docker stop -t 30` (#65), para o código de saída ser do processo.
+
+Ambiente: `TEST_DATABASE_URL=postgres://postgres:…@127.0.0.1:55432/postgres TEST_AMQP_URL=amqp://metro:…@127.0.0.1:5672` (compose local, projeto `metro-m16`), Node 26 local.
+
+- **Vermelho (antes do código):** AC-29 em `@metro/shared` (`npx tsx --conditions=development --test --test-name-pattern "retry delay" shared/test/integration/events.integration.test.ts`) → fail por `AssertionError: stop() took 30001 ms`. AC-28 (`test/integration/worker-health.test.ts`) → 3 fail por `AssertionError` (`404` em vez de `503`/`200`). Antes, uma primeira corrida falhava por `TypeError`/JSON (`isReady` inexistente, página 404 em HTML): os testes foram reordenados para a asserção HTTP vir primeiro, e o `after` chamava `db.close()` em vez de `db.drop()` (defeito do teste).
+- **Verde:** `npm test` em `backend/shared` → 27/27; em `backend/notification-service` → 60 testes, 56 pass, 0 fail, 4 `todo` (OBS-04/06). `npm run lint`, `npm run typecheck`, `npm run build` com código 0.
+- **Manual:** `index.ts` com `WORKERS=on`, RabbitMQ real e base inacessível: `/worker-health` → `200 {"status":"ok"}` (pela decisão 2, a base não entra no "pronto" do consumidor); `SIGTERM` → `exit=0` em 16 ms.
+- **Não verificado:** o *healthcheck* do `notification-worker` do #65 num ensaio real; a saída forçada aos 25 s (sem teste); o bloqueio no Nginx.
 
 ## Limitações e reflexão
 

@@ -22,7 +22,9 @@ configureProblem({ publicPathPrefix: '/api/notifications' });
 
 // The pool connects lazily: the HTTP server starts even when the database is down (AC-24).
 const pool = createPool({ connectionString: config.databaseUrl });
-const server = createApp({ pool }).listen(config.port, config.host, () => {
+// Late-bound: the consumer starts after the server, so a broker outage never delays the HTTP API.
+const workers = config.workers ? { isReady: () => consumer?.isReady() ?? false } : undefined;
+const server = createApp({ pool, workers }).listen(config.port, config.host, () => {
   logger.info('Notification service listening');
 });
 
@@ -36,6 +38,7 @@ let stopping = false;
 async function shutdown(): Promise<void> {
   if (stopping) return;
   stopping = true;
+  setTimeout(() => process.exit(1), 25_000).unref(); // DD-08: forced exit before docker stop -t 30
   server.close();
   await consumer?.stop().catch(() => undefined);
   await pool.end().catch(() => undefined);

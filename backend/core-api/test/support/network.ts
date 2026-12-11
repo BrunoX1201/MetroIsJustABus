@@ -161,3 +161,24 @@ export function plan(scheduleId: string, serviceDate: string) {
     stopIds: routeOn(schedule, serviceDate),
   };
 }
+
+/**
+ * Inserts the identities of this model into the network tables, so the disruption targets satisfy
+ * their foreign keys (migration 1797000000003, R-21); the reads still come from `fakeNetwork`.
+ */
+export async function insertFakeNetworkRows(pool: { query(sql: string, values?: unknown[]): Promise<unknown> }): Promise<void> {
+  await pool.query(
+    `INSERT INTO lines (id, source_code, line_type, name) SELECT id, code, 'urban', code FROM jsonb_to_recordset($1::jsonb) AS l(id uuid, code text)`,
+    [JSON.stringify(lines)],
+  );
+  await pool.query(
+    `INSERT INTO stops (id, source_stop_id, source_code, name) SELECT id, id::text, id::text, name FROM jsonb_to_recordset($1::jsonb) AS s(id uuid, name text)`,
+    [JSON.stringify(stops)],
+  );
+  await pool.query(
+    `INSERT INTO schedule_versions (id, schedule_id, line_id, direction, final_destination, version, day_variant, time_zone, effective_from, published_at)
+     SELECT gen_random_uuid(), id, "lineId", 'P-S', 'Fim', 1, coalesce("dayType", 'weekday'), 'Europe/Lisbon', '2026-01-01', now()
+       FROM jsonb_to_recordset($1::jsonb) AS t(id uuid, "lineId" uuid, "dayType" text)`,
+    [JSON.stringify(schedules)],
+  );
+}

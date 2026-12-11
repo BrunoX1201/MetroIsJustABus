@@ -60,6 +60,7 @@ export async function consume(
   const log = options.log ?? jsonLog;
   const errorRetryDelayMs = options.errorRetryDelayMs ?? 1_000;
   const inFlight = new Set<Promise<void>>();
+  const waits = new Set<() => void>(); // retry delays that stop() ends at once (notifications DD-08)
   let stopping = false;
 
   await channel.prefetch(options.prefetch ?? 1);
@@ -90,7 +91,17 @@ export async function consume(
         log('warn', 'message sent to the dead-letter queue', { ...fields, reason: result.reason });
         channel.nack(message, false, false);
       } else {
-        if (result.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, result.delayMs));
+        if (result.delayMs > 0 && !stopping) {
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              clearTimeout(timer);
+              waits.delete(done);
+              resolve();
+            };
+            const timer = setTimeout(done, result.delayMs);
+            waits.add(done);
+          });
+        }
         channel.nack(message, false, true);
       }
     } catch (error) {
@@ -124,6 +135,7 @@ export async function consume(
       } catch {
         // Channel already closed: nothing to cancel.
       }
+      for (const done of [...waits]) done();
       await Promise.allSettled([...inFlight]);
     },
   };

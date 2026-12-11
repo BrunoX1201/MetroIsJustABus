@@ -21,6 +21,8 @@ export interface OutboxRelayOptions {
 }
 
 export interface OutboxRelay {
+  /** Channel open and the last cycle ended without error (disruptions DD-15, `/worker-health`). */
+  isReady(): boolean;
   stop(): Promise<void>;
 }
 
@@ -35,6 +37,7 @@ export function startOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
   const maxBackoffMs = options.maxBackoffMs ?? 30_000;
   let backoffMs = minBackoffMs;
   let stopped = false;
+  let cycleOk = false;
   let timer: NodeJS.Timeout | undefined;
   let connection: Connection | undefined;
   let channel: ConfirmChannel | undefined;
@@ -80,6 +83,7 @@ export function startOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
     } catch (error) {
       const delay = backoffMs;
       backoffMs = Math.min(backoffMs * 2, maxBackoffMs);
+      cycleOk = false;
       jsonLog('warn', 'outbox relay: RabbitMQ unavailable', { error: errorName(error), retryInMs: delay });
       return delay;
     }
@@ -89,15 +93,24 @@ export function startOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
         try {
           await publish(confirm, row.envelope);
           await markPublished(tx, row.id);
+          jsonLog('info', 'outbox relay: event published', {
+            eventId: row.id,
+            correlationId: row.envelope.correlationId,
+          });
         } catch (error) {
           // Stop the cycle so the creation order holds as far as possible (design §5.3).
           await markFailed(tx, row.id, errorName(error));
           dropConnection();
-          jsonLog('warn', 'outbox relay: publish failed', { eventId: row.id, error: errorName(error) });
+          jsonLog('warn', 'outbox relay: publish failed', {
+            eventId: row.id,
+            correlationId: row.envelope.correlationId,
+            error: errorName(error),
+          });
           break;
         }
       }
     });
+    cycleOk = true;
     return pollMs;
   }
 
@@ -107,6 +120,7 @@ export function startOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
     try {
       delay = await cycle();
     } catch (error) {
+      cycleOk = false;
       jsonLog('error', 'outbox relay: cycle failed', { error: errorName(error) }); // e.g. database down
     }
     if (!stopped) timer = setTimeout(() => (running = tick()), delay);
@@ -115,6 +129,7 @@ export function startOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
   running = tick();
 
   return {
+    isReady: () => !stopped && cycleOk && channel !== undefined,
     async stop() {
       stopped = true;
       clearTimeout(timer);

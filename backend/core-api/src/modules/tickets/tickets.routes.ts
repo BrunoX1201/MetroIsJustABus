@@ -1,5 +1,6 @@
 import { createRouter, publicRoute, requireRole } from '@metro/shared/auth';
 import { sendProblem } from '@metro/shared/problem';
+import { createLogger } from '@metro/shared/observability';
 import express, { type Request, type Response } from 'express';
 import type pg from 'pg';
 import { DomainError } from '../../domain-error.js';
@@ -8,6 +9,7 @@ import { idempotencyKeySchema, purchaseRequestSchema, ticketIdSchema, walletQuer
 import { getMyTicket, listMyTickets, listTicketTypes, purchaseTicket } from './tickets.service.js';
 
 const PROBLEMS = 'https://metroisjustabus.example/problems';
+const logger = createLogger('core-api');
 
 function badRequest(request: Request, response: Response, detail: string): void {
   sendProblem(request, response, { type: 'about:blank', title: 'Bad Request', status: 400, detail });
@@ -47,6 +49,8 @@ export function ticketsRouter(pool: pg.Pool) {
       // accountId comes from the token, never from the body (principle 15).
       const result = await purchaseTicket(pool, request.auth!.accountId, key.data, input.data);
       if (result.replayed) response.set('Idempotency-Replayed', 'true');
+      // NFR-6 / AC-10: trace the business outcome, not the token, passenger or ticket data.
+      logger.info('Ticket purchase completed', { code: result.replayed ? 'replayed' : 'issued' });
       response.status(201).json(result.body);
     } catch (error) {
       if (error instanceof DomainError && error.code === 'idempotency-key-reused') {

@@ -106,7 +106,7 @@ Verificação: `npm run dev` arranca sem segredos; o job de produção falha de 
 
 **Regra para migrações (consequência do blue-green):** durante a troca, a versão anterior continua a correr sobre a mesma base. As migrações têm de ser **compatíveis com a versão anterior** (só acrescentar tabelas/colunas; remover colunas só numa versão seguinte). Registar como ADR e no `conventions.md`.
 
-**Trabalho em segundo plano nas duas cores:** com o blue-green simultâneo do PR #48, os processos HTTP podem continuar em ambas as cores, mas os workers de eventos pertencem apenas à cor ativa ([ADR-0014](../adr/0014-single-active-background-worker-color.md), em revisão). O relay do outbox, o consumidor do notification-service e os ciclos de entrega/retry não arrancam automaticamente em cada processo HTTP. Deploy e rollback transferem os workers com drenagem e verificação antes de concluir a troca; falhas restauram o dono anterior. `FOR UPDATE SKIP LOCKED` e deduplicação por `eventId` continuam necessários para reentregas e concorrência dentro da cor, mas não determinam qual versão pode processar os eventos.
+**Trabalho em segundo plano nas duas cores:** com o blue-green simultâneo do PR #48, os processos HTTP podem continuar em ambas as cores, mas os workers de eventos pertencem apenas à cor ativa ([ADR-0014](../adr/0014-single-active-background-worker-color.md), aceite). O relay do outbox, o consumidor do notification-service e os ciclos de entrega/retry não arrancam automaticamente em cada processo HTTP. O Compose e os scripts preparam contentores worker separados, com ativação de produção desligada por omissão até os serviços implementarem `WORKERS=on|off`, saúde e drenagem e o ensaio real da passagem estar registado. Deploy e rollback transferem os workers com drenagem e verificação antes de concluir a troca; falhas restauram o dono anterior. `FOR UPDATE SKIP LOCKED` e deduplicação por `eventId` continuam necessários para reentregas e concorrência dentro da cor, mas não determinam qual versão pode processar os eventos.
 
 Verificação (registar como evidência):
 - [ ] Dois deploys seguidos: o tráfego passa de azul para verde; `curl` em ciclo durante a troca não dá erros.
@@ -124,8 +124,6 @@ Verificação (registar como evidência):
 Verificação: parar o notification-service em produção aparece no dashboard em menos de 1 minuto; um pedido de validação pode ser seguido pelo `traceId` nos logs do validation-service e do Core.
 
 ### Fase 5 — Testes de sistema em dev como gate (Qua 9/12)
-
-**Estado em 9/12:** o job já existe e corre o smoke, mas `scripts/e2e/` ainda não contém cenários da secção 9.1. O gate deve falhar quando não houver nenhum cenário; integrar esta proteção só junto com os testes reais, para não bloquear todos os deploys de produção sem um caminho de validação.
 
 - [ ] `scripts/e2e/*.mjs` (Node puro com `fetch`, ou Playwright se houver tempo): cenários da demo 1–6 do plano da equipa, que correspondem aos testes de aceitação da secção 9.1 de `Documentation/Requirements.md` e à verificação prevista de NFR-1 e NFR-2, contra a stack de dev.
 - [ ] Job `system-tests` em `runs-on: [self-hosted, linux, metro-dev]`, depois de `deploy-development`. `deploy-production` tem `needs: system-tests`.

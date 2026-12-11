@@ -62,8 +62,19 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://metro_test:metro_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/metro_test
           TEST_AMQP_URL: amqp://metro_test:metro_test@127.0.0.1:${{ job.services.rabbitmq.ports[5672] }}
+      - name: Test blue-green monitoring discovery
+        run: node --test scripts/monitoring-targets.test.mjs
+      - name: Validate monitoring Compose syntax
+        run: |
+          for name in POSTGRES_PASSWORD CORE_DB_PASSWORD VALIDATION_DB_PASSWORD NOTIFICATIONS_DB_PASSWORD RABBITMQ_PASSWORD GRAFANA_ADMIN_PASSWORD; do
+            printf -v "$name" '%064d' 0
+            export "$name"
+          done
+          docker compose -p metro-prod-infra -f deploy/prod/infra.compose.yaml --profile monitoring config --quiet
       - name: Check failed rollback preserves the reserve color
         run: bash scripts/test-rollback-production.sh
+      - name: Check production worker handoff and recovery
+        run: bash scripts/test-worker-handoff.sh
       - run: npm run build
 
   container_smoke:
@@ -90,6 +101,12 @@ jobs:
         run: docker compose --profile container up -d --no-build --wait
       - name: Check every service and the frontend proxy
         run: node scripts/smoke.mjs
+      - name: Verify the available end-to-end flows in ephemeral containers
+        env:
+          # This job owns the stack: scenarios may stop services and create a staff account (NFR-1).
+          E2E_COMPOSE: 'on'
+        run: |
+          for scenario in scripts/e2e/*.mjs; do node "$scenario"; done
       - name: Stop the temporary stack
         if: always()
         run: docker compose --profile container down --volumes
@@ -240,6 +257,9 @@ jobs:
     runs-on: [self-hosted, linux, metro-dev]
     timeout-minutes: 20
     environment: development
+    env:
+      # Smoke and E2E scripts both reach the frontend on this address.
+      FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -248,8 +268,6 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Verify the deployed development stack
-        env:
-          FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
         run: node scripts/smoke.mjs
       - name: Run available end-to-end scenarios
         run: |
@@ -276,6 +294,7 @@ jobs:
       packages: read
     env:
       IMAGE_TAG: sha-${{ github.sha }}
+      EVENT_WORKERS_ENABLED: ${{ vars.PROD_EVENT_WORKERS_ENABLED || 'off' }}
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
       CORE_DB_PASSWORD: ${{ secrets.CORE_DB_PASSWORD }}
       VALIDATION_DB_PASSWORD: ${{ secrets.VALIDATION_DB_PASSWORD }}

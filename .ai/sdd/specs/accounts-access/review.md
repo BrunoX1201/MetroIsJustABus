@@ -47,28 +47,28 @@ As FD foram decididas pelo dono a 10/12 (`requirements.md` §5.2); as DD são pr
 
 | ID | Decisão | Quem confirmou, quando |
 |---|---|---|
-| FD-01 | Conta só com `id`, `email`, *hash*, `role`, `created_at`; email normalizado (pontas aparadas, minúsculas), único depois da normalização. | POR CONFIRMAR |
-| FD-02 | Password com 8 a 128 *code points*, sem regras de composição; email no formato do validador `email()` do `zod` 4, até 254 caracteres depois da normalização (alterada pelo R-17 (a)). | POR CONFIRMAR |
-| FD-03 | Registo sem `Idempotency-Key`; o email único é a chave natural; exceção ao princípio 7 registada no ADR-0013 (alterada pelo R-07). | POR CONFIRMAR |
-| FD-04 | Registo responde `201` sem token; só o login emite tokens. | POR CONFIRMAR |
-| FD-05 | Email já registado → `409 email-already-registered`, sem efeitos. | POR CONFIRMAR |
-| FD-06 | Login falhado → o mesmo `401 invalid-credentials`; *hash* fictício para emails inexistentes, verificado por teste unitário; o registo continua a revelar a existência; sem *rate limiting* (alterada pelo R-13). | POR CONFIRMAR |
-| FD-07 | Contas de pessoal só pelo script `create-staff`, idempotente, sem promover passageiros; sem credenciais na migração; contrato §1 alinhado (R-14). | POR CONFIRMAR |
-| FD-08 | `GET /v1/me` devolve `{accountId, email, role}` da conta do token. | POR CONFIRMAR |
-| FD-09 | Rota sem marcador = `requireRole()` sem papéis (`401`/`403`, *handler* nunca corre). | POR CONFIRMAR |
-| FD-10 | Registo e login fora do `audit_log`; `audit.record(tx, …) → {id, at}` na transação de quem chama; `audit_log` só de inserção (alterada pelo R-15). | POR CONFIRMAR |
-| FD-11 | Login responde `200 {accessToken, tokenType: "Bearer", expiresIn: 900}`. | POR CONFIRMAR |
-| FD-12 | Token válido cujo `sub` não tem conta = não autenticado: `GET /v1/me` → `401`; `audit.record` com `actorId` sem conta → erro `unauthenticated`, transação revertida, `401` (nova, R-05 e R-09). | POR CONFIRMAR (a parte das operações auditadas foi proposta pelo agente e confirmada pelo dono a 10/12, OQ-5) |
-| DD-01 | `scrypt` do Node (N = 16384, r = 8, p = 1, sal de 16 bytes), parâmetros guardados no valor, `timingSafeEqual`, `DUMMY_HASH` no arranque. | POR CONFIRMAR |
-| DD-02 | Normalização no `zod` e garantida na base (`CHECK` + `UNIQUE`); conflito com `ON CONFLICT DO NOTHING`. | POR CONFIRMAR |
-| DD-03 | `createRouter()` com `denyAll` (também `all`, `route()`, *arrays*; `use` só com *routers*) + regra `no-restricted-syntax` no ESLint com `app.all`/`app.use`; a registar no ADR-0012 (alterada pelos R-03, R-08 e R-18: `app.use` permite `express.json()` e gestores de erros de quatro parâmetros). | POR CONFIRMAR |
-| DD-04 | `loadAuthConfig` / `configureAuth` no arranque; marcador sem configuração responde `500`. | POR CONFIRMAR |
-| DD-05 | Tokens com `jose`; o login usa a mesma função interna que `signTestToken`. | POR CONFIRMAR |
-| DD-06 | `@metro/shared/problem` (`configureProblem` com o prefixo público por serviço, `sendProblem`, `instance` sem *query string*) partilhado pelos três backends; a registar no ADR-0012 (alterada pelos R-03 e R-04). | POR CONFIRMAR |
-| DD-07 | `audit_log.at` preenchido pela base (`DEFAULT now()`); não segue o relógio injetado de `disruptions` (consequência registada pelo R-15). | POR CONFIRMAR |
-| DD-08 | FK `audit_log.actor_id → accounts(id)`, só depois de o Miguel aceitar a mudança na spec de `disruptions`, e `createTestAccount` para os testes das outras specs (alterada pelos R-03 e R-05). | POR CONFIRMAR |
-| DD-09 | Script `create-staff` compilado em `dist/`, códigos de saída 0/1/2, sem escrever credenciais. | POR CONFIRMAR |
-| DD-10 | Sessão web em `sessionStorage`; `401` limpa a sessão e mostra Entrar. | POR CONFIRMAR |
+| FD-01 | Conta só com `id`, `email`, *hash*, `role`, `created_at`; email normalizado (pontas aparadas, minúsculas), único depois da normalização. | João Santos, 2026-12-11 |
+| FD-02 | Password com 8 a 128 *code points*, sem regras de composição; email no formato do validador `email()` do `zod` 4, até 254 caracteres depois da normalização (alterada pelo R-17 (a)). | João Santos, 2026-12-11 |
+| FD-03 | Registo sem `Idempotency-Key`; o email único é a chave natural; exceção ao princípio 7 registada no ADR-0013 (alterada pelo R-07). | João Santos, 2026-12-11 |
+| FD-04 | Registo responde `201` sem token; só o login emite tokens. | João Santos, 2026-12-11 |
+| FD-05 | Email já registado → `409 email-already-registered`, sem efeitos. | João Santos, 2026-12-11 |
+| FD-06 | Login falhado → o mesmo `401 invalid-credentials`; *hash* fictício para emails inexistentes, verificado por teste unitário; o registo continua a revelar a existência; sem *rate limiting* (alterada pelo R-13). | João Santos, 2026-12-11 |
+| FD-07 | Contas de pessoal só pelo script `create-staff`, idempotente, sem promover passageiros; sem credenciais na migração; contrato §1 alinhado (R-14). | João Santos, 2026-12-11 |
+| FD-08 | `GET /v1/me` devolve `{accountId, email, role}` da conta do token. | João Santos, 2026-12-11 |
+| FD-09 | Rota sem marcador = `requireRole()` sem papéis (`401`/`403`, *handler* nunca corre). | João Santos, 2026-12-11 |
+| FD-10 | Registo e login fora do `audit_log`; `audit.record(tx, …) → {id, at}` na transação de quem chama; `audit_log` só de inserção (alterada pelo R-15). | João Santos, 2026-12-11 |
+| FD-11 | Login responde `200 {accessToken, tokenType: "Bearer", expiresIn: 900}`. | João Santos, 2026-12-11 |
+| FD-12 | Token válido cujo `sub` não tem conta = não autenticado: `GET /v1/me` → `401`; `audit.record` com `actorId` sem conta → erro `unauthenticated`, transação revertida, `401` (nova, R-05 e R-09). | João Santos, 2026-12-11 (a parte das operações auditadas foi proposta pelo agente e confirmada pelo dono a 10/12, OQ-5) |
+| DD-01 | `scrypt` do Node (N = 16384, r = 8, p = 1, sal de 16 bytes), parâmetros guardados no valor, `timingSafeEqual`, `DUMMY_HASH` no arranque. | João Santos, 2026-12-11 |
+| DD-02 | Normalização no `zod` e garantida na base (`CHECK` + `UNIQUE`); conflito com `ON CONFLICT DO NOTHING`. | João Santos, 2026-12-11 |
+| DD-03 | `createRouter()` com `denyAll` (também `all`, `route()`, *arrays*; `use` só com *routers*) + regra `no-restricted-syntax` no ESLint com `app.all`/`app.use`; a registar no ADR-0012 (alterada pelos R-03, R-08 e R-18: `app.use` permite `express.json()` e gestores de erros de quatro parâmetros). | João Santos, 2026-12-11 |
+| DD-04 | `loadAuthConfig` / `configureAuth` no arranque; marcador sem configuração responde `500`. | João Santos, 2026-12-11 |
+| DD-05 | Tokens com `jose`; o login usa a mesma função interna que `signTestToken`. | João Santos, 2026-12-11 |
+| DD-06 | `@metro/shared/problem` (`configureProblem` com o prefixo público por serviço, `sendProblem`, `instance` sem *query string*) partilhado pelos três backends; a registar no ADR-0012 (alterada pelos R-03 e R-04). | João Santos, 2026-12-11 |
+| DD-07 | `audit_log.at` preenchido pela base (`DEFAULT now()`); não segue o relógio injetado de `disruptions` (consequência registada pelo R-15). | João Santos, 2026-12-11 |
+| DD-08 | FK `audit_log.actor_id → accounts(id)`, só depois de o Miguel aceitar a mudança na spec de `disruptions`, e `createTestAccount` para os testes das outras specs (alterada pelos R-03 e R-05). | João Santos, 2026-12-11 |
+| DD-09 | Script `create-staff` compilado em `dist/`, códigos de saída 0/1/2, sem escrever credenciais. | João Santos, 2026-12-11 |
+| DD-10 | Sessão web em `sessionStorage`; `401` limpa a sessão e mostra Entrar. | João Santos, 2026-12-11 |
 
 ## 2. Matriz de rastreabilidade
 

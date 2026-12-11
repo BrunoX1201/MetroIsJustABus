@@ -1,7 +1,6 @@
 // Read-only view of the network model that `disruptions` needs (design §4.3, OQ-3, TASK-DIS-03).
-// The network module (network-consultation, David) implements it; until its migrations and
-// functions exist in main, the core-api runs with `networkNotAvailable`, so every target is
-// unknown (422). Recorded as review.md R-21, to be reviewed by David.
+// Implemented over the network tables by modules/network/network.reader.ts (R-21, to be reviewed by
+// David); `networkNotAvailable` remains the default of createApp when no reader is given.
 import type { Tx } from '../../infra/db.js';
 import type pg from 'pg';
 

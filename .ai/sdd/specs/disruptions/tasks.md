@@ -33,6 +33,7 @@ Regras para quem executa, humano ou agente (princípios 18 a 23):
 | REQ-DIS-14 | TASK-DIS-14 | TASK-DIS-16 (AC-25) |
 | REQ-DIS-15 | TASK-DIS-15 | TASK-DIS-16 (AC-26) |
 | REQ-DIS-16 | TASK-DIS-19 | AC-35 (testes de `network-consultation`) |
+| REQ-DIS-17 | TASK-DIS-20 | TASK-DIS-20 (AC-38, AC-39) |
 
 ## Ordem e dependências
 
@@ -76,6 +77,7 @@ A TASK-DIS-08 (função pura) e a TASK-DIS-04 (biblioteca de eventos) não depen
 | TASK-DIS-17 | **Evidência (PL7):** `validation.md` com âmbito, rastreabilidade, comandos e resultados reais (inicial e final), uso de IA, decisões humanas e limitações. | Todos | `.ai/sdd/specs/disruptions/validation.md` | Contínua | Todos os "Pass" correspondem a comandos executados. |
 | TASK-DIS-18 | *(Could)* **Job de expiração:** publicar `disruption.ended` quando `endsAt` passa (FD-06). | FD-06 | `modules/disruptions` | DIS-10 | **Não se faz (decisão do Miguel, 2026-12-11):** mantém-se a FD-06, o REQ-DIS-09 e o AC-18 (a expiração não gera evento). Fazê-la obrigava a mudar esses três e o contrato do evento (o `disruption.ended` exige `endedAt` e versão nova; uma expirada continua alterável), mais um job com migração, sem ganho para o alvo mínimo. |
 | TASK-DIS-19 | *(Should)* **Listas com a vista efetiva** (com o David): as listas de viagens de uma linha e de uma paragem numa data chamam `effectiveFor()` (R-03). | REQ-DIS-16; AC-35 | `modules/network` (David) | DIS-11; representação HTTP acordada com o David (OQ-5); *endpoints* das listas de `network-consultation` | AC-35 passa. O David aceitou a OQ-5 (PR #41); representação HTTP assumida a 11/12, a rever por David. |
+| TASK-DIS-20 | **`/worker-health` e drenagem do *relay*** (ADR-0014): `isReady()` no *relay*, rota no `createApp`, paragem em paralelo e limite de 30 s no `index.ts`. O bloqueio no Nginx e no *smoke* entra depois do #67 (mesmas linhas de `frontend/nginx.conf`). | REQ-DIS-17; AC-38, AC-39; DD-15 | `modules/outbox`, `app.ts`, `index.ts` | DIS-07 | AC-38 e AC-39 passam; o *healthcheck* do `core-worker` (#65) passa num ensaio. |
 
 ## Tarefas bloqueadas ou condicionadas
 
