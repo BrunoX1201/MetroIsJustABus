@@ -27,6 +27,7 @@ test('should persist the public request trace as the disruption outbox correlati
   const event = (await h.events()).find((item) =>
     item.eventType === 'disruption.registered' && item.payload.disruptionId === response.body.id);
   assert.ok(event, 'The same transaction must persist the disruption event');
+  assert.ok('correlationId' in event, 'The event must include the correlation field');
   assert.equal(event.correlationId, traceId,
     'The event must carry the HTTP trace, not a different operation UUID');
 });
