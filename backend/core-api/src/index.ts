@@ -1,6 +1,6 @@
-import { version as sharedVersion } from '@metro/shared';
 import { AuthConfigError, configureAuth, loadAuthConfig, type AuthConfig } from '@metro/shared/auth';
 import { configureProblem } from '@metro/shared/problem';
+import { createLogger } from '@metro/shared/observability';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig, loadWorkersConfig, type Config, type WorkersConfig } from './config.js';
 import { createPool } from './infra/db.js';
@@ -8,6 +8,7 @@ import { startOutboxRelay } from './modules/outbox/outbox.relay.js';
 
 let config: Config;
 let auth: AuthConfig;
+const logger = createLogger('core-api');
 let workers: WorkersConfig;
 try {
   config = loadConfig();
@@ -15,7 +16,7 @@ try {
   workers = loadWorkersConfig(); // ADR-0014
 } catch (error) {
   if (!(error instanceof ConfigError || error instanceof AuthConfigError)) throw error;
-  console.error(`core-api: invalid configuration. ${error.message}`);
+  console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'core-api', traceId: null, msg: `Invalid configuration: ${error.message}` }));
   process.exit(1);
 }
 
@@ -28,7 +29,7 @@ const pool = createPool({ connectionString: config.databaseUrl });
 const relay = workers.enabled ? startOutboxRelay({ pool, amqpUrl: workers.amqpUrl, pollMs: workers.outboxPollMs }) : undefined;
 
 const server = createApp({ pool, workers: relay }).listen(config.port, config.host, () => {
-  console.log(`core-api listening on http://${config.host}:${config.port} (@metro/shared ${sharedVersion})`);
+  logger.info('Core API listening');
 });
 
 // Drain (DD-15): the relay stops at once, not after the HTTP connections close; forced exit before docker stop -t 30.

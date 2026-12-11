@@ -20,6 +20,7 @@ jobs:
       contents: read
       packages: read
     env:
+      EVENT_WORKERS_ENABLED: ${{ vars.PROD_EVENT_WORKERS_ENABLED || 'off' }}
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
       CORE_DB_PASSWORD: ${{ secrets.CORE_DB_PASSWORD }}
       VALIDATION_DB_PASSWORD: ${{ secrets.VALIDATION_DB_PASSWORD }}

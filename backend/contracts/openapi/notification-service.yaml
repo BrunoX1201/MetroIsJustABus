@@ -99,7 +99,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Readiness'
-              example: {status: not_ready, service: notification-service, dependencies: [rabbitmq]}
+              example: {status: not_ready, service: notification-service, dependencies: [postgres]}
   /worker-health:
     get:
       tags: [observability]

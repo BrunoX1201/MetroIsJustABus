@@ -1,6 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createRouter, publicRoute } from '@metro/shared/auth';
 import { sendProblem } from '@metro/shared/problem';
+import { createLogger, requestTrace } from '@metro/shared/observability';
+import { createHttpMetrics } from '@metro/shared/metrics';
 import type pg from 'pg';
 import { isConnectionError } from './infra/db.js';
 import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.routes.js';
@@ -8,12 +10,27 @@ import { disruptionsRouter } from './modules/disruptions/disruptions.routes.js';
 import { networkNotAvailable, type NetworkReader } from './modules/disruptions/network.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 
-function baseApp(): express.Express {
+function baseApp(pool?: pg.Pool): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  app.use(requestTrace('core-api'));
+  const metrics = createHttpMetrics('core-api');
+  app.use(metrics.middleware);
   const router = createRouter();
   router.get('/health', publicRoute(), (_request, response) => {
     response.json({ status: 'ok', service: 'core-api' });
+  });
+  router.get('/metrics', publicRoute(), metrics.handler);
+  router.get('/ready', publicRoute(), async (_request, response) => {
+    if (pool) {
+      try {
+        await pool.query('SELECT 1');
+      } catch {
+        response.status(503).json({ status: 'not_ready', service: 'core-api', dependencies: ['postgres'] });
+        return;
+      }
+    }
+    response.json({ status: 'ready', service: 'core-api' });
   });
   app.use(router);
   return app;
@@ -30,7 +47,9 @@ function workerHealthRouter(workers: { isReady(): boolean } | undefined): expres
   return router;
 }
 
-/** Only `/health`: for tests that need no database. */
+const logger = createLogger('core-api');
+
+/** The database-free application is used by observability tests. */
 export const app = baseApp();
 
 export interface AppDependencies {
@@ -52,7 +71,7 @@ function handleError(error: unknown, request: Request, response: Response, next:
   if (response.headersSent) return next(error);
   const { type, code } = error as { type?: unknown; code?: unknown };
   if (typeof type === 'string' && type.startsWith('entity.')) {
-    console.error(`core-api: invalid request body (${type})`);
+    logger.warn('Invalid request body', { code: type });
     return sendInvalidBody(request, response); // AC-03, AC-20
   }
   if (isConnectionError(error)) {
@@ -64,7 +83,7 @@ function handleError(error: unknown, request: Request, response: Response, next:
       detail: 'The service is temporarily unavailable. Try again later.',
     });
   }
-  console.error(`core-api: unexpected error (${typeof code === 'string' ? code : error instanceof Error ? error.name : 'unknown'})`);
+  logger.error('Unexpected request error', { code: typeof code === 'string' ? code : error instanceof Error ? error.name : 'unknown' });
   sendProblem(request, response, {
     type: 'about:blank',
     title: 'Internal Server Error',
@@ -75,7 +94,7 @@ function handleError(error: unknown, request: Request, response: Response, next:
 
 /** Builds the core-api with its dependencies (used by index.ts and by the acceptance tests). */
 export function createApp(dependencies: AppDependencies): express.Express {
-  const app = baseApp();
+  const app = baseApp(dependencies.pool);
   app.use(workerHealthRouter(dependencies.workers));
   app.use(accountsRouter(dependencies.pool));
   app.use(ticketsRouter(dependencies.pool));
