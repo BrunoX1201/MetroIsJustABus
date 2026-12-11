@@ -40,8 +40,8 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `disruptions` | revisto | revisto | revisto | findings R-01..R-16 decididos (9/12); FD-01/02/03 e DD-01..13 confirmadas (10/12); R-17..R-19 da revisão do PR #41 aplicados | — |
 | `ticket-validation` | revisto | revisto | revisto | aprovado (`TASK-VAL-01` confirmada pelo Bruno a 10/12: `FD-01..09`, `DD-01..09`, `OQ-1`; código aguarda `ADR-0007` e `ADR-0009`) | — |
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
-| `occupancy-usage` | revisto | revisto | revisto | revisto (findings R-01..R-10 decididos pelo dono a 11/12 e aplicados; FD-01..06 e DD-01..06 por confirmar por Bruno em TASK-OCC-01) | — |
-| `staff-management` | consolidado (FR-5 parcial) | proposta PL6 | proposta PL6 | revisão formal de Miguel (11/12, PR #52): FD-01..03/05..07/09 e DD-01..05 confirmadas; FD-04 confirmada por Miguel, falta João; FD-08/DD-06 confirmadas em parte; R-11..R-14 por decidir pelo dono | PL7 pendente |
+| `occupancy-usage` | revisto | revisto | revisto | aprovado (`TASK-OCC-01` concluída a 11/12: `FD-01..06` e `DD-01..06` confirmadas pelo Bruno no PR #51; `R-11` e `R-12` decidida pelo dono) | — |
+| `staff-management` | consolidado (FR-5 parcial) | proposta PL6 | proposta PL6 | revisão formal de Miguel (11/12, PR #52): FD-01..03/05..07/09 e DD-01..05 confirmadas; FD-04 confirmada por Miguel e João; FD-08/DD-06 confirmadas em parte; R-11..R-14 por decidir pelo dono | PL7 pendente |
 | `observability` | revisto (PR #53) | revisto (PR #53) | ordem revista (PR #53) | revisão humana de Miguel (PR #53); R-07 a R-10 alinhados | OBS-03 integrado (PR #58); OBS-04 e OBS-06 em revisão; OBS-05 condicionado aos fluxos reais |
 
 ## Trabalho anterior

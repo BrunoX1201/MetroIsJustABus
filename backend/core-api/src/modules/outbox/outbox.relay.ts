@@ -93,11 +93,19 @@ export function startOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
         try {
           await publish(confirm, row.envelope);
           await markPublished(tx, row.id);
+          jsonLog('info', 'outbox relay: event published', {
+            eventId: row.id,
+            correlationId: row.envelope.correlationId,
+          });
         } catch (error) {
           // Stop the cycle so the creation order holds as far as possible (design §5.3).
           await markFailed(tx, row.id, errorName(error));
           dropConnection();
-          jsonLog('warn', 'outbox relay: publish failed', { eventId: row.id, error: errorName(error) });
+          jsonLog('warn', 'outbox relay: publish failed', {
+            eventId: row.id,
+            correlationId: row.envelope.correlationId,
+            error: errorName(error),
+          });
           break;
         }
       }

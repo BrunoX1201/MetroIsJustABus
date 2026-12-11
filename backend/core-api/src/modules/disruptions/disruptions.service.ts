@@ -3,6 +3,7 @@
 // (FD-06, DD-04), and effectiveFor() for the trip endpoint (FD-09).
 import { createHash } from 'node:crypto';
 import { createEvent } from '@metro/shared/events';
+import { currentTraceId } from '@metro/shared/observability';
 import type pg from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { DomainError } from '../../domain-error.js';
@@ -243,8 +244,8 @@ async function idempotent(
 
   const done = await withTransaction(deps.pool, async (tx) => {
     if (!(await insertOperation(tx, { id: operationId, ...op, requestHash, now }))) return undefined;
-    // shortcut: the correlation id is the operation id until the trace middleware (TASK-OBS-04) is in main (NFR-6).
-    const result = await work(tx, now, operationId);
+    // Use the effective HTTP trace for NFR-6. Direct service calls without HTTP keep a stable fallback.
+    const result = await work(tx, now, currentTraceId() ?? operationId);
     await setOperationResponse(tx, operationId, result.status, result.body, now);
     return result;
   });
