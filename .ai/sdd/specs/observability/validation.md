@@ -82,3 +82,20 @@ serviços). Não houve inspeção de logs reais do relay/consumidor em
 produção. O AC-11 integrado e os cenários AC-03/08 dependentes do
 validador continuam por demonstrar. Esta alteração é **parcial de
 OBS-05**, não valida por si só todo o requisito NFR-6.
+
+### AC-10 — compra rastreável sem dados pessoais
+
+Foi acrescentado um registo de resultado de compra ao `ticketsRouter`
+(`Ticket purchase completed`, código estável `issued`/`replayed`).
+O logger `@metro/shared/observability` reutiliza o `traceId` do
+contexto do pedido e **não regista** token, passageiro, chave idempotente
+ou identificadores dos bilhetes. O teste
+`disruption-trace.integration.test.ts` usa um passageiro de teste
+com PostgreSQL e verifica, numa compra HTTP real, a correspondência
+entre `X-Trace-Id` e a mensagem de conclusão, bem como a ausência
+de dados pessoais.
+
+O teste foi escrito antes da alteração em `tickets.routes.ts`.
+As execuções do CI (incluindo eventual falha inicial por asserção
+e a execução final) devem ser registadas após serem consultadas; não
+foi feita observação de logs da VM nesta sessão.
