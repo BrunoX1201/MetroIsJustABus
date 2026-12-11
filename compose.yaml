@@ -56,9 +56,11 @@ services:
       CORE_NETWORK_SEED: ${CORE_NETWORK_SEED:-on}
       # Outbox relay (disruptions DD-07); WORKERS defaults to on here (ADR-0014).
       RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
-      # No default (principle 17): copy .env.example to .env, or export them (TASK-ACC-05).
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
-      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+      # Compose must not reject unset dev secrets during interpolation (P-1).
+      # Backend startup checks still require strong distinct secrets (principle 17).
+      # npm run dev generates ephemeral secrets; direct container mode requires explicit values.
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:
@@ -108,7 +110,7 @@ services:
       PORT: 3003
       DATABASE_URL: postgres://metro_notifications:metro_notifications_dev@postgres:5432/metro_notifications
       RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
     ports:
       - "127.0.0.1:3003:3003"
     depends_on:
