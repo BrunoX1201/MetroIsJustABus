@@ -323,6 +323,114 @@ No Compose de desenvolvimento, o serviço Core corre migração, seed e só depo
 
 O [CI do commit 6a1b27c](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48798087333) registou sucesso em `source-checks` e `container-smoke`, incluindo a construção das quatro imagens e o arranque da stack. Essa execução é anterior a esta integração do seed. Continuam por verificar a construção das imagens no estado final, os hashes dos JSON dentro do runtime, a instalação e a repetição em contentor e o deploy real. A prova de catálogo por HTTP fica na NET-16. OQ-11 e OQ-12 continuam abertas.
 
+## TASK-NET-08 — Catálogo Red
+
+David Gregório aprovou os 12 casos, a projeção da fixture reduzida e a ativação temporária `NET_CATALOG_RED=1` na sessão `S-20261211-D12`. Os testes foram preparados em `test/net-catalog` a partir de `35864f6` (merge do PR #81), antes da integração da NET-07.
+
+| Casos em `test/integration/network-catalog.test.ts` | Rastreabilidade | Asserções preparadas |
+|---|---|---|
+| 4 pedidos públicos de catálogo | AC-01, REQ-NET-01/02 | `200` nos quatro pedidos sem token, U1/U2/U3, percursos completos de U2 e igualdade entre a entrada de Loja de Cidadão na listagem e o detalhe. A ordem é verificada nas paragens de cada percurso. |
+| 6 pedidos de detalhe com ID inválido | NET-08, REQ-NET-06 / FD-05 | `400 invalid-id` para UUID malformado, versão 4 e variante RFC inválida, em linhas e paragens. |
+| 2 pedidos de recursos inexistentes | AC-13, REQ-NET-06 / FD-05 | `404 line-not-found` e `404 stop-not-found` com UUIDs v7 RFC ausentes. |
+
+As respostas de erro verificam `application/problem+json`, o URI de domínio exato, `title`, `status` e o `instance` público com prefixo `/api`. A fixture em SQL de teste projeta 3 linhas, 22 paragens, 6 percursos e 74 posições de catálogo com o mapa do contrato. O modo ativo aplica as migrações reais em esquema isolado, verifica a precondição de catálogo, insere e verifica a fixture e arranca o Core para os pedidos HTTP. A preparação e a limpeza são exclusivas do teste.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. Todas as workspaces. |
+| `npx.cmd tsx --conditions=development --test backend/core-api/test/integration/network-catalog.test.ts`, com `CI=true` e sem `NET_CATALOG_RED` nem `TEST_DATABASE_URL` | Exit 0. 12 casos ignorados com o motivo explícito de ativação e dependência NET-07, zero falhas, zero casos executados. O ramo de preparação da BD ficou inativo. |
+| `git diff --check` | Exit 0. |
+
+### Prova Red executada — S-20261211-D15
+
+David autorizou a execução após a integração de `186cb18` (PR #84), em `test/net-catalog`, HEAD `b9995f5`. Foi criado um cluster temporário PostgreSQL 17.2 com `initdb`, escuta exclusiva em `127.0.0.1` e porta livre. `TEST_DATABASE_URL` foi definido apenas no processo de execução para a BD nova `net08_disposable`, confirmada por `psql`. O helper aplicou todas as migrações num esquema isolado. O hook da suite completou as inserções e confirmou 3 linhas, 22 paragens, 6 percursos, 74 posições e a ausência dos UUIDs v7 de linha e paragem com sufixos 9901 e 9902. Os pedidos chegaram ao Core depois dessas verificações.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-catalog.test.ts` com `NET_CATALOG_RED=1` | Exit 1. 12 testes, 12 falhas `ERR_ASSERTION`, zero sucessos, ignorados, cancelados ou todo. |
+| Mesmo comando sem `NET_CATALOG_RED` e sem `TEST_DATABASE_URL` | Exit 0. 12 casos explicitamente ignorados, zero executados. O ramo de preparação da BD ficou inativo. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0 em todas as workspaces. |
+| `git diff --check` | Exit 0. |
+
+| Caso | Esperado | Observado |
+|---|---|---|
+| Listagem pública de linhas | `200`, U1/U2/U3 | `404` na listagem. |
+| Detalhe público de U2 | `200`, dois percursos completos | `404` no detalhe. |
+| Listagem pública de paragens | `200`, inclui Loja de Cidadão | `404` na listagem. |
+| Detalhe público de Loja de Cidadão | `200`, dados iguais aos da listagem | `404` no detalhe. |
+| Linha, UUID malformado | `400 invalid-id` | `404`. |
+| Linha, UUID v4 | `400 invalid-id` | `404`. |
+| Linha, bits v7 com variante RFC inválida | `400 invalid-id` | `404`. |
+| Paragem, UUID malformado | `400 invalid-id` | `404`. |
+| Paragem, UUID v4 | `400 invalid-id` | `404`. |
+| Paragem, bits v7 com variante RFC inválida | `400 invalid-id` | `404`. |
+| Linha ausente, UUID v7 | `404 application/problem+json`, `line-not-found` | `404 text/html`. A asserção do tipo de media falhou antes da asserção do código. |
+| Paragem ausente, UUID v7 | `404 application/problem+json`, `stop-not-found` | `404 text/html`. A asserção do tipo de media falhou antes da asserção do código. |
+
+O Core ainda não monta as rotas do catálogo. Dez casos falharam na asserção de status e dois na de tipo de media. As asserções posteriores de conteúdo, ordenação e códigos específicos ficam para o Green. A primeira tentativa no sandbox Windows terminou com exit 1 por falhas de ambiente no `initdb` e no arranque do `tsx`. A repetição com permissões de execução local produziu os resultados acima. A ativação e o URL de teste foram removidos em `finally`, e o cluster temporário foi encerrado e removido.
+
+**NET-08 concluída em Red.** Na sessão D15, AC-01 e AC-13 ficaram por comprovar em Green.
+
+## TASK-NET-09 — Catálogo Green
+
+David autorizou implementar as quatro rotas da matriz aprovada em D12, com prova Red em D15 (`594d295`, exit 1, 12 falhas funcionais). `createApp` monta `network-catalog.routes.ts`, que usa `createRouter`, `publicRoute` e `sendProblem` segundo ADR-0012. `network-catalog.service.ts` expõe as operações de consulta. `network-catalog.repository.ts` reutiliza o pool do Core e lê apenas `lines`, `stops` e `line_stops`. O detalhe agrupa por sentido e número de percurso e ordena apenas o array de paragens por `position`. Os esquemas `Line`, `LineDetail`, `LinePattern`, `Stop` e `Problem` orientam a implementação. As migrações, o seed, as fixtures e as asserções aprovadas foram preservados.
+
+| Caso de `network-catalog.test.ts` | Rastreabilidade | Resultado Green |
+|---|---|---|
+| Listagem pública de linhas | AC-01, REQ-NET-01/02 | Passou. `200`, U1/U2/U3. |
+| Detalhe público de U2 | AC-01, REQ-NET-01/02 | Passou. `200`, dois percursos completos na ordem de passagem. |
+| Listagem pública de paragens | AC-01, REQ-NET-01/02 | Passou. `200`, inclui Loja de Cidadão. |
+| Detalhe público de Loja de Cidadão | AC-01, REQ-NET-01/02 | Passou. `200`, dados iguais aos da listagem. |
+| Linha, UUID malformado | FD-05 | Passou. `400 invalid-id`. |
+| Linha, UUID v4 | FD-05 | Passou. `400 invalid-id`. |
+| Linha, bits v7 com variante RFC inválida | FD-05 | Passou. `400 invalid-id`. |
+| Paragem, UUID malformado | FD-05 | Passou. `400 invalid-id`. |
+| Paragem, UUID v4 | FD-05 | Passou. `400 invalid-id`. |
+| Paragem, bits v7 com variante RFC inválida | FD-05 | Passou. `400 invalid-id`. |
+| Linha ausente, UUID v7 | AC-13, REQ-NET-06 / FD-05 | Passou. `404 line-not-found`. |
+| Paragem ausente, UUID v7 | AC-13, REQ-NET-06 / FD-05 | Passou. `404 stop-not-found`. |
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-catalog.test.ts` com `NET_CATALOG_RED=1` | Exit 0, 12/12, antes da remoção da ativação temporária. |
+| Mesmo comando sem a variável de ativação, com `CI=true` e `TEST_DATABASE_URL` | Exit 0, 12/12, zero skips ou todos. |
+| Mesmo comando em modo local sem `CI` nem `TEST_DATABASE_URL` | Exit 0, 12 ignorados com motivo explícito e sem preparar a BD. |
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0, 26/26, zero skips ou todos. |
+| `npm.cmd test` | Exit 0. 327 casos: 291 sucessos, 35 ignorados por falta de RabbitMQ, 1 todo no Core, zero falhas ou cancelamentos. Os 12 casos de catálogo foram executados pelo comando normal do Core. |
+| Diagnóstico HTTP do Core compilado, `node --input-type=module` | Exit 0. Com erros de BD simulados, ligação recusada e dois tipos de timeout deram `503 service-unavailable` com `Retry-After: 5`. Um erro SQL inesperado deu `500 internal-error`. O diagnóstico verificou tipo de media, URI, `instance` e ausência dos detalhes internos. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build`, `git diff --check` | Exit 0 em cada comando na verificação final. O primeiro typecheck encontrou quatro parâmetros implícitos nas duas rotas de listagem. Foram anotados como `Request` e `Response`. |
+
+As provas com BD usaram PostgreSQL 17.2 em clusters temporários na interface loopback, com limpeza das variáveis e dos clusters no fim. O ensaio com `CI=true` reproduziu a seleção dos testes do catálogo, localmente. AC-01 e a componente de linhas/paragens do AC-13 ficaram comprovados pelos testes HTTP com a fixture reduzida. Os erros de viagens e horários pertencem às tarefas posteriores. A prova do catálogo operacional de cinco linhas no ambiente de entrega continua em NET-16.
+
+### Ordenação do catálogo — revisão do PR #88
+
+Bruno sugeriu tornar previsível a ordem das listagens e dos percursos. David aprovou código de origem ascendente nas duas listagens, sentido e número ascendentes no array de percursos, e a manutenção da ordem por posição dentro de cada percurso. A ordenação por código é uma melhoria técnica para consumo pelo frontend. REQ-NET-01, AC-01 e os contratos aprovados foram preservados. [Revisão de Bruno](https://github.com/BrunoX1201/MetroIsJustABus/pull/88#pullrequestreview-6302151446).
+
+Os três testes de `network-catalog-ordering.test.ts` executam o repositório real num esquema isolado PostgreSQL 17.2 com as migrações do Core. A fixture insere códigos e nomes em ordens diferentes da esperada. Contém dois percursos P-S com números distintos e um S-P, com posições inseridas fora de sequência.
+
+| Caso | Esperado | Antes do SQL | Depois do SQL |
+|---|---|---|---|
+| Linhas | U1, U2, U3 | Falhou. U3, U1, U2. | Passou. |
+| Paragens | stop01, stop02, stop03 | Falhou. stop03, stop01, stop02. | Passou. |
+| Percursos e paragens por percurso | P-S/1, P-S/2, S-P/1, com `stopIds` por posição | Passou. O plano escolhido devolveu os grupos na ordem esperada nessa execução. | Passou. |
+
+O caso dos percursos documenta a ordem esperada. Antes da alteração, a coincidência dependia do plano de execução e a consulta não garantia a ordem do array. Em produção, a alteração está limitada a `ORDER BY source_code ASC` nas duas listagens e a `ORDER BY pattern.direction ASC, pattern.pattern_no ASC` dentro de `json_agg`. Mantém-se `array_agg(stop_id ORDER BY position)`. Os 12 casos HTTP originais estão intactos.
+
+| Comando | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-catalog-ordering.test.ts` antes da alteração SQL | Exit 1. Dois casos falharam por asserção, um passou. |
+| `npx.cmd tsx --test backend/core-api/test/integration/network-catalog-ordering.test.ts backend/core-api/test/integration/network-catalog.test.ts` | Exit 0. 15/15, sem skips ou todos. |
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 26/26, sem skips ou todos. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build`, `git diff --check` | Exit 0 em cada comando. |
+| `npm.cmd test` | Exit 1. 337 casos: 294 sucessos, 41 ignorados sem RabbitMQ, 1 todo preexistente e 1 falha. A primeira recolha foi interrompida pelo tratamento de stderr do PowerShell. A repetição recolheu as contagens completas. |
+| `node.exe <tsx-cli> --conditions=development --test --test-name-pattern SIGTERM backend/core-api/src/index.test.ts` numa cópia descartável de `acb5cb5` | Exit 1. A falha AC-39 no Windows também devolveu `null` em vez de `0` no teste isolado da main. |
+
+O caso AC-39 foi a única falha da regressão completa. Os ensaios PostgreSQL usaram clusters descartáveis em loopback, eliminados no fim.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81) e `S-20261211-D11` (cobertura permanente das horas no seed). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+
+A sessão `S-20261211-D18` regista a ordenação do catálogo aprovada no seguimento da revisão do PR #88.
