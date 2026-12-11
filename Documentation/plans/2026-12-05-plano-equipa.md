@@ -138,7 +138,7 @@ Alvo mínimo: a parte de consulta do teste "Consulta da operação" da 9.1, ou s
 
 | Ponto de partida | Pronto quando |
 |---|---|
-| Plataforma do Core: `config.ts`, pool `pg` com timeouts, `withTransaction`, `node-pg-migrate`, `http/problem.ts` (DomainError → Problem Details), `MIGRATE_ON_START`. | Teste de integração: migração corre numa BD vazia; um erro de domínio devolve Problem Details. |
+| Plataforma do Core: reutilizar TP-03 e o arranque/fecho do pool, `withTransaction`, Problem Details partilhado (ADR-0012) e migrações one-shot (#70). NET-02/03 tratam apenas lacunas NET verificadas. | Teste de integração: migração corre numa BD vazia; um erro de domínio devolve Problem Details. |
 | Modelo de rede + **seed** (contrato do Dia 0) e esqueleto da web: router, `frontend/src/api.ts`, página inicial a usar a API. | `GET /api/v1/lines` devolve as 5 linhas do seed. |
 | FR-1: `GET /v1/lines`, `GET /v1/lines/{id}` (paragens por ordem), `GET /v1/stops/{id}`; páginas Linhas e Linha. | Teste: a ordem das paragens é a do seed. |
 | FR-2/FR-3: horários por dia (`weekday`/`saturday`/`sunday`, D-Q10) e viagens com horas por paragem: `GET /v1/lines/{id}/trips?date=`, `GET /v1/trips/{id}`. Fuso `Europe/Lisbon` → UTC. | Teste: sábado e terça devolvem variantes diferentes; horas ordenadas. |

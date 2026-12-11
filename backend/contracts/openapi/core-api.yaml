@@ -1055,7 +1055,7 @@ components:
                 instance: /api/v1/auth/register
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     InvalidId:
-      description: "O identificador do caminho é inválido (invalid-id)."
+      description: "The path identifier is invalid (invalid-id)."
       headers:
         X-Trace-Id:
           $ref: '#/components/headers/TraceId'
@@ -1072,7 +1072,7 @@ components:
                 instance: /api/v1/lines/invalid
                 traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
     InvalidDatedRequest:
-      description: "A data é inválida, está em falta ou o identificador é inválido."
+      description: "The date is missing or invalid, or the identifier is invalid."
       headers:
         X-Trace-Id:
           $ref: '#/components/headers/TraceId'
@@ -1097,7 +1097,7 @@ components:
                 instance: /api/v1/lines/invalid
                 traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
     LineNotFound:
-      description: "Linha inexistente."
+      description: "The line does not exist."
       headers:
         X-Trace-Id:
           $ref: '#/components/headers/TraceId'
@@ -1114,7 +1114,7 @@ components:
                 instance: /api/v1/lines/01900000-0000-7000-8000-000000000999
                 traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
     StopNotFound:
-      description: "Paragem inexistente."
+      description: "The stop does not exist."
       headers:
         X-Trace-Id:
           $ref: '#/components/headers/TraceId'
@@ -1131,7 +1131,7 @@ components:
                 instance: /api/v1/stops/01900000-0000-7000-8000-000000000999
                 traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
     TripNotFound:
-      description: "Ocorrência concreta inexistente."
+      description: "The concrete trip does not exist."
       headers:
         X-Trace-Id:
           $ref: '#/components/headers/TraceId'
@@ -1148,7 +1148,7 @@ components:
                 instance: /api/v1/trips/01900000-0000-7000-8000-000000000999
                 traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
     ScheduleOccurrenceNotFound:
-      description: "O horário não existe ou o par não tem ocorrência nem plano aplicável."
+      description: "The schedule does not exist, or there is no occurrence or applicable plan for the schedule and service date."
       headers:
         X-Trace-Id:
           $ref: '#/components/headers/TraceId'
