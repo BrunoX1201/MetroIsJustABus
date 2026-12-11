@@ -51,6 +51,43 @@ David Gregório, responsável NET, aprovou expressamente o encerramento da TASK-
 
 A decisão preserva a configuração, transações, migrações, fixtures, autenticação e Problem Details existentes. A auditoria não identificou lacunas funcionais da fundação que exijam alterações de produção ou novos testes Red. O encerramento reutiliza a execução já registada em NET-02. Nesta sessão foram repetidas apenas as verificações documentais e do CSV.
 
+## TASK-NET-04 — Calendário Red
+
+Em 2026-12-11, David Gregório aprovou os sete testes, as quatro assinaturas internas, o módulo mínimo com `export {}`, a ativação `NET_CALENDAR_RED=1` (precedente do PR #58) e a execução de processos com fusos distintos. A aprovação mantém OQ-11 pendente e prevê remover os marcadores `todo` e a variável de ativação na NET-05, preservando as asserções funcionais.
+
+| Teste unitário | Rastreabilidade e valores esperados | Primeira operação em falta no Red |
+|---|---|---|
+| Variante semanal | AC-02, FD-01. De `2026-07-06` a `2026-07-10`: `weekday`; `2026-07-11`: `saturday`; `2026-07-12`: `sunday`. | `getDayVariant` |
+| Feriado e sazonalidade | AC-03, FD-01/02. Feriado `2026-12-08` é `weekday`; `05:05:00` locais dá `2026-12-08T05:05:00Z`. No verão, `2026-07-10` às `05:05:37` locais dá `2026-07-10T04:05:37Z`. Ambos com desvio zero e data civil igual à de serviço. | `getDayVariant` |
+| Lacuna de março | AC-11, FD-02/DD-04. Em `2026-03-29`, com desvio zero, `01:20:15` avança para `02:20:15` e dá `2026-03-29T01:20:15Z`. Data civil `2026-03-29`. | `resolvePassageTime` |
+| Repetição de outubro | AC-12, FD-02/DD-04. Em `2026-10-25`, com desvio zero, a primeira ocorrência de `01:20:15` dá `2026-10-25T00:20:15Z`. Data civil `2026-10-25`. | `resolvePassageTime` |
+| Horas estendidas | AC-18, FD-01/02. As horas `24:00:20`, `24:25:00` e `25:29:28` dão `00:00:20`, `00:25:00` e `01:29:28`, todas com desvio 1. Serviço `2026-07-10` (`weekday`), data civil `2026-07-11`, instantes `2026-07-10T23:00:20Z`, `2026-07-10T23:25:00Z` e `2026-07-11T00:29:28Z`, respetivamente. | `splitExtendedTime` |
+| Intervalos civis em Lisboa | FD-03/DD-04, suporte a AC-18. `[2026-07-09T23:00:00Z, 2026-07-10T23:00:00Z)` (24 h), `[2026-03-29T00:00:00Z, 2026-03-29T23:00:00Z)` (23 h) e `[2026-10-24T23:00:00Z, 2026-10-26T00:00:00Z)` (25 h). Em cada caso verifica a inclusão da abertura e do último segundo e a exclusão do segundo anterior à abertura e da meia-noite final. | `getCivilDayBounds` |
+| Independência de `TZ` | DD-04, suporte a AC-03/11/12/18. As conversões de inverno, verão, março, outubro e da passagem `24:00:20` devem devolver os mesmos valores literais em `UTC`, `America/New_York` e `Asia/Tokyo`. | `resolvePassageTime` |
+
+### Execução
+
+Node `24.14.0`, Windows PowerShell, branch `test/net-calendar` sobre `7cbd7ec`. Nos comandos com `tsx`, a execução final decorreu fora da sandbox porque o seu arranque usa `os.userInfo()`.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| Define `$env:NET_CALENDAR_RED = '1'` e executa `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts` | Exit 1. Sete testes, sete `ERR_ASSERTION`, zero sucessos, zero `todo`, zero ignorados. |
+| Remove a variável com `Remove-Item Env:NET_CALENDAR_RED -ErrorAction SilentlyContinue` e executa `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts` | Exit 0. Sete testes executados com as mesmas asserções pendentes, sete `todo`, zero sucessos, zero falhas contabilizadas, zero ignorados. |
+| `npm.cmd run typecheck --workspace backend/core-api` | Exit 0 após correção da tipagem do auxiliar de teste e reposição das dependências do lockfile. |
+| `npx.cmd eslint backend/core-api/src/modules/network/network-calendar.ts backend/core-api/src/modules/network/network-calendar.test.ts` | Exit 0. |
+| `npm.cmd ci --offline --no-audit --no-fund` | Exit 0. Reposição das dependências declaradas, sem alterações ao manifesto ou lockfile. |
+| `git diff --check` e leitura do CSV com `TextFieldParser` | Exit 0. CSV com 117 sessões, 18 colunas, IDs únicos, registos anteriores preservados byte a byte e `effort_min` vazio na nova sessão. |
+
+Em cada falha Red esperava-se uma função e observou-se `undefined` para a operação indicada na matriz. Os três processos do teste de `TZ` confirmaram o respetivo fuso predefinido pelo `Intl`, importaram o módulo real e terminaram com exit 0. A asserção no processo principal encontrou `resolvePassageTime` ausente. As restantes comparações temporais estão escritas e serão atingidas na NET-05, incluindo a execução real em cada subprocesso. O Red prova a ausência das operações. A correção dos resultados temporais e a execução em Linux continuam por verificar.
+
+As primeiras chamadas a `npx` e `npm` pelos ficheiros `.ps1` foram bloqueadas pela política de execução do PowerShell, sem executar as ferramentas. As chamadas iniciais a `npx.cmd tsx` na sandbox terminaram com exit 1 por `uv_os_get_passwd returned ENOMEM`. A primeira chamada a `npm.cmd run typecheck --workspace backend/core-api` terminou com exit 2, por `TS2322` no auxiliar de teste e `TS2307` no suporte existente de DIS (instalação local com AJV 6 onde era exigido AJV 8). Estes resultados ficam fora da evidência Red.
+
+### Aceitação integrada pendente
+
+- **NET-10/11, HTTP com PostgreSQL.** Provar os `200`, as duas viagens U1 e a origem dos horários em cada variante e no feriado (AC-02/03), e o resultado por linha e paragem na madrugada (AC-18). AC-11/12 ainda requerem verificar os instantes nas viagens concretas com fixtures de transição.
+- **NET-17/18, serviço e repositório com PostgreSQL.** Provar a janela de materialização aplicada à data de serviço e o cenário misto de passagens persistidas e projetadas sem duplicação (AC-18).
+- **OQ-11.** A passagem de `01:50` local para `01:50Z`, seguida de `02:10` local para `01:10Z` em 29 de março, continua pendente como prova integrada. A equipa ainda tem de confirmar a proposta de manter a ordem por posição. As conversões individuais seguem DV-11.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02) e `S-20261211-D04` (registo da decisão de encerramento da NET-03). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03) e `S-20261211-D05` (calendário Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
