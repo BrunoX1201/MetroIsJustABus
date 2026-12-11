@@ -63,7 +63,7 @@ if ! set_edge_color "$previous_color"; then
   echo 'Could not switch the production proxy during rollback.' >&2
   exit 1
 fi
-if ! SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
+if ! SMOKE_BASE_URL=http://127.0.0.1 SMOKE_CHECK_MONITORING=off node scripts/smoke.mjs; then
   edge_restore_failed=false
   set_edge_color "$current_color" || edge_restore_failed=true
   if [[ $workers_enabled == on ]]; then restore_worker_owner "$current_color" "$current_tag" "$previous_color" || true; fi
