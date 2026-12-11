@@ -98,6 +98,10 @@ Diretório de trabalho e pré-requisitos: raiz do repositório (`MetroIsJustABus
 
 Foi implementada a rota `POST /v1/validations` no `validation-service`, com autenticação `staff`, validação estrita do pedido, registo técnico idempotente em `metro_validation` e uma única chamada HTTP limitada por `CORE_TIMEOUT_MS` ao Core. Os testes de aceitação AC-01, AC-06, AC-07, AC-14, AC-16, AC-17, AC-21 e AC-22 foram ativados sem alterar asserções. Os cenários AC-10/11 de falha/recuperação e o contrato vivo AC-18 permanecem para VAL-08/09. A execução com PostgreSQL real e o CI do PR desta tarefa ainda estão pendentes nesta fase; o Docker local não estava disponível.
 
+### TASK-VAL-08 — falha e recuperação NFR-2
+
+Foram ativados sem alterar asserções os testes AC-10 (uma tentativa HTTP limitada a 3 s, resposta `503` com `Retry-After` em até 3,5 s e recuperação sem reinício) e AC-11 (resposta perdida depois do commit e repetição idempotente com a mesma chave). A execução com PostgreSQL real no CI deste PR irá registar os tempos e o resultado; o Docker local não estava disponível.
+
 ## Uso de IA e decisões humanas
 
 - **Ferramenta/modelo e instrução representativa:** Antigravity / Gemini 4 Neon (High). Instrução: ler specs de `ticket-validation`, `AGENTS.md`, `conventions.md` e testes existentes; propor os testes de `TASK-VAL-04` (um teste por AC, PostgreSQL real, `Ajv2020` com formatos `uuid`/`date-time` manuais) e parar para aprovação antes de escrever, executar a vermelho e criar `validation.md`.

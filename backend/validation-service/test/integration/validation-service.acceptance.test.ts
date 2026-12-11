@@ -34,16 +34,8 @@ import {
   type ValidationServiceHarness,
 } from '../support/validations.js';
 
-const red = process.env.VAL_RED === '1';
-
-const pendingUntil: Record<string, string | undefined> = {
-  'AC-10': 'TASK-VAL-07/08',
-  'AC-11': 'TASK-VAL-07/08',
-};
-
-function options(ac: string) {
-  const task = pendingUntil[ac];
-  return { skip, todo: !red && task ? `pending ${task}` : false };
+function options(_ac: string) {
+  return { skip };
 }
 
 let h: ValidationServiceHarness;
