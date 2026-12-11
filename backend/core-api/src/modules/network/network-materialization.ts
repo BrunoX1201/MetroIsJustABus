@@ -12,28 +12,34 @@ type Passage = {
   passageLocalDate: string;
 };
 
-type Plan = {
+export type NetworkPlan = {
   id: string | null;
   tripId: string | null;
   materialized: boolean;
   scheduleId: string;
   serviceDate: string;
   lineId: string;
+  direction: 'P-S' | 'S-P';
+  finalDestination: string;
   departureAt: string;
   stopTimes: Passage[];
 };
 
 function makePlan(
   id: string | null,
-  { scheduleId, serviceDate, lineId }: Pick<Plan, 'scheduleId' | 'serviceDate' | 'lineId'>,
+  { scheduleId, serviceDate, lineId, direction, finalDestination }:
+    Pick<NetworkPlan, 'scheduleId' | 'serviceDate' | 'lineId' | 'direction' | 'finalDestination'>,
   stopTimes: Passage[],
-): Plan {
+): NetworkPlan {
   const first = stopTimes[0];
   if (!first) throw new Error('Network plan has no passages');
-  return { id, tripId: id, materialized: id !== null, scheduleId, serviceDate, lineId, departureAt: first.plannedAt, stopTimes };
+  return {
+    id, tripId: id, materialized: id !== null, scheduleId, serviceDate, lineId,
+    direction, finalDestination, departureAt: first.plannedAt, stopTimes,
+  };
 }
 
-function fromPersisted(row: Awaited<ReturnType<typeof findPersistedPlan>> | undefined): Plan | null {
+function fromPersisted(row: Awaited<ReturnType<typeof findPersistedPlan>> | undefined): NetworkPlan | null {
   if (!row) return null;
   if (!row.tripVersionId) throw new Error('Network occurrence has no current revision');
   return makePlan(row.id, row, row.stopTimes.map(({ position, stopId, plannedAt }) => {
@@ -48,7 +54,7 @@ function fromPersisted(row: Awaited<ReturnType<typeof findPersistedPlan>> | unde
 function predict(
   schedule: NonNullable<Awaited<ReturnType<typeof findPublishedSchedule>>>,
   serviceDate: string,
-): Plan {
+): NetworkPlan {
   const stopTimes = schedule.stopTimes.map(({ position, stopId, localTime, dayOffset }) => ({
     position, stopId, ...resolvePassageTime(serviceDate, localTime, dayOffset),
   }));
@@ -56,39 +62,47 @@ function predict(
 }
 
 export function createNetworkMaterialization({ pool, now }: { pool: Pool; now: () => Date }) {
-  async function resolvePlan(scheduleId: string, serviceDate: string): Promise<Plan | null> {
+  async function resolvePlan(
+    scheduleId: string, serviceDate: string, includes: (plan: NetworkPlan) => boolean = () => true,
+  ): Promise<NetworkPlan | null> {
     const today = getLisbonCivilDate(now());
     const key = { scheduleId, serviceDate };
     const existing = fromPersisted(await findPersistedPlan(pool, key));
-    if (existing) return existing;
+    if (existing) return includes(existing) ? existing : null;
 
     const variant = getDayVariant(serviceDate);
+    async function readApplicablePlan(db: Parameters<typeof findPublishedSchedule>[0]) {
+      const schedule = await findPublishedSchedule(db, key, variant);
+      if (!schedule) return null;
+      const plan = predict(schedule, serviceDate);
+      return includes(plan) ? { schedule, plan } : null;
+    }
+
     if (serviceDate < addCivilDays(today, -1) || serviceDate > addCivilDays(today, 30)) {
-      const schedule = await findPublishedSchedule(pool, key, variant);
-      return schedule ? predict(schedule, serviceDate) : null;
+      return (await readApplicablePlan(pool))?.plan ?? null;
     }
 
     return withMaterializationTransaction(pool, async (tx) => {
       await lockNetworkSchedule(tx, scheduleId);
       // A new statement takes its snapshot after any preceding writer has committed.
       const committed = fromPersisted(await findPersistedPlan(tx, key));
-      if (committed) return committed;
+      if (committed) return includes(committed) ? committed : null;
 
-      const schedule = await findPublishedSchedule(tx, key, variant);
-      if (!schedule) return null;
-      const prediction = predict(schedule, serviceDate);
-      const tripId = await insertInitialPlan(tx, schedule, serviceDate, prediction.stopTimes);
-      if (tripId) return makePlan(tripId, prediction, prediction.stopTimes);
+      const applicable = await readApplicablePlan(tx);
+      if (!applicable) return null;
+      const { schedule, plan } = applicable;
+      const tripId = await insertInitialPlan(tx, schedule, serviceDate, plan.stopTimes);
+      if (tripId) return makePlan(tripId, plan, plan.stopTimes);
 
       const winner = fromPersisted(await findPersistedPlan(tx, key));
       if (!winner) throw new Error('Conflicting network occurrence could not be read');
-      return winner;
+      return includes(winner) ? winner : null;
     });
   }
 
   return {
     resolvePlan,
-    async readPersistedPlan(tripId: string): Promise<Plan | null> {
+    async readPersistedPlan(tripId: string): Promise<NetworkPlan | null> {
       return fromPersisted(await findPersistedPlan(pool, { tripId }));
     },
     async requireConcreteOccurrence(scheduleId: string, serviceDate: string): Promise<string> {
