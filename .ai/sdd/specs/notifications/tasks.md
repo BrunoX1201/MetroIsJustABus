@@ -21,6 +21,7 @@ Regras para quem executa, humano ou agente (princípios 18 a 23): uma tarefa por
 | REQ-NOT-08 | TASK-NOT-10 | TASK-NOT-05 (AC-15, AC-23) |
 | REQ-NOT-09 | TASK-NOT-11 | TASK-NOT-13 (AC-16) |
 | REQ-NOT-10 | TASK-NOT-12 | TASK-NOT-13 (AC-17) |
+| REQ-NOT-11 | TASK-NOT-16 | TASK-NOT-16 (AC-28, AC-29) |
 
 ## Ordem e dependências
 
@@ -52,6 +53,7 @@ NOT-12 depende também de NOT-06 e NOT-07 (as rotas que a página "Alertas" usa)
 | TASK-NOT-13 | **Teste de sistema NFR-1** (`scripts/e2e/notifications-nfr1.mjs`, AC-16, contando pela caixa) e verificação manual da parte web de AC-16 e de AC-17. | REQ-NOT-09, 10; AC-16, AC-17 | `scripts/e2e/` | NOT-10, NOT-11; `disruptions` (registo e *relay*); `ticket-validation` (validação); P-4 | O script passa em dev, com o comando e o resultado registados em `validation.md`. |
 | TASK-NOT-14 | **Evidência (PL7):** `validation.md`. | Todos | `.ai/sdd/specs/notifications/validation.md` | Contínua | Todos os "Pass" correspondem a comandos executados. |
 | TASK-NOT-15 | *(Could)* Marcar como lida; email (Mailpit); aviso "Já não é afetado" a quem só está em `previousAffected` numa alteração (FD-06; precisa de votação da equipa, princípio 22). | DV-08 (extra); FD-06 | — | NOT-10 | Só se sobrar tempo. |
+| TASK-NOT-16 | **`/worker-health` e drenagem do consumidor** (ADR-0014): `isReady()`, rota no `createApp`, interrupção da espera de nova tentativa no `stop()` do `consume()`, limite de 30 s no `index.ts`. O bloqueio no Nginx e no *smoke* entra depois do #67. | REQ-NOT-11; AC-28, AC-29; DD-08 | `modules/disruption-events`, `app.ts`, `index.ts`, `@metro/shared/events` | NOT-09 | AC-28 e AC-29 passam; o *healthcheck* do `notification-worker` (#65) passa num ensaio. |
 
 ## Tarefas bloqueadas ou condicionadas
 

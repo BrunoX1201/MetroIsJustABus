@@ -29,7 +29,7 @@ for (const [url, service] of endpoints) {
 }
 
 if (process.env.SMOKE_CHECK_MONITORING !== 'off') {
-  for (const path of ['/api/metrics', '/api/ready/', '/api/notifications/METRICS', '/api/notifications/ready/', '/api/validation/metrics', '/api/validation/ready/']) {
+  for (const path of ['/api/metrics', '/api/ready/', '/api/notifications/METRICS', '/api/notifications/ready/', '/api/validation/metrics', '/api/validation/ready/', '/api/worker-health', '/api/notifications/WORKER-HEALTH/']) {
     const url = `${frontendBaseUrl}${path}`;
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (response.status !== 404) throw new Error(`${url} exposed monitoring with HTTP ${response.status}`);

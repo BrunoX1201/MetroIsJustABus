@@ -111,6 +111,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/Readiness'
               example: {status: not_ready, service: core-api, dependencies: [postgres]}
+  /worker-health:
+    get:
+      tags: [observability]
+      operationId: getCoreWorkerHealth
+      summary: Internal background-worker health (ADR-0014)
+      description: |
+        Docker-network access only, like `/ready`; used by the healthcheck of the `core-worker` worker
+        container. `200` only when the outbox relay has an open RabbitMQ channel and its last cycle ended without error; `503` otherwise and always with `WORKERS=off`
+        (disruptions REQ-DIS-17, DD-15). `/health` remains a separate liveness check.
+      servers:
+        - url: /
+          description: Direct Docker-network access only.
+      security: []
+      responses:
+        '200':
+          description: The background workers are ready.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerHealth'
+              example: {status: ok}
+        '503':
+          description: Workers off (`workers_off`) or not ready yet (`not_ready`).
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerHealth'
+              example: {status: not_ready}
   /v1/ticket-types:
     get:
       tags: [tickets]
@@ -1721,6 +1755,14 @@ components:
                 instance: /api/v1/disruptions
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
+    WorkerHealth:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, not_ready, workers_off]
     Readiness:
       type: object
       required: [status, service]

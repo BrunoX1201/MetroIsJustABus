@@ -61,3 +61,39 @@ for (const authCase of authCases) {
     if (authCase.value) assert.ok(!output.includes(authCase.value), 'the message must not contain the value');
   });
 }
+
+// AC-39 (REQ-DIS-17, DD-15; ADR-0014): with WORKERS=on, SIGTERM stops the relay and ends the process in under 30 s.
+test('should exit with code 0 within 30 s on SIGTERM while the relay waits to reconnect (AC-39)', async () => {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PORT: '39502',
+    HOST: '127.0.0.1',
+    DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+    AUTH_JWT_SECRET: SECRET,
+    SERVICE_TOKEN: SERVICE,
+    WORKERS: 'on',
+    RABBITMQ_URL: 'amqp://u:p@127.0.0.1:1',
+  };
+  const child = spawn(process.execPath, ['--import', 'tsx', '--conditions=development', entry], { env });
+  let output = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
+  const listening = new Promise<void>((resolve) =>
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      output += chunk;
+      if (output.includes('listening')) resolve();
+    }),
+  );
+  const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
+  const kill = setTimeout(() => child.kill('SIGKILL'), 40_000);
+
+  await Promise.race([listening, closed]);
+  assert.equal(child.exitCode, null, `core-api did not start: ${output}`);
+  const signalled = Date.now();
+  child.kill('SIGTERM');
+  const exitCode = await closed;
+  clearTimeout(kill);
+
+  assert.equal(exitCode, 0, output);
+  assert.ok(Date.now() - signalled < 30_000, `took ${Date.now() - signalled} ms`);
+  assert.doesNotMatch(output, /\n\s+at /, 'no stack trace');
+});
