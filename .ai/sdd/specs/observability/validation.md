@@ -59,3 +59,41 @@ done
 ```
 
 Os nomes seguem `deploy/prod/app.compose.yaml`; o comando acima é um roteiro, não um resultado de teste.
+
+
+## TASK-OBS-05 — propagação da correlação na perturbação (11/12/2026)
+
+A branch `feat/obs05-disruption-trace-20261211` substitui a
+identificação provisória da operação por `currentTraceId()` na criação
+dos eventos de perturbação, com fallback para o identificador da operação
+em chamadas ao serviço sem contexto HTTP. O `eventId` e as regras de
+idempotência são preservados. O relay regista `eventId` e
+`correlationId` na publicação confirmada pelo RabbitMQ (e na falha).
+O consumidor de notificações já regista `correlationId`.
+
+O novo teste
+`backend/core-api/test/integration/disruption-trace.integration.test.ts`
+verifica que o `X-Trace-Id` devolvido na resposta coincide com o
+`correlationId` efetivamente persistido no outbox.
+
+**Verificação:** teste criado e submetido para execução no CI com
+PostgreSQL real; não executado localmente pelo agente (sem checkout /
+serviços). Não houve inspeção de logs reais do relay/consumidor em
+produção. O AC-11 integrado e os cenários AC-03/08 dependentes do
+validador continuam por demonstrar. Esta alteração é **parcial de
+OBS-05**, não valida por si só todo o requisito NFR-6.
+
+### AC-10 — compra rastreável sem dados pessoais
+
+Foi acrescentado um registo de resultado de compra ao `ticketsRouter`
+(`Ticket purchase completed`, código estável `issued`/`replayed`).
+O logger `@metro/shared/observability` reutiliza o `traceId` do
+contexto do pedido e **não regista** token, passageiro, chave idempotente
+ou identificadores dos bilhetes. O teste
+`disruption-trace.integration.test.ts` usa um passageiro de teste
+com PostgreSQL e verifica, numa compra HTTP real, a correspondência
+entre `X-Trace-Id` e a mensagem de conclusão, bem como a ausência
+de dados pessoais.
+
+O teste foi escrito antes da alteração em `tickets.routes.ts`.
+**Prova Red real:** [CI 48828873173](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48828873173), sobre `0349d180`, executou `npm test` com a nova asserção **antes** do logger de resultado; falhou por `AssertionError: The business result must be correlated to the HTTP response trace`, tal como esperado. **Prova Green real:** [CI 48828915908](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48828915908), sobre `e9e288eb`, concluiu `source-checks` com sucesso, incluindo `npm test`, `lint`, `typecheck` e `build`. A revisão da PR deve confirmar também `container-smoke`. Não foi feita observação de logs da VM nesta sessão.
