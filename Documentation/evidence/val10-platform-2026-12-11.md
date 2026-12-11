@@ -7,9 +7,9 @@
 - `frontend/nginx.conf`: rota `/api/validation/` para o upstream do `validation-service`, removendo esse prefixo; `404` explícito para `/api/v1/internal` e respetiva árvore (com e sem barra, sem distinção entre maiúsculas e minúsculas). O bloqueio existente de `/api/validation/metrics`, `/ready` e `/worker-health` permanece prioritário.
 - `frontend/Dockerfile`: variável `VALIDATION_UPSTREAM` com valor por defeito apenas para o ambiente Compose local.
 - `frontend/vite.config.ts`: proxy de desenvolvimento `/api/validation` → `127.0.0.1:3002`, antes de `/api`.
-- `compose.yaml`: `DATABASE_URL` específica de `metro_validation`, `CORE_API_URL`, `CORE_TIMEOUT_MS=3000`, `AUTH_JWT_SECRET`, `SERVICE_TOKEN`, `MIGRATE_ON_START=true`; dependências de PostgreSQL/Core e frontend dependente da saúde da validação.
+- `compose.yaml`: `DATABASE_URL` específica de `metro_validation`, `CORE_API_URL`, `CORE_TIMEOUT_MS=3000`, `AUTH_JWT_SECRET`, `SERVICE_TOKEN` (Compose `${VAR:-}`, conservando a validação obrigatória no arranque, P-1), `MIGRATE_ON_START=true`; dependências de PostgreSQL/Core e frontend dependente da saúde da validação.
 - `deploy/prod/app.compose.yaml`: upstream de validação ligado à mesma cor `blue/green` do frontend e Core.
-- `scripts/smoke.mjs`: verifica `/api/validation/health` pelo proxy e confirma `404` nas rotas internas do Core.
+- `scripts/smoke.mjs`: verifica `/api/validation/health` pelo proxy e confirma `404` nas rotas internas do Core; ambas as verificações estão sujeitas a `SMOKE_CHECK_VALIDATION` para permitir o rollback de imagens anteriores.
 - `scripts/rollback-production.sh`: o smoke de rollback tolera a imagem anterior que ainda não conhece o novo proxy (`SMOKE_CHECK_VALIDATION=off` apenas nesse ensaio). A validação normal do deployment novo continua ativa.
 
 ## Dependências pendentes de implementação e verificação

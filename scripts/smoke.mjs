@@ -31,12 +31,15 @@ for (const [url, service] of endpoints) {
   console.log(`${service}: ${url} OK`);
 }
 
-// Reject internal operations at the public proxy, regardless of path case or trailing slash.
-for (const path of ['/api/v1/internal', '/api/v1/internal/', '/api/v1/internal/validations', '/api/v1/INTERNAL/validations']) {
-  const url = `${frontendBaseUrl}${path}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-  if (response.status !== 404) throw new Error(`${url} exposed a private Core route with HTTP ${response.status}`);
-  console.log(`internal route blocked: ${url}`);
+// The previous deployment image may not block these paths. During rollback,
+// SMOKE_CHECK_VALIDATION=off skips only the new proxy/internal-route assertions.
+if (process.env.SMOKE_CHECK_VALIDATION !== 'off') {
+  for (const path of ['/api/v1/internal', '/api/v1/internal/', '/api/v1/internal/validations', '/api/v1/INTERNAL/validations']) {
+    const url = `${frontendBaseUrl}${path}`;
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (response.status !== 404) throw new Error(`${url} exposed a private Core route with HTTP ${response.status}`);
+    console.log(`internal route blocked: ${url}`);
+  }
 }
 
 if (process.env.SMOKE_CHECK_MONITORING !== 'off') {

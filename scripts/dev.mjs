@@ -1,8 +1,15 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { ensureDevelopmentSecrets } from './dev-secrets.mjs';
 
-// AUTH_JWT_SECRET and SERVICE_TOKEN have no default (principle 17): read them from .env when it exists.
+// Development only. Read explicit secrets from .env if present, otherwise generate
+// unique ephemeral secrets in memory, shared by every child of this dev session.
+// Never persist or print their values; production remains strict about secrets.
 if (existsSync('.env')) process.loadEnvFile('.env');
+const generatedSecrets = ensureDevelopmentSecrets(process.env);
+if (generatedSecrets.length > 0) {
+  console.log(`Generated ephemeral development secrets for: ${generatedSecrets.join(', ')} (not saved)`);
+}
 
 const workspaces = [
   'frontend',
