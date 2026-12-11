@@ -720,6 +720,54 @@ As viagens, as passagens e a página da viagem estão escritas contra o contrato
 
 **Por fazer:** DIS-12/15 e DIS AC-26: o detalhe da viagem devolve sempre `effectiveView.status = scheduled` (`network-plans.service.ts`), porque o `effectiveFor()` ainda não está ligado (NET-20). A apresentação do atraso e das paragens não servidas está coberta pelos testes da NET-12 com respostas simuladas, mas não foi verificada de ponta a ponta. Não verificado: `npm run dev` completo e serviço de notificações.
 
+## TASK-NET-14 — Vista efetiva Red
+
+Sessão **S-20261211-D30**, branch `test/net-effective-view`, base `00d1343`. David aprovou a matriz A–L antes da escrita e execução. A suite usa o Core e o `NetworkReader` reais, o seed operacional, o endpoint DIS autenticado com conta de teste `staff` e chaves de idempotência para o registo e fim, e consultas NET sem token. Cada caso usa um esquema isolado migrado e relógio controlado. Nos casos B–J a fixture é confirmada por uma chamada independente a `disruptionsService.effectiveFor` sobre o plano real. A asserção seguinte compara o HTTP com a expectativa explícita do caso.
+
+| Caso | Rastreabilidade | Resultado observado |
+|---|---|---|
+| A · Plano sem perturbação | NET AC-10; controlo DIS AC-13 | Passou. Detalhe concreto preservado, `scheduled` e sem `expectedAt`. |
+| B · Atraso concreto | NET AC-10; DIS AC-13 | Falhou. Identidade e plano preservados, vista HTTP `scheduled` em lugar de `delayed` com 10 min. |
+| C · Equivalência dos detalhes | NET AC-10/21; DIS AC-13 | Falhou. Os dois detalhes devolveram o mesmo plano e a mesma vista base. Para a ocorrência afetada esperava-se `delayed` com 10 min. |
+| D · Previsão afetada | NET AC-21; DIS AC-13 | Falhou. A previsão manteve ambos os IDs nulos, sem tentativa de escrita concreta. A vista ficou `scheduled` em lugar de `delayed`. |
+| E · Atraso máximo | NET AC-10; DIS AC-14 | Falhou. Para atrasos de 5 e 15 min, a vista HTTP ficou `scheduled` em lugar de `delayed` com 15 min. |
+| F · Precedência | NET AC-10/21; DIS AC-15/16 | Falhou. As duas leituras HTTP devolveram `scheduled`, quando se esperava `diverted` antes do cancelamento e `cancelled` depois. |
+| G · Percurso por ocorrência | NET AC-21; parte HTTP de DIS AC-16/34/37 | Falhou. Para o mesmo `scheduleId` com partidas de 10/7 e 13/7 dentro do intervalo, a DIS confirma o desvio histórico em Portagem e a ausência desse efeito no percurso encurtado. Um segundo desvio confirma a interseção do percurso encurtado com Casa do Sal. Os detalhes HTTP afetados continuaram `scheduled`. |
+| H · Fim entre partidas | NET AC-10; DIS AC-19 | Falhou. O endpoint DIS terminou o atraso às 12:00Z de 11/7, entre as partidas de 10/7 e 13/7, e devolveu a versão seguinte. A segunda viagem passou como `scheduled`. O HTTP da primeira perdeu o atraso histórico que a função DIS ainda calculava. |
+| I · Limites e fim aberto | NET AC-21; DIS AC-17/18 e FD-04 | Falhou. O fim exclusivo deu `scheduled`, como esperado. As duas leituras afetadas, no início inclusivo e no intervalo aberto, deram `scheduled` em lugar de `delayed` e `diverted`. |
+| J · Mesmo horário, datas distintas | NET AC-21; parte HTTP de DIS AC-36 | Falhou. A data fora do intervalo ficou `scheduled`. A data afetada continuou `scheduled` nas duas leituras em lugar de `delayed`. |
+| K · Problem Details | NET AC-06/13; OpenAPI | Passou. Ambos os detalhes verificaram os `400` e `404` aplicáveis e os `500`/`503` injetados em PostgreSQL, com `Retry-After` no `503` e sem detalhes internos. |
+| L · Escritas | NET AC-16/21; DIS FD-09; ADR-0015 | Passou. A primeira leitura elegível fez uma instrução de escrita por tabela concreta e criou uma viagem, uma revisão e 15 passagens. As releituras e a previsão não escreveram. Triggers e snapshots confirmaram a ausência de escritas adicionais nas tabelas auditadas do catálogo, DIS, auditoria e outbox. |
+
+Em Windows com PostgreSQL nativo 17.2, `initdb.exe` e `pg_ctl.exe` criaram uma instância com porta livre e escuta em `127.0.0.1` para cada execução. `psql.exe` confirmou `net14_disposable|17.2|127.0.0.1`. O URL de teste foi limitado ao processo e os clusters foram parados e removidos.
+
+- `npx.cmd tsx --test backend/core-api/test/integration/network-disruptions.test.ts`: as duas execuções terminaram com exit 1. Na execução final, **12 executados, 3 aprovados, 9 falhas funcionais, 0 ignorados, 0 cancelados e 0 todo**. As nove falhas foram `ERR_ASSERTION` na vista HTTP, depois de confirmados os efeitos pela função DIS. Não houve falhas de infraestrutura, autenticação ou preparação dos dados. As asserções de `expectedAt` dos detalhes afetados ficam por alcançar até a vista HTTP correta passar a comparação.
+- `npm.cmd run lint`: a primeira tentativa identificou uma variável de desestruturação não utilizada no teste. Corrigida sem alterar a expectativa. A repetição, `npm.cmd run typecheck` e `git diff --check` passaram. O ficheiro novo foi também verificado diretamente quanto a espaços.
+
+G instala a segunda versão publicada com uma fixture SQL, seguindo a técnica já usada em NET-10. Esta prova HTTP não substitui a publicação STF transacional nem a prova da sua corrida com a materialização. O agregado `affected.tripIds`, a rejeição do UUID concreto como alvo e a preservação do evento já gravado continuam nas provas DIS AC-34/36/37. Ficam pendentes a ligação NET-20/DIS-12, a prova no browser DIS-15/16 e AC-26, a publicação integrada STF e a salvaguarda OQ-9. REQ-DIS-16 mantém-se Should, fora desta suite.
+
+## TASK-NET-20 — Vista efetiva Green no HTTP
+
+Sessão **S-20261211-D31**, branch `test/net-effective-view`, base `00d1343`. David aprovou os resultados Red de D30 antes da implementação. A comparação no início confirmou `origin/main` na mesma base e o PR recente #108 de Miguel limitado a evidência; não havia sobreposição na implementação. A suite Red e a evidência individual D30 foram preservadas.
+
+Ambos os detalhes chamam `disruptionsService.effectiveFor` com a identidade, partida e paragens ordenadas do plano aplicável. A resposta é obtida pela chave `scheduleId|serviceDate`. Apenas `delayed` acrescenta `expectedAt` ao segundo em UTC. Identidade, percurso, ordem e `plannedAt` são preservados. Os erros de persistência propagam-se pelo tratamento HTTP existente. A ligação não altera as listas, a materialização, os UUIDs de referência ou as regras DIS.
+
+| Verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-disruptions.test.ts` | 12 aprovados, 0 falhas, 0 ignorados, exit 0. Os 9 casos que falharam em D30 passaram e os 3 controlos mantiveram-se verdes. |
+| `npx.cmd tsx --test backend/core-api/test/integration/network-plans.test.ts` | 13 aprovados, 0 falhas, 0 ignorados, exit 0. |
+| `npx.cmd tsx --conditions=development --test` com as suites `network-*.test.ts`, `core-api-network`, `seed-network.integration`, `network-calendar`, `disruptions.*.test.ts` e `effective-view` | 153 aprovados, 0 falhas, 1 ignorado por OQ-11, exit 0. |
+| `npx.cmd tsx --conditions=development --test` com `disruption-events.contract.test.ts`, `disruption-trace.integration.test.ts` e `outbox.relay.test.ts` | 4 aprovados, 0 falhas, 4 ignorados por ausência de `TEST_AMQP_URL`, exit 0. |
+| `npx.cmd tsx --test frontend/test/network-navigation.test.ts` | 12 aprovados, 0 falhas, 0 ignorados, exit 0. A primeira tentativa no sandbox Windows falhou ao iniciar o `tsx` (`uv_os_get_passwd: ENOMEM`). A repetição fora do sandbox passou sem alterar os testes. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check` | Exit 0. |
+
+As suites Core usaram PostgreSQL 17.2 descartável em loopback, base `net20_disposable`, migrações e esquemas isolados. Os clusters foram encerrados e removidos.
+
+- **NET-20/DIS-12:** integração e prova HTTP locais. Os casos B–J confirmam os efeitos esperados. L verifica as escritas legítimas da primeira materialização e a ausência de escritas adicionais. K verifica a preservação de Problem Details.
+- **DIS-15/16 e AC-26:** a renderização dos campos já está coberta pelos testes do frontend #106. A prova conjunta em browser com o Core enriquecido continua pendente.
+- **Publicação STF integrada:** continua pendente. G usa uma versão preparada por fixture e valida o percurso aplicável pelo detalhe HTTP.
+- **OQ-9:** salvaguarda de intervalos longos ou abertos pendente. Os efeitos nas listas permanecem na extensão Should REQ-DIS-16.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).

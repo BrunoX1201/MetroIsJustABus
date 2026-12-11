@@ -1,10 +1,9 @@
 import type { Pool } from 'pg';
+import { disruptionsService } from '../disruptions/disruptions.service.js';
 import { getCivilDayBounds } from './network-calendar.js';
 import { createNetworkMaterialization, type NetworkPlan } from './network-materialization.js';
 import { listLinePlanKeys, listStopPlanKeys } from './network-plans.repository.js';
 import { networkReader } from './network.reader.js';
-
-const effectiveView = { status: 'scheduled', delayMinutes: null, notServedStopIds: [], applied: [] } as const;
 
 export function createNetworkPlansService(pool: Pool, now: () => Date) {
   async function resolveCollection(
@@ -24,6 +23,31 @@ export function createNetworkPlansService(pool: Pool, now: () => Date) {
   }
 
   const materialization = createNetworkMaterialization({ pool, now });
+
+  async function withEffectiveView(plan: NetworkPlan | null) {
+    if (!plan) return null;
+
+    const { scheduleId, tripId, lineId, serviceDate, departureAt, stopTimes } = plan;
+    const views = await disruptionsService.effectiveFor(pool, [{
+      scheduleId, tripId, lineId, serviceDate, departureAt,
+      stopIds: stopTimes.map(({ stopId }) => stopId),
+    }]);
+    const effectiveView = views.get(`${scheduleId}|${serviceDate}`);
+    if (!effectiveView) throw new Error('Missing effective view for an applicable network plan');
+    if (effectiveView.status !== 'delayed') return { ...plan, effectiveView };
+
+    const { delayMinutes } = effectiveView;
+    if (delayMinutes === null) throw new Error('Delayed effective view has no delay');
+    return {
+      ...plan,
+      effectiveView,
+      stopTimes: stopTimes.map((passage) => ({
+        ...passage,
+        expectedAt: new Date(Date.parse(passage.plannedAt) + delayMinutes * 60_000).toISOString().replace('.000Z', 'Z'),
+      })),
+    };
+  }
+
   return {
     async listLineTrips(lineId: string, serviceDate: string) {
       if ((await networkReader.findLines(pool, [lineId])).length === 0) return null;
@@ -47,13 +71,11 @@ export function createNetworkPlansService(pool: Pool, now: () => Date) {
     },
 
     async getTrip(tripId: string) {
-      const plan = await materialization.readPersistedPlan(tripId);
-      return plan && { ...plan, effectiveView };
+      return withEffectiveView(await materialization.readPersistedPlan(tripId));
     },
 
     async getScheduleOccurrence(scheduleId: string, serviceDate: string) {
-      const plan = await materialization.resolvePlan(scheduleId, serviceDate);
-      return plan && { ...plan, effectiveView };
+      return withEffectiveView(await materialization.resolvePlan(scheduleId, serviceDate));
     },
   };
 }
