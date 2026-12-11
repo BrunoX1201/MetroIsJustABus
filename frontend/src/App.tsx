@@ -4,12 +4,13 @@ import { LoginPage } from './auth/LoginPage.tsx';
 import { RegisterPage } from './auth/RegisterPage.tsx';
 import { TicketsView } from './tickets/TicketsView.tsx';
 import { DisruptionsView } from './disruptions/DisruptionsView.tsx';
+import { ValidatorPage } from './validator/ValidatorPage.tsx';
 import { AlertsView, NetworkLineAlerts } from './notifications/AlertsView.tsx';
 import { NetworkView, ServiceNotices, useLoad } from './network/NetworkView.tsx';
 import type { Line, Stop } from './network/networkApi.ts';
 import type { Disruption } from './disruptions/disruptionsApi.ts';
 
-type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas' | 'perturbacoes';
+type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas' | 'perturbacoes' | 'validador';
 type ConnectionState = 'a verificar' | 'ligado' | 'indisponível';
 const buildSha = import.meta.env.VITE_COMMIT_SHA || 'dev';
 
@@ -19,7 +20,10 @@ const menu: { id: View; title: string; icon: string }[] = [
   { id: 'bilhetes', title: 'Bilhetes', icon: '▤' },
   { id: 'alertas', title: 'Alertas', icon: '◉' },
 ];
-const staffMenu = [{ id: 'perturbacoes' as const, title: 'Perturbações', icon: '⚠' }];
+const staffMenu: { id: View; title: string; icon: string }[] = [
+  { id: 'perturbacoes', title: 'Perturbações', icon: '⚠' },
+  { id: 'validador', title: 'Validador', icon: '✓' },
+];
 
 export default function App() {
   const [view, setView] = useState<View>('inicio');
@@ -102,6 +106,8 @@ export default function App() {
         {!auth.screen && view === 'bilhetes' && <TicketsView />}
 
         {!auth.screen && view === 'perturbacoes' && <DisruptionsView />}
+
+        {!auth.screen && view === 'validador' && <ValidatorPage />}
 
         {!auth.screen && view === 'alertas' && <AlertsView />}
 
