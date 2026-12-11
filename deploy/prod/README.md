@@ -32,6 +32,69 @@ docker compose --profile container run --rm --no-deps core-api node backend/core
 
 Com `npm run dev`, aguardar a preparação da infraestrutura e as migrações locais. Depois de `npm run build`, usar a `DATABASE_URL` local de `metro_core` no ambiente do comando `node backend/core-api/dist/seed-network.js`, a partir da raiz do repositório. As suites com fixtures isoladas continuam a preparar os seus próprios dados.
 
+
+## Monitorização opt-in — OBS-07 (NFR-8)
+
+O perfil `monitoring` adiciona Prometheus (`127.0.0.1:9090`) e Grafana
+(`127.0.0.1:3000`) à rede privada `metro-prod`. A configuração fica
+versionada em `deploy/prod/prometheus/` e `deploy/prod/grafana/`.
+**O deploy normal não inicia estes serviços**, para não impor nova carga à VM
+antes do ensaio de capacidade e segurança.
+
+O `scripts/monitoring-targets.mjs` mantém um `file_sd` em
+`/srv/metro/monitoring/targets.json`, com **seis alvos estáticos**
+(três serviços HTTP por cor) e rótulos `service`, `color` e
+`active=true|false`. A escrita é feita por ficheiro temporário e `rename`,
+evitando JSON incompleto durante o scrape. Os scripts de deploy e de rollback
+atualizam este ficheiro depois de gravar `active-color`; a ausência de
+contentores da cor inativa é visível como `up=0`, mas não é sinalizada como
+indisponibilidade da cor ativa. Os workers não têm endpoint de métricas e
+continuam sob o healthcheck do ADR-0014.
+
+A descoberta de monitorização é **best-effort** porque a monitorização é
+opcional: se a escrita do `file_sd` falhar (permissões, disco cheio), os
+scripts avisam no stderr, mas **não interrompem** o deploy nem o rollback.
+O ficheiro pode assim apresentar temporariamente um rótulo `active`
+desatualizado. Nesse caso, usar `/srv/metro/state/active-color` como
+fonte de verdade, corrigir a causa e voltar a executar manualmente o comando
+`node scripts/monitoring-targets.mjs` mostrado abaixo; confirmar no
+Prometheus a cor ativa antes de usar os dashboards como evidência.
+
+**Ativação manual, só depois de validar a RAM e o acesso SSH:**
+
+1. Na VM, garantir que a conta do runner tem acesso a
+   `/srv/metro/monitoring` e que as variáveis secretas exigidas por
+   `infra.compose.yaml` estão disponíveis no ambiente local (nunca no Git).
+2. Criar uma password forte para `GRAFANA_ADMIN_PASSWORD` e fornecê-la por
+   variável de ambiente **sem a incluir em argumentos, ficheiros versionados
+   ou logs**. O serviço recusa arrancar se estiver vazia.
+3. Na raiz do checkout correspondente ao código instalado, executar:
+
+```bash
+node scripts/monitoring-targets.mjs "$(cat /srv/metro/state/active-color)" /srv/metro/monitoring/targets.json
+docker compose -p metro-prod-infra -f deploy/prod/infra.compose.yaml --profile monitoring up -d prometheus grafana
+```
+
+As portas 9090 e 3000 ficam publicadas **apenas em localhost da VM**.
+No computador do operador, usar um túnel SSH (substituir o nome do host):
+
+```bash
+ssh -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 metro@VM_PROD
+```
+
+Abrir `http://127.0.0.1:3000` e o dashboard **Production /
+MetroIsJustABus | Production**. Confirmar no Prometheus
+`http://127.0.0.1:9090/targets` os seis alvos; o scrape ocorre de 15 em
+15 segundos. O datasource Grafana e o dashboard são automaticamente
+provisionados. Os caminhos públicos `/api/metrics` e `/api/ready`
+continuam bloqueados pelo Nginx (OBS-06).
+
+**Evidência obrigatória antes de declarar AC-07/09 concluídos:** guardar
+estado dos seis targets, cor ativa, SHA instalado, dashboard, parar/repor
+o `notification-service` da cor ativa e confirmar `up=0`/`up=1`
+em até um minuto; repetir a observação após deploy e rollback.
+Os testes de descoberta feitos no CI **não são** esta prova na VM.
+
 ## Workers de eventos (ADR-0014)
 
 Os contentores HTTP de Core e notificações recebem `WORKERS=off`. O perfil Compose `workers` define `core-worker` e `notification-worker` da mesma imagem, com `WORKERS=on`, sem exposição ao proxy público e com `restart: "no"` para não retomarem trabalho automaticamente após um crash/reboot com dono incerto. Por omissão, a variável do ambiente GitHub `PROD_EVENT_WORKERS_ENABLED` fica `off`; o deploy e o rollback não iniciam os workers. O `/worker-health` (200 só com os ciclos prontos) e a drenagem no SIGTERM (saída em até 25 s, antes do `docker stop -t 30`) existem nos dois serviços (disruptions REQ-DIS-17, notifications REQ-NOT-11). Ensaiar a passagem real das duas cores e um evento na lacuna antes de ativar produção; o teste de scripts em CI usa Docker simulado e não substitui esse ensaio.
@@ -40,4 +103,4 @@ Com os workers ativados, o deploy verifica que só a cor ativa é dona, pára e 
 
 Se o smoke falhar antes da troca, a cor ativa não muda. Se falhar depois, o proxy volta à cor anterior. O workflow manual `rollback-production` confirma a saúde da cor anterior antes da troca. Se o smoke do rollback falhar, repõe o proxy na cor ativa e mantém a reserva a correr para diagnóstico e nova tentativa; o estado gravado não muda. Quando o rollback passa, a versão rejeitada não é parada: fica a correr só como HTTP de reserva, fora do proxy e com `WORKERS=off`, até o próximo deploy a substituir; uma segunda execução não volta à versão rejeitada. **Rollback de imagem não reverte migrações SQL.** As migrações devem ser compatíveis com a versão anterior; se não forem, parar escritas e restaurar os dumps num ensaio controlado antes de reabrir o serviço. Ensaiar `pg_restore` numa base descartável antes de ativar o primeiro deploy.
 
-Os dumps ficam limitados aos últimos 10 por base na VM. Definir armazenamento fora da VM antes da entrada em produção. A interface pública por HTTPS e a monitorização completa continuam dependentes de recursos e configuração de rede adicionais.
+Os dumps ficam limitados aos últimos 10 por base na VM. Definir armazenamento fora da VM antes da entrada em produção. A interface pública por HTTPS continua dependente da rede do DEI. A monitorização está preparada como perfil opcional, mas requer ativação e prova em VM.

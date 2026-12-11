@@ -17,6 +17,14 @@ state_dir=/srv/metro/state
 backup_dir=/srv/metro/backups
 edge_dir=/srv/metro/edge
 mkdir -p "$state_dir" "$backup_dir" "$edge_dir"
+monitoring_targets=/srv/metro/monitoring/targets.json
+# Monitoring is opt-in. Failure to publish discovery must never interrupt a deployment.
+update_monitoring_targets() {
+  local color=$1
+  if ! node scripts/monitoring-targets.mjs "$color" "$monitoring_targets"; then
+    printf 'Warning: monitoring targets not updated for %s.\n' "$color" >&2
+  fi
+}
 infra=(docker compose -p metro-prod-infra -f deploy/prod/infra.compose.yaml)
 app_compose() {
   local color=$1 tag=$2
@@ -57,6 +65,7 @@ if [[ -s $state_dir/active-color ]]; then
 fi
 if [[ $active_color != blue && $active_color != green ]]; then echo 'Invalid active production color.' >&2; exit 1; fi
 if [[ -n $active_tag && ! $active_tag =~ ^sha-[0-9a-f]{40}$ ]]; then echo 'Invalid active production tag.' >&2; exit 1; fi
+update_monitoring_targets "$active_color"
 if [[ $active_color == blue ]]; then target_color=green; else target_color=blue; fi
 prepare_worker_handoff "$active_color" "$target_color" "$active_tag"
 if [[ -n $active_tag && $active_tag == "$IMAGE_TAG" && ( $workers_enabled == off || $previous_workers_on == true ) ]]; then
@@ -123,6 +132,7 @@ if [[ -n $active_tag ]]; then
   printf '%s\n' "$active_tag" > "$state_dir/previous-tag"
 fi
 complete_worker_handoff
+update_monitoring_targets "$target_color"
 printf '%s %s success color=%s\n' "$(date -u +%FT%TZ)" "$IMAGE_TAG" "$target_color" >> "$state_dir/deployments.log"
 
 for database in metro_core metro_validation metro_notifications; do

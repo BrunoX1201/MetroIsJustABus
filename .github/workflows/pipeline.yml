@@ -62,6 +62,15 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://metro_test:metro_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/metro_test
           TEST_AMQP_URL: amqp://metro_test:metro_test@127.0.0.1:${{ job.services.rabbitmq.ports[5672] }}
+      - name: Test blue-green monitoring discovery
+        run: node --test scripts/monitoring-targets.test.mjs
+      - name: Validate monitoring Compose syntax
+        run: |
+          for name in POSTGRES_PASSWORD CORE_DB_PASSWORD VALIDATION_DB_PASSWORD NOTIFICATIONS_DB_PASSWORD RABBITMQ_PASSWORD GRAFANA_ADMIN_PASSWORD; do
+            printf -v "$name" '%064d' 0
+            export "$name"
+          done
+          docker compose -p metro-prod-infra -f deploy/prod/infra.compose.yaml --profile monitoring config --quiet
       - name: Check failed rollback preserves the reserve color
         run: bash scripts/test-rollback-production.sh
       - name: Check production worker handoff and recovery
@@ -92,6 +101,9 @@ jobs:
         run: docker compose --profile container up -d --no-build --wait
       - name: Check every service and the frontend proxy
         run: node scripts/smoke.mjs
+      - name: Verify the available end-to-end flows in ephemeral containers
+        run: |
+          for scenario in scripts/e2e/*.mjs; do node "$scenario"; done
       - name: Stop the temporary stack
         if: always()
         run: docker compose --profile container down --volumes
