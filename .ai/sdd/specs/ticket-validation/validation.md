@@ -96,7 +96,7 @@ Diretório de trabalho e pré-requisitos: raiz do repositório (`MetroIsJustABus
 
 ### TASK-VAL-06 — concorrência repetida
 
-O script `scripts/test-val-concurrency.sh` executa `AC-08a`, `AC-08b` e `AC-09` em 20 processos de teste consecutivos contra PostgreSQL real, exigindo três sucessos e zero falhas em cada iteração. O job `source-checks` chama o script com o serviço PostgreSQL de CI depois da suite geral. A prova de 20/20 e o run serão registados quando o CI do PR desta tarefa terminar; o Docker local não estava disponível nesta sessão, pelo que não se afirma execução local com PostgreSQL.
+O script `scripts/test-val-concurrency.sh` executa `AC-08a`, `AC-08b` e `AC-09` em 20 processos de teste consecutivos contra PostgreSQL real, exigindo três sucessos e zero falhas em cada iteração. O job `source-checks` chama o script com o serviço PostgreSQL de CI depois da suite geral. No [run 48874149036](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48874149036), as **20/20 iterações** terminaram com os três AC aprovados (60 execuções de AC, zero falhas e nenhum deadlock observado); `source-checks` e `container-smoke` passaram. O `statement_timeout` transacional de 1500 ms estava ativo no código exercitado. O Docker local não estava disponível nesta sessão, pelo que não se afirma execução local com PostgreSQL.
 
 ## Uso de IA e decisões humanas
 
