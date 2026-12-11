@@ -234,6 +234,8 @@ jobs:
       FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
       AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
       SERVICE_TOKEN: ${{ secrets.SERVICE_TOKEN }}
+      STAFF_EMAIL: ${{ secrets.STAFF_EMAIL }}
+      STAFF_PASSWORD: ${{ secrets.STAFF_PASSWORD }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -308,6 +310,8 @@ jobs:
       RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
       AUTH_JWT_SECRET: ${{ secrets.AUTH_JWT_SECRET }}
       SERVICE_TOKEN: ${{ secrets.SERVICE_TOKEN }}
+      STAFF_EMAIL: ${{ secrets.STAFF_EMAIL }}
+      STAFF_PASSWORD: ${{ secrets.STAFF_PASSWORD }}
     steps:
       - uses: actions/checkout@v6
         with:

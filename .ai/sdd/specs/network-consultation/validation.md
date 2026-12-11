@@ -718,7 +718,7 @@ As viagens, as passagens e a página da viagem estão escritas contra o contrato
 | `npm test` | Exit 0. Frontend 43/43 (inclui os 12 da NET-12); nas outras workspaces zero falhas, com os casos de PostgreSQL/RabbitMQ ignorados e 1 `todo` VAL/OBS. |
 | Browser, mesmo ambiente (core-api reiniciado pelo `tsx watch` com o código do #104; seed já instalado) | **AC-08 reproduzido:** U3 em 2026-12-11 lista 149 viagens (a API devolve 149; primeira às 05:25, `departureAt` `05:25:00Z`, inverno); `#/viagens/{id}` concreto mostra as 8 paragens pela ordem com as horas planeadas e "Conforme o plano"; `#/horarios/{scheduleId}/2027-03-01` (fora da janela) mostra a previsão; Coimbra B em 2026-12-11 lista as passagens (a API devolve 311), incluindo serviços com partida no dia anterior; um UUID v7 inexistente em `#/viagens/` mostra "Não encontrámos o que procuras na rede." (`404 trip-not-found`). |
 
-**Por fazer:** DIS-12/15 e DIS AC-26: o detalhe da viagem devolve sempre `effectiveView.status = scheduled` (`network-plans.service.ts`), porque o `effectiveFor()` ainda não está ligado (NET-20). A apresentação do atraso e das paragens não servidas está coberta pelos testes da NET-12 com respostas simuladas, mas não foi verificada de ponta a ponta. Não verificado: `npm run dev` completo e serviço de notificações.
+**Atualização (sessão `S-20261211-M26`):** ultrapassado pelo #110 (NET-14/20): os dois detalhes da viagem chamam `effectiveFor()`, e o DIS AC-26 foi verificado no browser (secção "DIS AC-26 no browser" abaixo). Na altura: DIS-12/15 e DIS AC-26: o detalhe da viagem devolvia sempre `effectiveView.status = scheduled` (`network-plans.service.ts`), porque o `effectiveFor()` ainda não estava ligado (NET-20). A apresentação do atraso e das paragens não servidas está coberta pelos testes da NET-12 com respostas simuladas, mas não foi verificada de ponta a ponta. Não verificado: `npm run dev` completo e serviço de notificações.
 
 ## TASK-NET-14 — Vista efetiva Red
 
@@ -764,9 +764,13 @@ Ambos os detalhes chamam `disruptionsService.effectiveFor` com a identidade, par
 As suites Core usaram PostgreSQL 17.2 descartável em loopback, base `net20_disposable`, migrações e esquemas isolados. Os clusters foram encerrados e removidos.
 
 - **NET-20/DIS-12:** integração e prova HTTP locais. Os casos B–J confirmam os efeitos esperados. L verifica as escritas legítimas da primeira materialização e a ausência de escritas adicionais. K verifica a preservação de Problem Details.
-- **DIS-15/16 e AC-26:** a renderização dos campos já está coberta pelos testes do frontend #106. A prova conjunta em browser com o Core enriquecido continua pendente.
+- **DIS-15/16 e AC-26:** a renderização dos campos já está coberta pelos testes do frontend #106. A prova em browser com o Core enriquecido foi feita depois do merge (sessão `S-20261211-M26`, secção seguinte).
 - **Publicação STF integrada:** continua pendente. G usa uma versão preparada por fixture e valida o percurso aplicável pelo detalhe HTTP.
 - **OQ-9:** salvaguarda de intervalos longos ou abertos pendente. Os efeitos nas listas permanecem na extensão Should REQ-DIS-16.
+
+## DIS AC-26 no browser (sessão `S-20261211-M26`)
+
+Verificação manual no browser do DIS AC-26 sobre `main` `701236f` (depois do #110): **passa**. Pedidos, respostas e o que a página mostrou antes e depois do fim do atraso estão em [`disruptions/validation.md`](../disruptions/validation.md#sessão-s-20261211-m26-2026-12-11-dis-1215-fechadas-e-ac-26-no-browser), sessão `S-20261211-M26`.
 
 ## Uso de IA
 
