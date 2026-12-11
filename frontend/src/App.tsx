@@ -4,8 +4,9 @@ import { useAuth } from './auth/AuthProvider.tsx';
 import { LoginPage } from './auth/LoginPage.tsx';
 import { RegisterPage } from './auth/RegisterPage.tsx';
 import { TicketsView } from './tickets/TicketsView.tsx';
+import { DisruptionsView } from './disruptions/DisruptionsView.tsx';
 
-type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas';
+type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas' | 'perturbacoes';
 type ConnectionState = 'a verificar' | 'ligado' | 'indisponível';
 const buildSha = import.meta.env.VITE_COMMIT_SHA || 'dev';
 
@@ -15,6 +16,7 @@ const menu: { id: View; title: string; icon: string }[] = [
   { id: 'bilhetes', title: 'Bilhetes', icon: '▤' },
   { id: 'alertas', title: 'Alertas', icon: '◉' },
 ];
+const staffMenu = [{ id: 'perturbacoes' as const, title: 'Perturbações', icon: '⚠' }];
 
 function LineBadge({ line, small = false }: { line: Line; small?: boolean }) {
   return <span className={small ? 'line-badge small' : 'line-badge'} style={{ '--line-color': line.color } as CSSProperties}>{line.number}</span>;
@@ -73,7 +75,7 @@ export default function App() {
       </button>
       <span className="sidebar-label">EXPLORAR</span>
       <nav className="main-nav" aria-label="Navegação principal">
-        {menu.map((item) => <button key={item.id} className={view === item.id ? 'nav-item active' : 'nav-item'} aria-current={view === item.id ? 'page' : undefined} onClick={() => go(item.id)}>
+        {[...menu, ...(auth.me?.role === 'staff' ? staffMenu : [])].map((item) => <button key={item.id} className={view === item.id ? 'nav-item active' : 'nav-item'} aria-current={view === item.id ? 'page' : undefined} onClick={() => go(item.id)}>
           <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.title}
           {item.id === 'alertas' && <span className="nav-count">{disruptions.length}</span>}
         </button>)}
@@ -87,7 +89,7 @@ export default function App() {
     <div className="main-column">
       <header className="topbar"><span className="mobile-brand">metro<span>bus</span></span><span className="location">⌖ &nbsp;Coimbra, Portugal</span><div className="topbar-right"><span className="demo-tag">AMBIENTE DE DEMONSTRAÇÃO</span>{auth.me ? <span className="account-box"><span className="account-email">{auth.me.email}<small>Sessão até {auth.session ? new Date(auth.session.expiresAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : ''} (15 minutos)</small></span><button className="text-link" onClick={auth.logout}>Sair</button></span> : <span className="account-box"><button className="text-link" onClick={() => auth.showScreen('login')}>Entrar</button><button className="text-link" onClick={() => auth.showScreen('register')}>Registar</button></span>}</div></header>
       <main className="content">
-        <div className="page-heading"><div><p className="date-label">{today}</p><h1>{view === 'inicio' ? 'Bom dia, Mariana.' : menu.find((item) => item.id === view)?.title}</h1><p>{view === 'inicio' ? 'Tudo o que precisas para te mover pela cidade.' : 'Explora os dados e interações de demonstração.'}</p></div><span className="live-pill"><i /> Dados de exemplo</span></div>
+        <div className="page-heading"><div><p className="date-label">{today}</p><h1>{view === 'inicio' ? 'Bom dia, Mariana.' : [...menu, ...staffMenu].find((item) => item.id === view)?.title}</h1><p>{view === 'inicio' ? 'Tudo o que precisas para te mover pela cidade.' : 'Explora os dados e interações de demonstração.'}</p></div><span className="live-pill"><i /> Dados de exemplo</span></div>
 
         {auth.screen === 'login' && <LoginPage />}
         {auth.screen === 'register' && <RegisterPage />}
@@ -107,6 +109,8 @@ export default function App() {
         </>}
 
         {!auth.screen && view === 'bilhetes' && <TicketsView />}
+
+        {!auth.screen && view === 'perturbacoes' && <DisruptionsView />}
 
         {!auth.screen && view === 'alertas' && <section className="section-block"><div className="section-header"><div><span className="eyebrow">MANTÉM-TE INFORMADA</span><h2>Alertas e subscrições</h2><p>Acompanha alterações e escolhe as linhas que queres seguir.</p></div></div><div className="alerts-layout"><div className="panel"><div className="panel-header"><div><span className="eyebrow">OPERAÇÃO</span><h2>Alterações de serviço</h2></div></div>{disruptions.map((item) => <article className="detail-alert" key={item.id}><div className="detail-alert-head"><span className={`alert-icon ${item.severity}`}>!</span><div><small>{item.type} · Linha {item.line}</small><h3>{item.title}</h3></div></div><p>{item.detail}</p><span>{item.period}</span></article>)}</div><div className="panel subscriptions"><div className="panel-header"><div><span className="eyebrow">PREFERÊNCIAS</span><h2>As tuas linhas</h2></div></div><p>Ativa os avisos para as linhas que te interessam. Esta escolha fica apenas nesta sessão.</p>{lines.map((line) => <div className="subscription-row" key={line.number}><LineBadge line={line} small /><div><strong>Linha {line.number}</strong><span>{line.name}</span></div><button className={subscriptions.includes(line.number) ? 'toggle on' : 'toggle'} role="switch" aria-checked={subscriptions.includes(line.number)} aria-label={`Avisos da linha ${line.number}`} onClick={() => toggle(line.number, subscriptions, setSubscriptions)}><i /></button></div>)}</div></div></section>}
 
