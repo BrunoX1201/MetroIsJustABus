@@ -8,7 +8,9 @@ import { configureProblem } from '@metro/shared/problem';
 import type pg from 'pg';
 import { createApp } from '../../src/app.js';
 import { effectiveFor } from '../../src/modules/disruptions/disruptions.service.js';
+import { getCivilDayBounds } from '../../src/modules/network/network-calendar.js';
 import { createNetworkMaterialization } from '../../src/modules/network/network-materialization.js';
+import { listStopPlanKeys } from '../../src/modules/network/network-plans.repository.js';
 import { installNetworkSeed } from '../../src/modules/network/network-seed.js';
 import { networkReader } from '../../src/modules/network/network.reader.js';
 import { createTestDatabase } from '../support/database.js';
@@ -509,6 +511,29 @@ scenario('NET-10 J: Lobazes mixes the Friday persisted plan, Friday prediction a
     assert.deepEqual(await concreteState(pool), before);
     await noWrites();
   });
+});
+
+scenario('NET-10 M: stop candidates use the weekly variant of each passage service date (AC-03/18)', async (pool) => {
+  await fixture(pool, [401, 407, 413, 10001, 10002, 10091]);
+  const readCandidates = async (stopId: string, civilDate: string) => {
+    const { startInclusive, endExclusive } = getCivilDayBounds(civilDate);
+    const keys = await listStopPlanKeys(pool, stopId, civilDate, startInclusive, endExclusive);
+    return keys.sort((a, b) => a.scheduleId.localeCompare(b.scheduleId));
+  };
+  assert.deepEqual(await readCandidates(lobazes, saturday), [
+    { scheduleId: overnight, serviceDate: july },
+    { scheduleId: extended, serviceDate: july },
+    { scheduleId: saturdayS1, serviceDate: saturday },
+  ]);
+  assert.deepEqual(await readCandidates(portagem, '2026-07-12'), [
+    { scheduleId: uuid(413), serviceDate: '2026-07-12' },
+  ]);
+  assert.deepEqual(await readCandidates(portagem, '2026-12-08'), [
+    { scheduleId: weekday, serviceDate: '2026-12-08' },
+    { scheduleId: overnight, serviceDate: '2026-12-08' },
+    { scheduleId: extended, serviceDate: '2026-12-07' },
+  ]);
+  assert.deepEqual(await concreteState(pool), [[], [], []]);
 });
 
 scenario('NET-10 K: all NET/DIS reads respect uncommitted labels, routes and transaction ownership (FD-08, DD-13)', async (pool) => {

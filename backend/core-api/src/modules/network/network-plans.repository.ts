@@ -27,10 +27,16 @@ export async function listStopPlanKeys(
        FROM trip_stop_times p JOIN trip_versions tv ON tv.id = p.trip_version_id
        WHERE p.stop_id = $1 AND p.planned_at >= $3 AND p.planned_at < $4 AND tv.is_current
      UNION
-     SELECT sv.schedule_id, to_char($2::date - p.day_offset, 'YYYY-MM-DD')
+     SELECT sv.schedule_id, to_char(candidate.service_date, 'YYYY-MM-DD')
        FROM schedule_stop_times p JOIN schedule_versions sv ON sv.id = p.schedule_version_id
+       CROSS JOIN LATERAL (VALUES ($2::date - p.day_offset)) AS candidate(service_date)
        WHERE p.stop_id = $1 AND sv.published_at IS NOT NULL
-         AND sv.effective_from <= $2::date - p.day_offset`,
+         AND sv.effective_from <= candidate.service_date
+         AND sv.day_variant = CASE EXTRACT(ISODOW FROM candidate.service_date)
+           WHEN 6 THEN 'saturday'
+           WHEN 7 THEN 'sunday'
+           ELSE 'weekday'
+         END`,
     [stopId, civilDate, startInclusive, endExclusive],
   );
   return rows;
