@@ -64,3 +64,15 @@ test('should forget the token when the user signs out (AC-23)', () => {
   assert.equal(readSession(), null);
   assert.equal(storage.size, 0);
 });
+
+// Review of PR #72 (Miguel): a session that expired on its own while the page was open must also end in the UI.
+test('should end the session when the stored session expired and the call gets 401', async () => {
+  installSessionStorage();
+  saveSession({ accessToken: 'tkn', tokenType: 'Bearer', expiresIn: 900 }, Date.now() - 901_000);
+  let ended = 0;
+  const stop = onSessionEnded(() => { ended += 1; });
+  stubFetch(json(401, { status: 401 }));
+  await apiFetch('/api/v1/me/tickets');
+  stop();
+  assert.equal(ended, 1);
+});

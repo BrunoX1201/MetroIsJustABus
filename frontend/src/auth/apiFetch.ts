@@ -36,11 +36,13 @@ export function onSessionEnded(listener: () => void): () => void {
 
 /** fetch with `Authorization: Bearer` when signed in; a 401 on an authenticated call ends the session. */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  // A session that expired while the page was open is dropped by readSession, but the UI must still end it.
+  const signedIn = sessionStorage.getItem(STORAGE_KEY) !== null;
   const session = readSession();
   const headers = new Headers(init.headers);
   if (session) headers.set('Authorization', `Bearer ${session.accessToken}`);
   const response = await fetch(path, { ...init, headers });
-  if (response.status === 401 && session) {
+  if (response.status === 401 && signedIn) {
     clearSession();
     listeners.forEach((listener) => listener());
   }
