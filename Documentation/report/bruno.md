@@ -58,7 +58,7 @@ Tarefas sem PR de código: ACC-01 (confirmação das FD/DD pelo João, **por faz
 ### 1.4. Do merge à produção
 
 - O PR #72 (`6b4350f`), o último de ACC e TP, correu o *pipeline* em `main` (run `48709329981`): `source-checks` (com os testes de integração contra PostgreSQL, `TEST_DATABASE_URL` no job), `container-smoke`, publicação e verificação das quatro imagens, `deploy-development` e `system-tests-development` com sucesso. O `deploy-production` desse run não chegou a correr.
-- **Produção:** o último `deploy-production` com sucesso que encontrei é o do run `48752900697`, sobre `90cb19e` (merge do PR #79), concluído às 09:40 UTC de 11/12. `6b4350f` é antecessor de `90cb19e`, por isso **o código de ACC e TP está em produção** nessa versão.
+- **Produção:** o último `deploy-production` com sucesso é o do run `48752900697`, sobre `90cb19e` (merge do PR #79), concluído às 09:40 UTC de 11/12. `6b4350f` é antecessor de `90cb19e`, por isso **o código de ACC e TP está em produção** nessa versão.
 - O `deploy-production` corre no *environment* `production`, que exige a aprovação manual de um membro, e tem `concurrency: production`: cada merge em `main` cria um deploy que fica à espera e substitui o que estava em fila, que aparece como cancelado. Por isso, nos runs de 11/12, todos os *jobs* até `system-tests-development` passaram e o `deploy-production` aparece cancelado, à espera ou em fila. Às 14:22 UTC, o run do `02bc518` esperava aprovação e o do `35864f6` estava em fila. O SHA servido na entrega está na secção de CI/CD e *deployment* (Gonçalo).
 
 ### 1.5. O que não fecha a cadeia
@@ -76,7 +76,7 @@ Esta é a parte comum da secção; cada membro descreve as suas sessões (a do M
 
 ### 2.1. De onde partimos: a tentativa sem spec (PRs #3 a #13)
 
-A 5/12, o Gonçalo pediu ao Codex que implementasse o sistema todo de uma vez, sem planeamento. O resultado foi uma pilha de onze branches `feat-*`: PRs #3 a #13, abertos entre as 15:13 e as 20:16 UTC, com 4 542 linhas acrescentadas no total, segundo o GitHub, e sem nenhuma revisão nem comentário. O resultado não foi bom, e a equipa fechou os onze sem merge a 6/12, às 12:29 UTC (`2026-12-05-plano-equipa.md`). Ficaram só as respostas a algumas questões em aberto, guardadas como sugestões na secção 4.1 de `2026-12-05-analise-requisitos.md`. Esta sessão não tem linha no `ai-sessions.csv`, por isso não entra nos números da §3.
+A 5/12, o Gonçalo pediu ao Codex que implementasse o sistema todo de uma vez, sem planeamento. O resultado foi uma pilha de onze branches `feat-*`: PRs #3 a #13, abertos entre as 15:13 e as 20:16 UTC, com 4 542 linhas acrescentadas no total, segundo o GitHub, e sem nenhuma revisão nem comentário. Sem spec nem revisão, e com 4 542 linhas que não deu para rever, o resultado não serviu: a equipa fechou os onze sem merge a 6/12, às 12:29 UTC (`2026-12-05-plano-equipa.md`). Ficaram só as respostas a algumas questões em aberto, guardadas como sugestões na secção 4.1 de `2026-12-05-analise-requisitos.md`. Esta sessão não tem linha no `ai-sessions.csv`, por isso não entra nos números da §3.
 
 Só depois o Gonçalo, como o resto da equipa, passou a trabalhar pouco a pouco: uma funcionalidade de cada vez, com spec, e uma tarefa por PR.
 
@@ -193,19 +193,19 @@ Uma sessão pode ter várias fases, por isso a coluna não soma 128.
 
 | Fase | Sessões | Intervenções humanas (soma / linhas preenchidas) | Média |
 |---|---:|---:|---:|
-| docs | 85 | 127 / 70 | 1,8 |
-| review | 64 | 107 / 56 | 1,9 |
+| docs | 85 | 128 / 70 | 1,8 |
+| review | 64 | 108 / 56 | 1,9 |
 | design | 40 | 86 / 30 | 2,9 |
 | testing | 31 | 14 / 30 | 0,5 |
 | implementation | 28 | 14 / 27 | 0,5 |
 | requirements | 23 | 69 / 19 | 3,6 |
 | ci-cd | 9 | 6 / 8 | 0,8 |
 | deployment | 6 | 4 / 6 | 0,7 |
-| merge | 5 | 7 / 4 | 1,8 |
+| merge | 4 | 7 / 4 | 1,8 |
 | contracts | 2 | 6 / 2 | 3,0 |
 | deploy | 1 | 0 / 1 | 0 |
 
-`merge`, `contracts` e `deploy` não estão na lista de fases do `Documentation/evidence/README.md` (8 linhas).
+`merge`, `contracts` e `deploy` não estão na lista de fases do `Documentation/evidence/README.md` (7 linhas).
 
 **Leitura:** as sessões de especificação (requisitos, desenho) pediram 3 a 4 decisões humanas em média; as de implementação e testes, menos de uma. Bate com o fluxo SDD: as decisões tomam-se na spec, e a implementação segue `tasks.md`.
 
