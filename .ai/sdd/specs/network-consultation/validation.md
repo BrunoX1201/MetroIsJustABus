@@ -693,7 +693,7 @@ Sessão `S-20261211-M25`, branch `feat/net-web` a partir de `origin/main` `66a50
 
 Miguel aprovou os testes na mesma sessão, antes da implementação.
 
-## TASK-NET-13 — Frontend Green (parcial)
+## TASK-NET-13 — Frontend Green
 
 Sessão `S-20261211-M25`. `frontend/src/network/networkApi.ts` (pedidos por `apiFetch`, estados, pesquisa, percurso, horas de Lisboa, rotas por *hash*, identidade da viagem) e `NetworkView.tsx` (lista e pesquisa, detalhe da linha com o percurso ordenado e as viagens do dia, detalhe da paragem com as passagens do dia, página da viagem por UUID ou por horário/data). `App.tsx` deixou de usar dados de exemplo: `frontend/src/demoData.ts` foi apagado, o painel "Próximas partidas" ilustrativo saiu, os números da página inicial vêm de `/api/v1/lines`, `/api/v1/stops` e `/api/v1/disruptions`, e os avisos de serviço vêm de `GET /api/v1/disruptions` (ativos e previstos). O `npm test` do frontend passa a incluir `test/**/*.test.ts`, e o `tsconfig` inclui `test/`.
 
@@ -708,7 +708,17 @@ As viagens, as passagens e a página da viagem estão escritas contra o contrato
 | `npm test` | Exit 0. Frontend 43/43; nas outras workspaces zero falhas, com os casos de PostgreSQL/RabbitMQ ignorados (sem `TEST_DATABASE_URL`) e 1 `todo` VAL/OBS. |
 | Browser (Vite `127.0.0.1:5173` → core-api local, PostgreSQL 17 descartável na porta 55433 com migrações e `seed-network`; não se usou `npm run dev` porque as portas 55432/5672 estavam ocupadas por outra *worktree*) | Lista com S1, S2, U1, U2, U3 do seed; pesquisa "republica" devolve S2, U2, U3 e as paragens República (asc/desc); U3 mostra Ida (Coimbra B → República (asc), 8 paragens) e Volta pela ordem; Coimbra B mostra as linhas S1, U1, U3; avisos vazios ("Não há avisos de serviço…"). Viagens do dia, passagens e `#/viagens/{id}` mostram o estado indisponível (rotas `404 text/html` no Core). |
 
-**Por fazer:** AC-08 completo (viagens, passagens e detalhe da viagem com `200`) só depois da NET-11 na `main`; DIS-12/15 e AC-26 (vista efetiva na página da viagem: a apresentação já está nos testes, falta o endpoint ligado a `effectiveFor()`); verificação no browser com `npm run dev` completo e serviço de notificações.
+### Depois da integração da NET-10/11 (#104)
+
+`main` `60a223b` (merge do #104) juntada em `feat/net-web` sem alterações ao código da web; conflitos só por acréscimo no CSV e neste ficheiro, resolvidos mantendo as duas partes.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build`, `git diff --check` | Exit 0 em cada um. |
+| `npm test` | Exit 0. Frontend 43/43 (inclui os 12 da NET-12); nas outras workspaces zero falhas, com os casos de PostgreSQL/RabbitMQ ignorados e 1 `todo` VAL/OBS. |
+| Browser, mesmo ambiente (core-api reiniciado pelo `tsx watch` com o código do #104; seed já instalado) | **AC-08 reproduzido:** U3 em 2026-12-11 lista 149 viagens (a API devolve 149; primeira às 05:25, `departureAt` `05:25:00Z`, inverno); `#/viagens/{id}` concreto mostra as 8 paragens pela ordem com as horas planeadas e "Conforme o plano"; `#/horarios/{scheduleId}/2027-03-01` (fora da janela) mostra a previsão; Coimbra B em 2026-12-11 lista as passagens (a API devolve 311), incluindo serviços com partida no dia anterior; um UUID v7 inexistente em `#/viagens/` mostra "Não encontrámos o que procuras na rede." (`404 trip-not-found`). |
+
+**Por fazer:** DIS-12/15 e DIS AC-26: o detalhe da viagem devolve sempre `effectiveView.status = scheduled` (`network-plans.service.ts`), porque o `effectiveFor()` ainda não está ligado (NET-20). A apresentação do atraso e das paragens não servidas está coberta pelos testes da NET-12 com respostas simuladas, mas não foi verificada de ponta a ponta. Não verificado: `npm run dev` completo e serviço de notificações.
 
 ## Uso de IA
 
