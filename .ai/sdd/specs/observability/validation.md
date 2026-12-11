@@ -59,3 +59,26 @@ done
 ```
 
 Os nomes seguem `deploy/prod/app.compose.yaml`; o comando acima é um roteiro, não um resultado de teste.
+
+
+## TASK-OBS-05 — propagação da correlação na perturbação (11/12/2026)
+
+A branch `feat/obs05-disruption-trace-20261211` substitui a
+identificação provisória da operação por `currentTraceId()` na criação
+dos eventos de perturbação, com fallback para o identificador da operação
+em chamadas ao serviço sem contexto HTTP. O `eventId` e as regras de
+idempotência são preservados. O relay regista `eventId` e
+`correlationId` na publicação confirmada pelo RabbitMQ (e na falha).
+O consumidor de notificações já regista `correlationId`.
+
+O novo teste
+`backend/core-api/test/integration/disruption-trace.integration.test.ts`
+verifica que o `X-Trace-Id` devolvido na resposta coincide com o
+`correlationId` efetivamente persistido no outbox.
+
+**Verificação:** teste criado e submetido para execução no CI com
+PostgreSQL real; não executado localmente pelo agente (sem checkout /
+serviços). Não houve inspeção de logs reais do relay/consumidor em
+produção. O AC-11 integrado e os cenários AC-03/08 dependentes do
+validador continuam por demonstrar. Esta alteração é **parcial de
+OBS-05**, não valida por si só todo o requisito NFR-6.
