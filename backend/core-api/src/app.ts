@@ -62,6 +62,8 @@ export interface AppDependencies {
   now?: () => Date;
   /** The outbox relay where WORKERS=on (disruptions DD-15); undefined with WORKERS=off. */
   workers?: { isReady(): boolean };
+  /** Standard trip capacity for the occupancy level (occupancy-usage FD-01). Default: 50. */
+  defaultTripCapacity?: number;
 }
 
 /**
