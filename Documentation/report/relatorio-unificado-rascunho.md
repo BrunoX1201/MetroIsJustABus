@@ -1,0 +1,569 @@
+# MetroIsJustABus — Relatório unificado (versão de integração)
+
+**Estado: RASCUNHO INCOMPLETO, 11/12/2026. Não submeter sem revisão da equipa.** Este documento junta as secções disponíveis na `main` de `bruno.md`, `miguel.md` e `goncalo.md`, organizadas segundo `Documentation/plans/2026-12-05-plano-equipa.md` §Relatório final. Mantêm-se os textos e as fotografias de estado dos autores, **que podem estar desatualizados** (por exemplo, as referências ao PR #32 como draft); a evidência mais recente deve prevalecer nas conclusões finais.
+
+**A completar:** `david.md` (análise, domínio e dados) e `joao.md` (testes e interação síncrona), ainda ausentes do `main` na construção deste rascunho. Os marcadores `[POR INTEGRAR]` não são resultados demonstrados. A secção de produção só pode ser fechada depois da última PR e da confirmação da versão entregue.
+
+---
+
+## 1. Análise de problema e requisitos (parte de perturbações e notificações)
+
+**[David]** Introdução comum: o domínio da rede (linhas, paragens, horários recorrentes, viagens concretas), o *seed* com a rede real do Metrobus (DV-11) e as correções à M1 do lado da rede (D-Qxx). Esta parte trata só das funcionalidades `disruptions` (DIS) e `notifications` (NOT).
+
+### 1.1. O que o enunciado pede
+
+O enunciado pede três coisas que se ligam (B1, pp. 7–8):
+
+- o pessoal regista atrasos, cancelamentos, desvios e outras perturbações, e identifica linhas, paragens, viagens ou períodos afetados (FR-6, FR-7);
+- as consultas dos passageiros refletem as alterações conhecidas, incluindo quando uma perturbação muda ou acaba (FR-4, FR-8);
+- os passageiros subscrevem linhas, paragens ou viagens, controlam as preferências e são avisados das alterações relevantes, **sem duplicados quando há *retries*** (FR-19, FR-20, FR-21), numa capacidade de notificação com **fronteira de aplicação independente** cuja falha não impede as consultas nem as outras funções (NFR-1, p. 8).
+
+FR-20 é *Should*; os outros são *Must*.
+
+### 1.2. Lacunas e como foram tratadas
+
+A análise (prompt 1 de cada spec, revista por mim) encontrou 11 ambiguidades em DIS e 10 em NOT. As que mudaram o desenho:
+
+| Lacuna | Decisão | Onde |
+|---|---|---|
+| Uma perturbação numa "viagem" afeta um dia ou todos? As viagens do *seed* derivam de um horário que se repete. | O alvo é o **horário recorrente**; o intervalo `[startsAt, min(endsAt, endedAt))` escolhe as ocorrências pela hora de partida. Uma perturbação sem fim é um alvo só, e não uma lista de datas. | DIS FD-02; discussão com o David no PR #20; ADR-0006 |
+| Que alvos fazem sentido para cada tipo? O que é "encerramento"? | Atraso, cancelamento e desvio → linhas e/ou viagens; encerramento → paragens. | DIS FD-01 |
+| Como se mostra uma viagem com várias perturbações? | Um só estado, o de maior precedência (`scheduled` < `delayed` < `diverted` < `cancelled`, DV-03). | DIS FD-03 |
+| O que acontece quando o fim previsto passa sem ação do pessoal? | O estado é **calculado** a partir do instante (`scheduled`, `active`, `expired`, `ended`), não guardado. | DIS FD-04, FD-06 |
+| Alteração e fim também precisam de identificador de operação? E alterações concorrentes? | `Idempotency-Key` nas três operações; concorrência otimista com `expectedVersion` (`409`). | DIS FD-07, DD-02, DD-03 |
+| Uma subscrição de viagem é de um dia ou do horário? | Do horário recorrente, como na DIS FD-02. | NOT FD-03 |
+| O serviço de notificações não chama o Core: como valida o alvo? | Não valida; guarda `targetType` + UUID. | NOT FD-02; ADR-0008 |
+| Quem deixou de ser afetado por uma alteração é avisado? | Não: segue-se a DV-09 à letra (só `affected`). Decisão da equipa a 10/12. | NOT FD-06 |
+| Contam as subscrições do momento do evento ou do processamento? | Do processamento (é o único estado que o serviço conhece depois de uma falha). | NOT FD-07 |
+| O que fazer a um evento inválido ou com a base em baixo? | Inválido → *dead-letter*; base em baixo → *retry* sem limite. | NOT FD-10 |
+
+### 1.3. Decisões da equipa usadas
+
+DV-03 (precedência dos efeitos e o que guarda um desvio), DV-08 (caixa de notificações na web; entregue = notificação gravada; 4 preferências globais, uma por tipo de perturbação; email só como extra), DV-09 (eventos `disruption.registered`, `.updated`, `.ended`; destinatários pelo `affected`), DV-11 (rede real) e DV-12 (retenção) vêm de `Documentation/plans/duvidas.md`. As FD de cada spec foram confirmadas por mim como dono e pelo revisor no `review.md`.
+
+### 1.4. O que ficou fora ou em aberto
+
+- Uma viagem cancelada aceita validações? (DIS OQ-1, decidida pelo `ticket-validation` no PR #45: aceita; fechada na spec DIS no PR #77.)
+- Representação dos efeitos nas listas de viagens por linha e por paragem (REQ-DIS-16, *Should*). Fiz a escolha sem o David (a mesma `effectiveView` por item, com `expectedAt` só em `delayed`; NET OQ-9). **[a rever: David]**
+- Aviso a quem deixou de ser afetado (TASK-NOT-15, *Could*) e "marcar como lida" (*Could*).
+
+**[David]** Rastreabilidade FR → REQ das duas specs: está nas matrizes dos `review.md` (o Bruno junta-as na secção de rastreabilidade).
+
+---
+
+
+## 2. Desenho do sistema
+
+### 2.1. Domínio, dados, arquitetura e interfaces — David
+
+**[POR INTEGRAR — David]** Incorporar a secção do domínio/modelo de rede, persistência, calendário, horários, materialização e contratos de interfaces de `Documentation/report/david.md`, após entrega e revisão.
+
+### 2.2. Interação síncrona — João
+
+**[POR INTEGRAR — João]** Incorporar a descrição e justificação da comunicação síncrona `validation-service` → `core-api` (`ADR-0001`, timeout, idempotência e falhas), distinguindo implementação real de contrato/especificação. Fonte pendente: `Documentation/report/joao.md`.
+
+#### 2.3.3. Interação assíncrona — Miguel
+
+#### 2.3.1. Porque há uma interação assíncrona e onde
+
+O enunciado pede comunicação síncrona **e** assíncrona, justificadas (pp. 8–9). Usamos HTTP/JSON quando quem chama precisa da resposta para continuar (a web, a validação → Core) e eventos em RabbitMQ quando outros componentes reagem a uma mudança sem que o produtor espere por eles (**ADR-0003**). No sistema, a interação assíncrona é uma só: o **Core publica as mudanças de perturbações e o `notification-service` consome-as**. O Core nunca chama o serviço de notificações, e este nunca chama o Core (**ADR-0008**).
+
+```mermaid
+sequenceDiagram
+  participant W as Web (pessoal)
+  participant C as core-api
+  participant DB as metro_core
+  participant X as RabbitMQ metro.events
+  participant N as notification-service
+  participant NDB as metro_notifications
+  W->>C: POST /v1/disruptions (Idempotency-Key)
+  C->>DB: BEGIN; perturbação + auditoria + outbox_events; COMMIT
+  C-->>W: 201 (não espera pelas notificações)
+  loop relay (1 s)
+    C->>DB: SELECT … FOR UPDATE SKIP LOCKED
+    C->>X: publish (confirm), routing key = eventType
+    C->>DB: published_at = now()
+  end
+  X->>N: mensagem (prefetch 1)
+  N->>NDB: BEGIN; lock por disruptionId; dedup; versão; notificações; processed_events; COMMIT
+  N->>X: ack
+```
+
+#### 2.3.2. *Outbox* transacional (ADR-0005)
+
+Escrever na base e publicar no RabbitMQ são dois sistemas. Publicar antes do *commit* pode anunciar uma mudança que depois é desfeita; publicar depois perde o evento se o processo parar entre os dois passos. Por isso:
+
+- o evento é escrito na tabela `outbox_events` **na mesma transação** que a perturbação e a sua linha de auditoria;
+- um *relay* dentro do `core-api` lê as linhas pendentes com `FOR UPDATE SKIP LOCKED`, publica num canal com *publisher confirms* e só marca `published_at` depois da confirmação;
+- a entrega é **pelo menos uma vez**: pode haver duplicados, nunca perdas nem eventos "fantasma".
+
+Alternativas rejeitadas: publicar depois do *commit* (perde eventos, NFR-4), publicar dentro da transação (eventos de mudanças desfeitas), 2PC (o RabbitMQ não entra em XA), CDC com Debezium (infraestrutura nova), *relay* como serviço à parte (mais uma imagem e um job sem volume que o justifique), `LISTEN/NOTIFY` (perde notificações sem ouvinte, continua a precisar da tabela).
+
+Com o blue-green simultâneo do PR #48, as duas cores do `core-api` ficavam a correr. O `SKIP LOCKED` evita que publiquem a mesma linha, mas não evita que uma versão antiga continue a tratar eventos novos. O **ADR-0014** (Gonçalo) resolve isso: o trabalho em segundo plano corre só numa cor, com `WORKERS=on|off`. Em produção está `off` até haver contentores de *worker* e a passagem entre cores no *script* de deploy.
+
+#### 2.3.3. RabbitMQ e o contrato do evento
+
+- Um *exchange* durável do tipo *topic*, `metro.events`; *routing key* = `eventType`; mensagens persistentes com `messageId = eventId`.
+- Envelope comum (`conventions.md`): `eventId` (UUID v7), `eventType`, `schemaVersion`, `occurredAt` (UTC), `producer`, `correlationId`, `payload`.
+- Um JSON Schema por tipo e versão em `backend/contracts/events/` (contratos primeiro, princípio 4), com exemplos que os testes validam.
+- O `payload` traz `affected` **já expandido** (`lineIds`, `stopIds`, `tripIds`), para o consumidor encontrar subscrições sem perguntar nada ao Core, e etiquetas de apresentação (código da linha, nome da paragem, hora e destino da viagem) para escrever o texto da notificação. O custo aceite é que as etiquetas podem ficar desatualizadas se a rede mudar depois do evento.
+- O desvio de uma linha só afeta as viagens que passam por uma paragem não servida (R-05, PR #35).
+
+#### 2.3.4. Consumidor tolerante e idempotente
+
+O contrato é estrito para o produtor e tolerante para o consumidor:
+
+- **Produtor:** os eventos são verificados contra o schema estrito (`additionalProperties: false`) nos testes, com `ajv` só como *devDependency*; não há validação em *runtime* no produtor (DD-09 de DIS).
+- **Consumidor:** valida com `zod` **não estrito**, que espelha o schema v1 e descarta campos desconhecidos a qualquer nível. Um produtor mais recente pode acrescentar campos sem partir o consumidor. O contrato tem um exemplo com campos a mais (`extra-field`) que o consumidor tem de aceitar. Um evento que não cumpre o schema, com `eventType` desconhecido ou `schemaVersion` ≠ 1 vai para a *dead-letter queue* sem *requeue*.
+- **Idempotência:** numa só transação, o consumidor obtém um *advisory lock* por `disruptionId`, verifica se o `eventId` já está em `processed_events`, compara a versão com a última processada dessa perturbação (a ordem não é garantida; versões antigas ou iguais são descartadas), grava as notificações com `ON CONFLICT (event_id, passenger_id) DO NOTHING` e grava o `eventId`. Só depois faz *ack*. Um evento reentregue não cria segunda notificação (FR-21).
+- **Erros:** base indisponível → *rollback*, espera com *backoff* (1 s a 30 s) e *nack* com *requeue*, sem limite; outro erro → até 5 tentativas, depois *dead-letter*. O contador de tentativas está em memória, por isso o limite é por execução do processo (limitação aceite na DD-05 de NOT).
+
+#### 2.3.5. NFR-1: a notificação fora do caminho crítico (ADR-0008)
+
+O `notification-service` é uma aplicação à parte, com base própria (`metro_notifications`). Nenhuma consulta, validação ou operação de perturbação espera por ele:
+
+- se o `notification-service` parar, o Core continua a registar perturbações (o *outbox* guarda os eventos e a fila durável guarda as mensagens) e a web continua a mostrar rede, horários e bilhetes; só as páginas de subscrições e da caixa mostram erro;
+- se o RabbitMQ parar, o registo continua a funcionar e os eventos saem quando ele voltar (AC-23 de DIS);
+- quando o serviço volta, consome a fila e cria **uma** notificação por passageiro e evento.
+
+É a cena 5 da demo (parar o `notification-service` → o resto continua → repor → a notificação chega).
+
+#### 2.3.6. Decisões de arquitetura
+
+| ADR | Decisão | Autor |
+|---|---|---|
+| 0003 | HTTP/JSON para pedidos com resposta; RabbitMQ para eventos | Miguel |
+| 0005 | *Outbox* transacional no Core; consumidores idempotentes | Miguel |
+| 0008 | Notificações fora do caminho crítico; sem chamadas síncronas entre Core e notificações | Miguel |
+| 0014 | Um só conjunto ativo de *workers* no blue-green simultâneo (`WORKERS=on|off`) | Gonçalo; aceite por mim no PR #56 |
+
+Os três primeiros foram redigidos por um agente a partir das decisões da M1 (D-02, D-04, D-07), revistos por mim e aceites pela equipa no PR #33.
+
+#### 2.3.7. Estado da implementação
+
+Conferido a 11/12 às 07:20 UTC: `origin/main` em `6b4350f` (merge do PR #72). Produção: o último *deploy* com sucesso é o de `846e59b` (10/12, 02:36 UTC); o job `deploy-production` do run 48709329981 (`6b4350f`) estava `pending` desde as 04:09 UTC à espera do *runner* `metro-prod`, e os runs de `ce2d32e`, `91724f0`, `cf9f974` e `d3c722f` foram cancelados por serem substituídos pelo seguinte. As imagens `sha-6b4350f` foram publicadas e verificadas, e passaram em `deploy-development` e `system-tests-development` no mesmo run.
+
+| Peça | Estado a 11/12 | Evidência |
+|---|---|---|
+| `@metro/shared/events` (envelope, `publish`, `consume`) | Em `main`; ainda não em produção | PR #68 (`ce2d32e`) |
+| `notification-service` (subscrições, preferências, caixa, consumidor) | Em `main`; ainda não em produção; quando entrar, consumidor desligado (`WORKERS: "off"` em `deploy/prod/app.compose.yaml`, ADR-0014) | PR #69 (`91724f0`); `notifications/validation.md` |
+| Passo `migrate` do `notification-service` no `deploy-production.sh` | Em `main` (feito pelo Bruno no TASK-TP-13) | PR #70 (`b4a0ffe`) |
+| Contrato OpenAPI de NOT (TASK-NOT-02) | PR aberto, aprovado pelo Bruno (08:14 UTC) | PR #75 (`2e6501b`) |
+| Contrato OpenAPI de DIS (TASK-DIS-02) e vista efetiva (TASK-DIS-08) | Incluídos no PR #76 (sem PR próprio) | PR #76; branches `docs/disruptions-openapi`, `feat/disruptions-effective-view` |
+| Tabelas, registo, *outbox* e *relay* de DIS (TASK-DIS-05..07, 09..11) | PR aberto, aprovado pelo Bruno (08:14 UTC); R-21..R-24 aprovados por mim (R-21 e R-24(a) a rever pelo David) | PR #76 (`520cbde`) |
+| Testes AC-27..34, 36, 37 e TASK-DIS-12..19 | Por fazer (em curso noutra sessão a 11/12) | — |
+| Páginas web de notificações (TASK-NOT-12) | PR aberto, aprovado pelo Bruno; sem verificação no browser | PR #78 (depende do #75) |
+| Teste de sistema de NFR-1 (TASK-NOT-13, `scripts/e2e/`) | Não existe | — |
+| Contentores de *worker* e passagem entre cores (ADR-0014) | Por integrar | PR #65 (aberto) |
+| Fecho de OQ-1, OQ-3 e TASK-DIS-03; salvaguarda de vigência (DD-14) | PR aberto, aprovado pelo Bruno; DD-14 a rever pelo David | PR #77 |
+
+Estado dos PRs atualizado às 08:34 UTC (o resto da tabela é das 07:20).
+
+**Limite da demonstração:** o `core-api` arranca sem leitor de rede (`createApp({ pool })` usa sempre o `networkNotAvailable`), por isso qualquer registo de perturbação dá `422` em todos os ambientes em execução, incluindo dev e `npm run dev` (R-21 de DIS), e em produção o *relay* e o consumidor estão desligados (`WORKERS: "off"`) até ao PR #65. Sem `GET /v1/lines` e `/v1/stops` em `main`, a página de alertas também não consegue subscrever linhas. O fluxo perturbação → evento → notificação só se demonstra nos testes de aceitação (rede em memória, PostgreSQL e RabbitMQ reais), até o módulo de rede implementar o `NetworkReader`.
+
+---
+
+## 3. Rastreabilidade e teste por requisito — Bruno
+
+### 3.1. Como se lê a cadeia
+
+Cada requisito do projeto (`Documentation/Requirements.md`) tem **uma** funcionalidade dona (`.ai/sdd/INDEX.md`). Dentro da pasta da funcionalidade, a cadeia usa sempre os mesmos IDs:
+
+`FR/NFR` → `REQ-<sigla>-nn` (`requirements.md`) → `AC-nn` (`requirements.md`) → `TASK-<sigla>-nn` (`tasks.md`) → teste com o ID do AC no título (`should … when … (AC-nn)`) → linha do `validation.md` com o comando e o resultado → PR revisto por outro membro → merge commit → *pipeline* em `main` (imagens, `deploy-development`, testes de sistema, produção).
+
+As tabelas completas, AC a AC, estão em `.ai/sdd/specs/<funcionalidade>/validation.md` ("Âmbito e rastreabilidade"); as matrizes REQ → AC da revisão estão nos `review.md`. Aqui resume-se ao nível do requisito do projeto.
+
+### 3.2. `ticket-purchase` (TP): FR-9 (catálogo para o passageiro), FR-10, FR-11; NFR-3 (compra), NFR-7
+
+| FR/NFR | REQ | AC / testes | Tarefas | PR (merge) |
+|---|---|---|---|---|
+| FR-9 (consulta do catálogo) | REQ-TP-01 | AC-01 (`ticket-purchase.acceptance.test.ts`); `503` do catálogo (`tickets.routes.test.ts`) | TP-02, TP-04, TP-07 | #40 (`846e59b`), #43 (`ab006cf`), #61 (`f540dc7`) |
+| FR-10 (compra) | REQ-TP-02, REQ-TP-12 | AC-02, AC-16; paginação da carteira (teste `(TASK-TP-09)`) | TP-08, TP-09 | #66 (`d95f379`) |
+| FR-11 (idempotência da compra) | REQ-TP-04, REQ-TP-05 | AC-03, AC-04, AC-05, AC-07, AC-13, AC-14; 3 testes `PR #66` (corrida chave × fim de venda, UUID em maiúsculas) | TP-05, TP-08 | #44 (`9c0b9ca`), #66 |
+| NFR-3 (compra), NFR-4 | REQ-TP-06, REQ-TP-09 | AC-06 (20/20 execuções seguidas); AC-12 (`503` + `Retry-After`, depois a mesma chave conclui uma vez) | TP-08, TP-10, TP-11 | #66, #71 (`d3c722f`) |
+| NFR-7 (versão do catálogo) | REQ-TP-03 | AC-11 (o bilhete fica na versão 1 a 200 cêntimos; compra nova na versão 2 a 250) | TP-04, TP-12 | #43, #71 |
+| FR-18 (carteira só do próprio) | REQ-TP-07 | AC-10 (detalhe de bilhete alheio → `404`) | TP-09 | #66 |
+| — (convenções: `401`/`403`, Problem Details) | REQ-TP-08 | AC-08, AC-09, AC-15 | TP-06, TP-08 | #61, #66 |
+| FR-23, NFR-5, NFR-6 (registo sem eliminação) | REQ-TP-10 | parcial: testes da migração (`ticketing.migration.test.ts`); a linha de log não tem teste | TP-04, TP-08 | #43, #66 |
+| FR-13 (função usada pela validação) | REQ-TP-13 | AC-17, AC-18 (com `FOR UPDATE`, 20/20; sem `FOR UPDATE`, falha 5/5) | TP-16 | #66 |
+| Aplicação web (S-3) | REQ-TP-11 | `ticketsApi.test.ts` (8 casos); demonstração manual da resposta perdida no browser | TP-14 | #72 (`6b4350f`) |
+| Plataforma (DD-04, DD-06, ADR-0010) | — | `migrate.test.ts`; `smoke.mjs` com `GET /api/v1/ticket-types` = `200` | TP-03, TP-13 | #42 (`f6c14f0`), #70 (`cf9f974`) |
+
+Tarefas sem PR de código: TP-01 (decisões humanas, PR #21) e TP-15 (evidência, PR #71). Os contratos vêm antes: `tickets.md` (PR #26) e o OpenAPI (#40).
+
+O REQ-TP-10 não tem AC próprio e está **parcialmente coberto**: os testes da migração provam o registo sem eliminação e as restrições da tabela; a linha de log da compra não tem teste automático.
+
+### 3.3. `accounts-access` (ACC): FR-18; NFR-5; FR-22 (base)
+
+| FR/NFR | REQ | AC / testes | Tarefas | PR (merge) |
+|---|---|---|---|---|
+| FR-18 (registo) | REQ-ACC-01 | AC-01..AC-04 (`accounts.acceptance.test.ts`); restrições da migração (`accounts.migration.test.ts`) | ACC-02, ACC-06, ACC-07, ACC-09 | #63 (`4630850`), #60 (`c094efa`) |
+| FR-18 (login) | REQ-ACC-03 | AC-06, AC-07; FD-06 (`accounts.service.test.ts`, *hash* fictício) | ACC-07, ACC-08, ACC-09 | #63 |
+| FR-18 (só os próprios dados) | REQ-ACC-04 | AC-09, AC-10; AC-11 com tokens do login real contra a carteira (`accounts.wallet.acceptance.test.ts`) | ACC-09, ACC-12 | #63, #71 |
+| FR-18 (web) | REQ-ACC-12 | AC-23: `apiFetch.test.ts` (8 casos, incluindo o teste do Miguel da sessão expirada) e demonstração manual | ACC-13 | #72 |
+| NFR-5 (passwords) | REQ-ACC-02 | AC-05; `password.test.ts` (5 testes) | ACC-08 | #63 |
+| NFR-5 (autorização no backend) | REQ-ACC-05 | AC-12..AC-16 (`backend/shared/src/auth.test.ts`) | ACC-03, ACC-04 | #59 (`3218140`) |
+| NFR-5 (recusa por omissão, ADR-0012) | REQ-ACC-06 | AC-17; DD-03 (`router.use` com função); regra do ESLint verificada com ficheiros temporários | ACC-03, ACC-04, ACC-16 | #57 (`b854d89`), #59 |
+| NFR-5 (pessoal só por script) | REQ-ACC-07 | AC-08 (`create-staff.integration.test.ts`) | ACC-11 | #63 |
+| NFR-5 (configuração dos segredos) | REQ-ACC-09 | AC-19 (`auth.test.ts` e `index.test.ts`, 4 casos); DD-04 (`auth.unconfigured.test.ts`) | ACC-03, ACC-04, ACC-05 | #59, #63 |
+| NFR-5 (sem segredos em logs, repositório e imagens) | REQ-ACC-10 | AC-20 (logs); AC-21 (comandos de `design.md` §8 sobre o repositório e as 3 imagens) | ACC-09, ACC-14 | #63, #71 |
+| — (convenções: `503`) | REQ-ACC-11 | AC-22 | ACC-09 | #63 |
+| FR-22 (base: `audit_log`) | REQ-ACC-08 | AC-18 (rollback não deixa linha), AC-24 (*append-only*) (`audit.integration.test.ts`) | ACC-06, ACC-10 | #60 |
+
+Tarefas sem PR de código: ACC-01 (confirmação das FD/DD pelo João, **por fazer**), ACC-15 (evidência, PR #71), ACC-17 (ADR-0013, PR #62 `1e9a8d1`). O contrato `auth-token.md` entrou no PR #25, a spec no #49 (`a354cbf`) e o ADR-0012 no #57.
+
+### 3.4. Do merge à produção
+
+- O PR #72 (`6b4350f`), o último de ACC e TP, correu o *pipeline* em `main` (run `48709329981`): `source-checks` (com os testes de integração contra PostgreSQL, `TEST_DATABASE_URL` no job), `container-smoke`, publicação e verificação das quatro imagens, `deploy-development` e `system-tests-development` com sucesso. O `deploy-production` desse run não chegou a correr.
+- **Produção:** o último `deploy-production` com sucesso é o do run `48752900697`, sobre `90cb19e` (merge do PR #79), concluído às 09:40 UTC de 11/12. `6b4350f` é antecessor de `90cb19e`, por isso **o código de ACC e TP está em produção** nessa versão.
+- O `deploy-production` corre no *environment* `production`, que exige a aprovação manual de um membro, e tem `concurrency: production`: cada merge em `main` cria um deploy que fica à espera e substitui o que estava em fila, que aparece como cancelado. Por isso, nos runs de 11/12, todos os *jobs* até `system-tests-development` passaram e o `deploy-production` aparece cancelado, à espera ou em fila. Às 14:22 UTC, o run do `02bc518` esperava aprovação e o do `35864f6` estava em fila. O SHA servido na entrega está na secção de CI/CD e *deployment* (Gonçalo).
+
+### 3.5. O que não fecha a cadeia
+
+- **ACC-01:** as FD-01..12 e DD-01..10 de `accounts-access` ainda não têm a confirmação do João em `review.md`. O código avançou antes, por decisão do Bruno a 10/12 (prazo), registada no `validation.md`.
+- **Testes escritos depois do código:** AC-06 (20 execuções), AC-11 e AC-12 de TP e AC-11 de ACC passaram à primeira, porque o código já existia. A prova de que detetam regressões é a contraprova com o código partido de propósito, e não um vermelho antes da implementação.
+- **Verificações manuais:** AC-23 (sessão da web) e a resposta perdida da TP-14 foram demonstradas no browser, sem teste E2E (o Playwright continua *Planned*). O AC-21 correu sobre imagens construídas localmente, não sobre as publicadas pelo CI.
+- O `tasks.md` de TP ainda descreve a TP-06 com `requirePassenger`; a mudança para `requireRole('passenger')` está nos "Seguimentos" de `accounts-access/tasks.md` e no `validation.md` de TP.
+
+---
+
+## 4. Processo com IA e agentes — Bruno
+
+Esta é a parte comum da secção; cada membro descreve as suas sessões (a do Miguel está no `miguel.md`, §3). Os exemplos daqui são das funcionalidades do Bruno.
+
+### 4.1. De onde partimos: a tentativa sem spec (PRs #3 a #13)
+
+A 5/12, o Gonçalo pediu ao Codex que implementasse o sistema todo de uma vez, sem planeamento. O resultado foi uma pilha de onze branches `feat-*`: PRs #3 a #13, abertos entre as 15:13 e as 20:16 UTC, sem nenhum comentário. Sem spec nem revisão, e com 4 542 linhas acrescentadas (segundo o GitHub) que não deu para rever, o resultado não serviu: a equipa fechou os onze sem merge a 6/12, às 12:29 UTC (`2026-12-05-plano-equipa.md`). Ficaram só as respostas a algumas questões em aberto, guardadas como sugestões na secção 4.1 de `2026-12-05-analise-requisitos.md`. Esta sessão não tem linha no `ai-sessions.csv`, por isso não entra nos números da §3.
+
+Só depois o Gonçalo, como o resto da equipa, passou a trabalhar pouco a pouco: uma funcionalidade de cada vez, com spec, e uma tarefa por PR.
+
+Foi este contraste que levou ao fluxo SDD por funcionalidade, adotado no plano da equipa de 5/12.
+
+### 4.2. O fluxo SDD que se seguiu
+
+O fluxo está em `.ai/sdd/INDEX.md` e no guia `Documentation/plans/2026-12-05-fluxo-spec-agente.md`. Nas duas funcionalidades do Bruno correu assim:
+
+| Passo | O que acontece | Quem decide | Exemplo (ACC) | Exemplo (TP) |
+|---|---|---|---|---|
+| 1. Análise | O agente lê o enunciado, os requisitos e o *steering* e faz perguntas ao dono | Dono | 10 perguntas, as 10 recomendações aceites pelo Bruno (`S-20261210-06`) | spec do PL6 (`S-20261124-01`, PR #1) |
+| 2. Spec | `requirements.md`, `design.md`, `tasks.md` | Dono | REQ-ACC-01..12, AC-01..24, TASK-ACC-01..17 | REQ-TP-01..13, AC-01..18, TASK-TP-01..16 |
+| 3. Revisão independente | Outra sessão, sem o contexto da que escreveu, produz `review.md` | Dono aceita ou rejeita cada *finding* | 17 *findings*, todos aceites (`S-20261210-07`), mais R-18..R-21 da revisão humana dos PRs #49 e #57 | revisão do Gonçalo com Codex (`S-20261205-01`) |
+| 4. Decisões | FD/DD confirmadas, ADR para o que é arquitetura (princípio 21) | Equipa / revisor | ADR-0012 (#57) e ADR-0013 (#62); FD/DD ainda por confirmar pelo João (ACC-01) | TP-01 (#21); ADR-0009 e ADR-0007 (#62) |
+| 5. Testes primeiro | Testes dos AC escritos e corridos; têm de falhar **por asserção** | Dono aprova os testes | ACC-03: 12 de 12 a falhar por `AssertionError` | TP-05: 14 testes propostos e aprovados antes da escrita (#44) |
+| 6. Implementação | Uma tarefa de cada vez; o agente pára antes do commit | Dono faz (ou pede) o commit | ACC-04, 06, 10, 02, 05, 07, 08, 09, 11, 12, 13, 14 | TP-02..16 |
+| 7. Evidência | Comandos e resultados reais no `validation.md` e linha no `ai-sessions.csv` | Dono revê | `accounts-access/validation.md` | `ticket-purchase/validation.md` |
+| 8. PR | Revisto e aprovado por outro membro, CI verde (princípio 18) | Revisor | #59, #60, #63 (Miguel) | #61, #66 (Miguel, Gonçalo, João), #70–#72 (Miguel) |
+
+Duas regras vieram de decisões do Bruno durante o trabalho, não do guia:
+
+- **O agente pára antes do commit** (10/12, porque o prompt 5 do guia e o `AGENTS.md` não diziam o mesmo). Em tarefas concretas, o Bruno pediu depois ao agente o commit e o PR (ex.: #40 e a pilha #42 → #43 → #44).
+- **Avançar com o código antes da confirmação das FD/DD pelo João** (ACC-01), por causa do prazo; registado no `validation.md` de ACC.
+
+### 4.3. Defeitos da IA e correções humanas
+
+Ordenados pela forma como o defeito foi apanhado. Todos têm registo no `validation.md` ou na revisão do PR.
+
+**Apanhados pelo próprio agente, por contraprova**
+
+- **O teste do AC-18 passava sem `FOR UPDATE`** (TASK-TP-16, sessão `S-20261210-49`, PR #66). O AC-18 pede que duas validações simultâneas de um bilhete de uma viagem deem uma aceite e uma recusada. Como contraprova, tirou-se o `FOR UPDATE`, e o teste **continuou a passar** (5 de 5): sem coordenação, as duas transações corriam uma depois da outra. O teste passou a forçar a sobreposição (a transação A só faz `COMMIT` quando a B está à espera de um *lock*, observado em `pg_stat_activity`, sem `sleep`). Sem `FOR UPDATE` falha 5 de 5; com ele, passa 20 de 20. O Miguel confirmou-o na revisão do #66. *Lição:* um teste de concorrência verde não prova nada até se ver que fica vermelho sem o mecanismo que quer testar.
+- **O ciclo de 20 execuções que contava mal** (TASK-TP-10, sessão `S-20261211-23`, PR #71). A primeira versão do ciclo procurava `^# pass 1` (formato TAP), mas o `node --test` num terminal usa o *reporter* `spec` (`ℹ pass 1`), e contou 20 falhas. O agente leu os 20 *logs*, viu `ℹ pass 1` em todos e repetiu com a verificação certa: `pass=20 fail=0`. *Lição:* o comando de verificação também é código; aqui o erro foi no sentido seguro (falso vermelho), o inverso daria um falso verde.
+- **Testes que passam à primeira** (AC-06 20×, AC-11 e AC-12 de TP; AC-11 de ACC): o agente partiu o código de propósito (nunca o teste) e repôs depois. No AC-12, partir um sítio não bastou: o `503` é dado em `unavailableOrThrow` e em `handleError`, e foi preciso partir os dois.
+
+**Apanhados pelo CI**
+
+- **Testes da migração em paralelo** (TASK-TP-05, PR #44, `S-20261210-05`): o `source-checks` falhou porque dois ficheiros de teste migravam ao mesmo tempo e um apanhava o *advisory lock* do `node-pg-migrate`. Localmente não aparecia; reproduziu-se segurando o *lock* e corrigiu-se com `advisoryLockMode: 'wait'`.
+
+**Apanhados na revisão humana dos PRs**
+
+- **A corrida da idempotência** (Gonçalo, revisão do PR #66). Em `purchaseTicket()`, a primeira procura da chave acontecia fora da transação. Se outro pedido confirmasse a mesma chave depois dessa procura e o tipo saísse de venda antes do `FOR SHARE`, o segundo pedido respondia `422` em vez da resposta original (mesmo corpo) ou de `409` (outro corpo), contra o AC-14 e o ADR-0009. Os testes não o apanhavam: o AC-06 testa só pedidos iguais com o tipo à venda. Confirmou-se primeiro com dois testes de concorrência novos, vermelhos por asserção; a correção foi um `422` voltar a consultar a chave. No mesmo PR, o Miguel apontou que o UUID em maiúsculas dava `409` em vez de repetição (o `ticketTypeId` passou a minúsculas antes do *hash*). Depois, os testes novos, o AC-06 e o AC-14 passaram 20 vezes seguidas, e o #66 foi aprovado pelo Miguel, pelo Gonçalo e pelo João.
+- **A sessão expirada que não terminava na interface** (Miguel, revisão do PR #72, ajuste obrigatório). Aos 15 minutos, com a página aberta, `readSession()` apagava o token, o pedido seguia sem `Authorization`, recebia `401` e não avisava ninguém: o cabeçalho continuava com o email e "Sair" e "Comprar" não fazia nada. A demonstração manual do AC-23 não o apanhava, porque guardava um token já expirado no servidor com um `expiresAt` local no futuro. O Miguel escreveu o teste (vermelho: `ended` fica `0`) e propôs a correção mínima; o agente acrescentou o teste, registou o vermelho e corrigiu.
+
+*Lição comum:* a revisão humana apanhou o que os AC não descreviam (uma ordem de acontecimentos concorrente; uma sessão que expira sozinha). Nos dois casos, a correção começou por um teste vermelho.
+
+**Desvios de processo do agente, corrigidos por humanos** (a revisão também apanha defeitos na evidência)
+
+- TASK-TP-05: o agente começou sem ler o guia nem o *steering*; o Bruno perguntou, e a leitura corrigiu o branch e o fluxo de commit.
+- Linha `S-20261210-02` do CSV: `effort_min` vazio e nota errada sobre quem fez o commit; o Miguel apanhou-a nos PRs #40 e #42 (`a404a77`).
+
+### 4.4. Sessões paralelas coordenadas por uma sessão principal
+
+Nos dias 10 e 11/12, o Bruno trabalhou com uma **sessão de coordenação** (`S-20261210-44`, Claude Code desktop) que, além da sua tarefa (ACC-03/04), lançou sessões filhas, cada uma numa *worktree* própria e com uma tarefa fechada:
+
+| Sessão | Tarefas | PR |
+|---|---|---|
+| `S-20261210-45` | ACC-06, ACC-10 | #60 |
+| `S-20261210-46` | ADR-0013, ADR-0009, ADR-0007 (esboço confirmado pelo Bruno antes de cada um) | #62 |
+| `S-20261210-47` | TP-06, TP-07 | #61 |
+| `S-20261210-48` | ACC-02, 05, 07, 08, 09, 11 | #63 |
+| `S-20261210-49` | TP-16, TP-08, TP-09 | #66 |
+| `S-20261211-21` | TP-13 | #70 |
+| `S-20261211-22` | ACC-13, TP-14 | #72 |
+| `S-20261211-23` | TP-10, 11, 12, 15; ACC-12, 14, 15 | #71 |
+
+Cada sessão recebia um *brief* com os ficheiros e o critério de "feito", não fazia commit e deixava o `validation.md`, a linha do CSV e o texto do PR prontos; a sessão principal tratava da ordem de merge e das respostas às revisões (ex.: as correções do #66).
+
+O que correu mal:
+
+- **Conflitos no `ai-sessions.csv`:** quase todos os pares de PRs conflituavam nesse ficheiro, e cada resolução fazia cair a aprovação (`require_last_push_approval`). Obrigou a fazer merge um a um.
+- **Ambiente partilhado:** as sessões partilham o PostgreSQL do Compose e as portas. O *smoke* da TP-13 ocupou as portas 3001–3003, e a sessão da web correu o `core-api` na 3101; o AC-12 usou uma porta fechada em vez de parar o contentor, para não afetar as outras sessões.
+- **`node_modules` desatualizados** nas *worktrees* criadas antes dos PRs #68/#69 (`ERR_MODULE_NOT_FOUND`), resolvido com `npm ci`.
+
+- **As sessões filhas não trabalhavam sozinhas nem sem parar.** Avançavam por passos com pausas: paravam para perguntar quando a spec não decidia, para mostrar a análise ou o plano antes de escrever, e antes do commit. Cada resultado era revisto por um humano antes de seguir. As poucas intervenções registadas no CSV (0 a 1 por sessão) contam decisões, não esta revisão contínua. O custo de coordenação ficou sobretudo na sessão principal: a ordem de merge, os conflitos repetidos no CSV e as respostas às revisões.
+
+### 4.5. Onde a IA ajudou e onde falhou
+
+- **Ajudou:** com AC concretos (dados de teste, códigos de estado, chaves), os testes saíram quase escritos; a revisão em sessão separada encontrou 17 *findings* na spec de ACC antes de haver código; o agente encontrou e corrigiu os seus próprios testes fracos quando a tarefa pedia contraprova.
+- **Falhou:** casos de concorrência e de tempo que os AC não descreviam só foram apanhados por revisores humanos; a evidência (notas e `effort_min` do CSV) teve erros apanhados por humanos.
+- **O que os apanhou:** testes vermelhos antes do código, contraprova com o código partido, CI com PostgreSQL real e revisão do PR por outro membro. O padrão bate com o que o Miguel descreve (`miguel.md` §3.4): os testes e a autorrevisão apanham defeitos dentro do que o agente fez; o que depende de coordenação ou de casos não escritos só foi apanhado por pessoas.
+
+---
+
+### 4.6. Experiência do Miguel
+
+**[Bruno]** junta esta parte à secção comum (fluxo SDD, tentativa sem planeamento das branches `feat-*`, métricas da equipa).
+
+#### 4.6.1. Como trabalhei
+
+Usei o Claude Code (Claude Opus 5.5) em quase todo o trabalho, com o fluxo SDD de `Documentation/plans/2026-12-05-fluxo-spec-agente.md`:
+
+1. **Spec por prompts separados:** análise e `requirements.md` (prompt 1), `design.md` e `tasks.md` (prompt 2), e uma **revisão independente num subagente** que não viu a conversa de autoria (prompt 3). As revisões de DIS e NOT deram 16 e 12 findings.
+2. **Decisões uma a uma:** para cada finding ou FD, o agente dava um resumo, opções e uma recomendação, e eu escolhia. Assim decidi os 16 findings de DIS (15 como recomendado, 1 diferente, o R-10) e as FD/findings de NOT.
+3. **Contratos antes de código:** o contrato do evento (JSON Schema, exemplos, regras de expansão e de tolerância) entrou em `main` antes de qualquer produtor ou consumidor.
+4. **Implementação com testes primeiro**, primeiro numa sessão autónoma (S-20261210-30) e depois em sessões curtas por branch, em *worktrees* separados para correrem em paralelo.
+5. **Revisões de PRs dos colegas** preparadas com o agente e publicadas por mim com a nota "preparada com apoio de IA".
+
+#### 4.6.2. Números (do `ai-sessions.csv`, linhas do Miguel)
+
+27 linhas em `main` a 11/12 (mais a S-20261210-M02, que está num branch por publicar, e esta sessão). Contagens das 27:
+
+- Autonomia: 19 em A2, 7 em A3, 1 em A1.
+- Fases (uma sessão pode ter várias): `review` 17, `docs` 14, `design` 10, `requirements` 9, `implementation` 3, `testing` 2, `ci-cd` 2.
+- 66 intervenções humanas; 85 findings ou sugestões da IA aceites e 5 rejeitados (com campos em branco em 7 e 9 linhas, por isso são mínimos); 47 defeitos registados; 11 iterações de retrabalho; cerca de 940 minutos de esforço humano registado.
+- Quem detetou os defeitos: sobretudo a revisão pela própria IA (o subagente do prompt 3 deu 28 dos 47), pessoas em 4 sessões e testes numa.
+
+Cuidado ao agregar: a coluna `defects_by` usa `ai` em duas linhas e `ai-self-review` noutras, e algumas sessões de revisão contam em `ai_findings_accepted` os pontos que o autor do PR aceitou, não os meus. **[a rever: Bruno]**, que faz a análise das sessões da equipa.
+
+#### 4.6.3. Onde a IA ajudou
+
+- **Revisão independente:** o subagente sem a conversa de autoria encontrou 28 problemas nas duas specs que eu não tinha visto (por exemplo, a regra do desvio de uma linha, R-05, que obrigou a mudar o contrato do evento).
+- **Revisões de PRs:** encontrou defeitos que o CI não apanha, como o `prepare` do `backend/shared` que partia o `npm ci` em Windows (PR #17) e o cenário de falha da spec `observability` que não demonstrava o requisito (PR #22).
+- **Trabalho repetitivo com regras claras:** *rebases* com troca de fundações, resolução de conflitos no CSV, OpenAPI e testes de integração com PostgreSQL e RabbitMQ reais.
+- **Volume:** o serviço de notificações completo e testado numa sessão autónoma de uma tarde, porque a spec e o contrato já estavam fechados.
+
+#### 4.6.4. Onde falhou e o que o apanhou
+
+| Falha | Quem a apanhou | Sessão |
+|---|---|---|
+| Construiu um `@metro/shared/auth` próprio enquanto o Bruno tinha outro em curso; trabalho deitado fora. | Eu e o Bruno, no *rebase* | S-20261210-30, M01 |
+| Escolheu `CONSUMER_ENABLED`, que não servia o blue-green simultâneo; corrigido para `WORKERS=on|off` (ADR-0014). | Revisão do Bruno no PR #69 | S-20261210-M03 |
+| Dados de teste errados no AC-09 e AC-22 (os testes falhavam com o código certo). | Testes; correção do teste segundo o texto do AC, por rever | S-20261210-30 |
+| Testes de integração instáveis por filas paralelas na mesma *exchange*. | Testes | S-20261210-30 |
+| Um `sed` em massa mudou exemplos de bilhetes de outra funcionalidade. | A própria IA, no diff | S-20261210-M02 |
+| Reescreveu aspas de linhas de outros membros no CSV; *trailer* com ID fora do formato. | A própria IA, antes do push | S-20261208-21 |
+| IDs de sessão repetidos entre pessoas (`S-20261207-02`, `-04`, `-05`). | Eu, nas revisões | várias |
+
+O padrão: os testes e a revisão própria apanham defeitos **dentro** do que o agente fez; as falhas de **coordenação** com o trabalho dos outros (fundações duplicadas, decisões de plataforma) só foram apanhadas por pessoas, na revisão dos PRs.
+
+#### 4.6.5. O que mudaria
+
+- Num pedido autónomo, listar as fundações partilhadas que estão em curso noutro branch e proibir o agente de as fazer.
+- Fixar desde o início um esquema de IDs de sessão por pessoa (passámos a usar o sufixo `M`).
+- Registar as linhas do CSV no fim de cada sessão, e não dias depois: as linhas de 8/12 foram reconstruídas a 11/12 a partir do histórico dos PRs (S-20261208-M01..M04).
+- Publicar logo as respostas preparadas a PRs que mudam depressa (o texto da S-20261210-M05 ficou obsoleto em poucas horas).
+
+#### 4.6.6. Sessões registadas em pormenor
+
+`Documentation/evidence/sessions/`: `2026-12-10-dis-not-autonomo.md` (S-20261210-30), `2026-12-10-rebase-notificacoes.md` (M01), `2026-12-10-decisoes-contratos.md` (M02), `2026-12-10-estado-revisoes.md` (M05) e `2026-12-11-disruptions-persistencia.md` (S-20261211-M03, esboço).
+
+## 5. Testes e verificação — João
+
+**[POR INTEGRAR — João]** Inserir a secção de testes e verificação de `Documentation/report/joao.md`; não afirmar cobertura de validação de títulos, NFR-2, OCC ou outras tarefas sem evidência de testes executados. As matrizes AC e resultados parciais existentes nas specs devem ser citados com o respetivo estado.
+
+
+## 6. CI/CD, deployment e operação — Gonçalo
+
+> Rascunho para integração no relatório da equipa, atualizado a 11/12/2026 depois das 12:26 UTC. As contagens reproduzíveis estão em [`analysis-2026-12-11.md`](../evidence/ci/analysis-2026-12-11.md) e a exportação em [`runs.csv`](../evidence/ci/runs.csv). Os estados de PR e de produção abaixo são fotografias do instante indicado; confirmar novamente antes da entrega.
+
+### 6.1. CI/CD e rastreabilidade
+
+O repositório usa GitHub Actions com duas portas de verificação em PR: `source-checks` (lint, tipos, testes e build, com PostgreSQL e RabbitMQ de teste) e `container-smoke` (constrói as quatro imagens, sobe a stack com Compose e verifica saúde e proxy). Um push em `main` publica as imagens no GHCR com uma tag `sha-<commit>`, volta a verificá-las, faz deploy na VM de desenvolvimento, executa o smoke e os testes de sistema disponíveis, e só então permite o job de produção no ambiente `production`, sujeito à aprovação humana configurada nesse ambiente. O workflow manual de rollback usa a versão anterior guardada no estado da VM. O SHA no rodapé da web e o `installed-commit` ajudam a ligar commit, imagem e versão instalada.
+
+```text
+PR → source-checks + container-smoke
+main → publicar 4 imagens → verificar imagens → deploy dev → testes de sistema dev
+     → aprovação do ambiente production → deploy prod blue-green
+manual → rollback-production
+```
+
+Na fotografia exportada a 11/12, há **326 runs** no CSV; **306** concluídos desde 5/12. Destes, **252** tiveram sucesso, **3** falharam e **51** foram cancelados. Nos PRs, **241/244 (98,8%)** concluídos tiveram sucesso; nos pushes em `main` não cancelados, **11/11** tiveram sucesso. A mediana `updatedAt - createdAt` dos sucessos foi **110 s** para todos os runs, **109 s** para PRs e **942 s** para pushes em `main`. Esta duração inclui esperas por runner e aprovação. As falhas e os cancelamentos não são tratados como deploys concluídos. A exportação e o método estão documentados na análise de CI ligada acima.
+
+Nos 51 runs cancelados de `main`, o job cancelado foi `deploy-production`: um run mais recente substituiu o anterior no grupo `production` depois de os checks, a publicação, o deploy em desenvolvimento e os testes de sistema passarem. Estes cancelamentos não representam 51 falhas dos testes nem 51 deploys de produção.
+
+O [run 48752900697](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48752900697) demonstra a cadeia completa para `90cb19e664508ac92d674db9346ab3a113a2f6a2`: checks, publicação das quatro imagens, verificação, deploy e smoke em desenvolvimento e deploy de produção terminaram com sucesso. O log da produção registou a cor **green** às 09:40 UTC de 11/12. Um run mais recente do SHA `17a89d6` já tinha passado os jobs até aos testes em desenvolvimento, mas o deploy de produção ainda estava pendente na consulta; por isso não é contado como produção instalada.
+
+#### 6.1.1. Limite do gate funcional (fotografia histórica)
+
+O job `system-tests-development` verifica a stack com `scripts/smoke.mjs`. Em seguida percorre `scripts/e2e/*.mjs`, mas o checkout consultado ainda não tinha cenários nessa pasta. Assim, o sucesso desse job prova saúde e disponibilidade básica, **não** os fluxos de compra, validação, perturbação e notificação da secção 9.1. O [PR #32](https://github.com/BrunoX1201/MetroIsJustABus/pull/32) permanece draft para que um gate sem cenários venha a falhar. Antes da demonstração final faltam os E2E reais e uma prova de que uma falha impede a promoção a produção.
+
+### 6.2. Deploy blue-green e recuperação
+
+Desenvolvimento e produção correm em VMs distintas, com runners `metro-dev` e `metro-prod`. Em produção, duas cores partilham a rede Docker, PostgreSQL, RabbitMQ e o proxy Nginx. As imagens dos serviços não publicam portas no host. O deploy faz backup, corre migrações compatíveis com a versão anterior, instala o catálogo Metrobus com a imagem alvo do Core, arranca e verifica a cor inativa, muda o proxy, faz novo smoke e grava `active-color`, tags e SHA. Uma falha do seed interrompe o deploy antes da promoção. A cor anterior mantém-se como reserva para rollback. O script de rollback verifica a reserva, muda o proxy, confirma o smoke e atualiza o estado; se o smoke falhar, repõe o proxy anterior. As migrações SQL não são revertidas automaticamente.
+
+Na [verificação por SSH de 10/12](../evidence/production-vm-2026-12-10.md), a VM tinha **3,8 GiB de RAM**, **2 GiB de swap ativo**, `vm.swappiness=10` e **2,9 GiB de RAM disponível** com ambas as cores ligadas; o swap usado era **0 B**. Os oito contentores da aplicação, PostgreSQL, RabbitMQ e o proxy estavam `healthy`. Foram obtidos HTTP 200 na cor de reserva e pelo proxy, sem mudar a cor ativa nesse ensaio. A persistência do swap após reboot e um rollback real ainda não foram ensaiados nessa evidência.
+
+O [ADR-0014](../adr/0014-single-active-background-worker-color.md) acrescenta uma restrição ao blue-green simultâneo: só uma cor pode processar eventos. O [PR #65](https://github.com/BrunoX1201/MetroIsJustABus/pull/65), integrado em `main`, separa os contentores de worker dos HTTP, pára e verifica os antigos antes de iniciar os novos e restaura o dono anterior se a passagem falhar. O [PR #83](https://github.com/BrunoX1201/MetroIsJustABus/pull/83), também integrado, acrescenta `/worker-health` e drenagem em SIGTERM nos dois serviços. A ativação em produção permanece em `off` até um ensaio real com um evento colocado durante a passagem. Os testes atuais do handoff usam Docker simulado; não demonstram por si só entrega de eventos numa VM.
+
+### 6.3. Observabilidade e operação
+
+Os testes de aceitação de observabilidade entraram no [PR #58](https://github.com/BrunoX1201/MetroIsJustABus/pull/58). O [PR #64](https://github.com/BrunoX1201/MetroIsJustABus/pull/64), integrado em `main` a 11/12, acrescentou `X-Trace-Id` e logs JSON com campos fixos aos três backends, incluindo as aplicações usadas em produção; um ID fornecido pelo cliente é substituído na fronteira pública, e um ID interno só é adotado depois da autenticação do serviço. O [PR #67](https://github.com/BrunoX1201/MetroIsJustABus/pull/67), também integrado, acrescentou `/metrics` e `/ready`, métricas de pedidos e de processo, readiness de PostgreSQL no Core e nas notificações, e bloqueou os caminhos de monitorização no Nginx público. A propagação por chamadas internas e eventos (OBS-05), Prometheus/Grafana (OBS-07) e a demonstração de falhas (OBS-08) ainda não estão concluídas.
+
+Para operação, a rota `/health` mede se o processo responde; `/ready` mede se as dependências do processo HTTP estão disponíveis. O estado dos consumidores de eventos pertence ao `/worker-health` dos contentores de worker, segundo o ADR-0014. A porta de monitorização não é exposta pelo proxy público; os endpoints internos ficam na rede Docker. Os logs podem ser pesquisados por `traceId` nas duas cores, mas a cadeia completa entre validação, Core e consumidor ainda depende da integração OBS-05.
+
+### 6.4. Verificações pendentes e limites
+
+- Confirmar o SHA e a cor diretamente na VM após o último deploy; a fotografia do GitHub Actions só prova o último run observado.
+- Evitar que um deploy à espera de aprovação ocupe indefinidamente o grupo `production` e atrase runs posteriores: isto ocorreu de 10/12 12:39 a 11/12 09:37 e novamente de 11/12 11:08 a 12:45. Com `prevent self-review`, quem fez o merge não pode aprovar o deploy desse commit.
+- Executar e cronometrar um rollback real, incluindo recuperação após smoke falhado, e confirmar a persistência de swap após reboot.
+- Integrar E2E funcionais em desenvolvimento e demonstrar um gate a bloquear uma promoção com falha.
+- Ativar os workers só depois do ensaio exigido no ADR-0014; confirmar recolha e dashboard Prometheus/Grafana e cenários de falha de OBS-08.
+
+Nesta sessão não houve acesso SSH à VM. A API de runners devolveu HTTP 403, pelo que o estado online atual dos runners não foi confirmado diretamente; o sucesso dos jobs em runners self-hosted confirma que os runners executaram aqueles runs, não que estão online agora.
+
+## 7. Evidência das sessões de IA, métricas e análise crítica
+
+### 7.1. Fontes e avisos
+
+Cada número diz de onde vem. Fontes: `ai-sessions.csv` (128 linhas, 18 colunas em todas, IDs únicos, verificado por script), `gh pr list` / `gh pr view`, `git log origin/main` e as tabelas dos `validation.md`. Nenhum valor foi acertado à mão.
+
+- **Os valores do CSV são registados por quem conduziu a sessão**, e as definições variam. Como o Miguel avisa (`miguel.md` §3.2), `defects_by` usa `ai` em duas linhas e `ai-self-review` noutras, e algumas sessões de revisão contam em `ai_findings_accepted` os pontos que o autor do PR aceitou. As comparações entre membros são indicativas.
+- **Campos vazios não são zero:** em cada tabela diz-se em quantas linhas o campo está preenchido.
+- **`effort_min`:** 64 de 128 linhas têm valor; 64 não têm (Gonçalo 34, David Gregório 29, Miguel 1). A IA não estimou o esforço dos outros membros.
+- Duas linhas são retroativas (outubro e novembro, reconstruídas do git); a `S-20261209-11` foi acrescentada a 11/12 a partir do git, sem contagens.
+- A sessão das branches `feat-*` (5/12) não tem linha e não entra nestes números.
+- O David Gregório aparece no CSV com dois nomes: "David" (20 linhas, 7 a 10/12) e "David Gregório" (9). É a mesma pessoa; as tabelas somam as duas formas.
+
+### 7.2. Sessões por membro e ferramenta (CSV)
+
+| Membro | Sessões | Ferramentas | Autonomia (A1 / A2 / A3) |
+|---|---:|---|---|
+| Miguel Pereira | 35 | Claude Code / Claude Opus 5.5 (34, 3 com subagentes); Claude + ChatGPT (1, retroativa) | 1 / 27 / 7 |
+| Gonçalo Silva | 34 | Codex (34) | 1 / 4 / 29 |
+| Bruno Sampaio | 23 | Claude Code / app, Claude Opus 5.5 (23) | 0 / 15 / 7 (+1 A2→A3) |
+| David Gregório | 29 | Codex (29) | 0 / 29 / 0 |
+| João Santos | 7 | Antigravity / Gemini (7) | 0 / 5 / 2 |
+| **Total** | **128** | | 2 / 80 / 45 (+1) |
+
+Por dia: 13/10 (1), 10/11 (1), 24/11 (1), 5/12 (2), 6/12 (1), 7/12 (16), 8/12 (18), 9/12 (24), 10/12 (42), 11/12 (22). **122 das 128 sessões** são de 7 a 11/12.
+
+### 7.3. Sessões por fase (CSV)
+
+Uma sessão pode ter várias fases, por isso a coluna não soma 128.
+
+| Fase | Sessões | Intervenções humanas (soma / linhas preenchidas) | Média |
+|---|---:|---:|---:|
+| docs | 85 | 128 / 70 | 1,8 |
+| review | 64 | 108 / 56 | 1,9 |
+| design | 40 | 86 / 30 | 2,9 |
+| testing | 31 | 14 / 30 | 0,5 |
+| implementation | 28 | 14 / 27 | 0,5 |
+| requirements | 23 | 69 / 19 | 3,6 |
+| ci-cd | 9 | 6 / 8 | 0,8 |
+| deployment | 6 | 4 / 6 | 0,7 |
+| merge | 4 | 7 / 4 | 1,8 |
+| contracts | 2 | 6 / 2 | 3,0 |
+| deploy | 1 | 0 / 1 | 0 |
+
+`merge`, `contracts` e `deploy` não estão na lista de fases do `Documentation/evidence/README.md` (6 linhas).
+
+**Leitura:** as sessões de especificação (requisitos, desenho) pediram 3 a 4 decisões humanas em média; as de implementação e testes, menos de uma. Bate com o fluxo SDD: as decisões tomam-se na spec, e a implementação segue `tasks.md`.
+
+### 7.4. Autonomia, intervenções, *findings* e defeitos (CSV)
+
+| Nível | Sessões | Intervenções (soma / preenchidas) | Defeitos registados |
+|---|---:|---:|---:|
+| A1 | 2 | 0 / 0 | 0 |
+| A2 | 80 | 65 / 60 | 95 |
+| A3 | 45 | 86 / 43 | 60 |
+| A2→A3 | 1 | 5 / 1 | 2 |
+
+| Membro | Intervenções (soma / preenchidas) | *Findings* aceites / rejeitados | Defeitos (soma / preenchidas) | Retrabalho (iterações) | `effort_min` (soma / preenchidas) |
+|---|---:|---:|---:|---:|---:|
+| Miguel Pereira | 70 / 34 | 101 / 5 | 52 / 34 | 14 | 1 105 / 34 |
+| Bruno Sampaio | 44 / 22 | 58 / 2 | 46 / 21 | 18 | 955 / 23 |
+| Gonçalo Silva | 20 / 30 | 19 / 0 | 24 / 26 | 18 | — / 0 |
+| João Santos | 13 / 7 | 41 / 0 | 22 / 7 | 3 | 335 / 7 |
+| David Gregório | 9 / 11 | 5 / 0 | 13 / 10 | 2 | — / 0 |
+| **Total** | **156 / 104** | **224 / 7** | **157 / 98** | **55** | **2 395 / 64** |
+
+- *Findings* da IA: 224 aceites e 7 rejeitados (preenchidos em 65 e 61 linhas). A taxa alta vem sobretudo das revisões de specs em sessão separada, em que o dono decide cada *finding*.
+- Defeitos: 48 sessões registam pelo menos um, 50 registam zero, 30 não preencheram.
+- Intervenções por sessão: A3 2,0; A2 1,1.
+
+### 7.5. Quem detetou os defeitos (CSV)
+
+Sessões que indicam cada detetor em `defects_by` (uma sessão pode indicar vários; não se somam defeitos por detetor, porque o CSV não os separa):
+
+| Detetor | Sessões |
+|---|---:|
+| `ai-self-review` | 26 |
+| `human` | 17 |
+| `tests` | 12 |
+| `ai-review` / `ai` | 5 |
+| `ci` | 1 |
+| `n/a` | 41 |
+| vazio | 31 |
+
+A autorrevisão do agente é o detetor mais frequente, mas os defeitos mais graves de ACC e TP foram apanhados por humanos na revisão dos PRs (#66, #72) ou pelo agente por contraprova pedida na tarefa (AC-18); ver §2.3.
+
+### 7.6. Métricas de ACC e TP (repositório e GitHub)
+
+**PRs integrados** (`gh pr list --state merged`, todos do Bruno, todos com merge commit):
+
+| Funcionalidade | Especificação, contratos e decisões | Código e testes | Total |
+|---|---|---|---:|
+| TP | #1 (spec PL6), #21 (TP-01), #26 (`tickets.md`), #40 (OpenAPI), #62 (ADR-0009, ADR-0007) | #42, #43, #44, #61, #66, #70, #71, #72 | 13 |
+| ACC | #25 (`auth-token.md`), #49 (spec), #57 (ADR-0012), #62 (ADR-0013) | #59, #60, #63, #71, #72 | 9 |
+
+O #62 (três ADR) e os #71 e #72 (as duas funcionalidades) contam nas duas linhas; sem repetições são 19 PRs.
+
+**Revisões** (`gh pr view <n> --json reviews`) dos 15 PRs de código, contratos e ADR de 10 e 11/12 (#40, #42–#44, #49, #57, #59–#63, #66, #70–#72): todos aprovados por pelo menos um outro membro antes do merge (Miguel em 14, todos menos o #49; João em #49 e #66; Gonçalo em #42, #61 e #66; David em #42). Em 7 deles (#42, #43, #44, #57, #61, #66, #71) uma aprovação foi descartada por um *push* posterior e teve de ser repetida. Defeitos de código apanhados na revisão e corrigidos com um teste vermelho primeiro: 2 (#66, Gonçalo e Miguel; #72, Miguel). Outros reparos aplicados: #57 (R-20, R-21) e #70 (asserção do `migrate.test.ts`, princípio 20).
+
+**Commits** (`git log --no-merges origin/main -- <caminhos>`, contando só os ficheiros de cada funcionalidade: spec, contrato, módulos, migração, testes e páginas web): TP 21, ACC 15 (um commit que mexe nas duas conta nas duas). No total, `main` tem 241 commits sem merge; 53 são do Bruno, que aparece no git com dois nomes e o mesmo email ("Bruno Sampaio" 38, "SampYuno" 15).
+
+**AC verdes** (tabelas "Âmbito e rastreabilidade" dos `validation.md`, coluna "Resultado final"):
+
+| Funcionalidade | AC na spec | AC com "Pass" na tabela | Fora da tabela |
+|---|---:|---:|---|
+| TP | 18 | 18 (AC-01..AC-18) | — |
+| ACC | 24 | 23 (AC-01..AC-22, AC-24) | AC-23 (web): 8 testes do `apiFetch` e demonstração manual, na secção da ACC-13 |
+
+Os "Pass" foram obtidos localmente com PostgreSQL real e estão registados com o comando e a saída; no CI, os mesmos testes correm no `source-checks` com o serviço `postgres` (§1.4). Execuções repetidas: AC-04 de ACC, AC-06 e AC-18 de TP, e os testes `PR #66`, 20 vezes seguidas sem falhas.
+
+**Sessões de IA de ACC e TP** (CSV, linhas do Bruno): 23 sessões, todas com Claude Opus 5.5; 11 de implementação ou testes (10 e 11/12), em que o agente registou testes vermelhos por asserção antes do código, sem commit pelo agente. Nessas 11: 7 intervenções humanas no total (preenchidas nas 11) e 0 a 1 por sessão a partir de 10/12 à tarde, quando as decisões já estavam na spec.
+
+### 7.7. O que falta para os números serem melhores
+
+- `effort_min` em falta em 64 linhas (Gonçalo, David Gregório e 1 do Miguel).
+- Linha da sessão das branches `feat-*` (5/12) em falta.
+- Nome do David Gregório em duas formas no CSV; autor do git do Bruno em duas formas.
+- Fases fora da lista do `README.md` (`merge`, `contracts`, `deploy`) e detetores com dois nomes (`ai`, `ai-self-review`).
+- Definição de "defeito" e de "*finding* aceite" diferente entre membros.
+
+
+### 7.8. Fotografia mais recente de CI (11/12/2026)
+
+O export de `Documentation/evidence/ci/runs.csv` atualizado a partir da API do GitHub contém **410 execuções** no total. Na janela desde 05/12, estão **393 concluídas**: **318 com sucesso**, **12 falhadas** e **63 canceladas**. `duration_s` é `updated_at − created_at` e inclui tempo de espera, pelo que não mede duração de CPU. Estes totais diferem deliberadamente da fotografia histórica do texto do Gonçalo e do Bruno.
+
+O run de `main` [48851185946](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48851185946) concluiu `source-checks`, `container-smoke`, publicação/verificação das quatro imagens, deploy de desenvolvimento, testes de sistema e `deploy-production` com sucesso. O log da produção registou `sha-66a50167431560465449cc2bd021c3f850d925e1 (blue)` às **19:06 UTC**. Isto documenta esse deploy, **não** prova que seja o SHA final após eventuais merges posteriores, nem substitui uma verificação independente do rodapé/VM. A PR #32 já foi integrada na `main` (11/12, 18:47 UTC), logo a descrição histórica "draft" noutras secções está ultrapassada.
+
+
+
+## 8. Contribuições da equipa e fronteiras da entrega
+
+A atribuição de responsabilidades segue `Documentation/plans/2026-12-05-plano-equipa.md`: Bruno (contas, compra, rastreabilidade e processo de IA), João (validação, ocupação, testes e interação síncrona), David (rede, gestão operacional, domínio e dados), Miguel (perturbações, notificações e interação assíncrona), Gonçalo (plataforma, CI/CD, deploy e observabilidade). Esta atribuição **não equivale a conclusão** dos trabalhos. Antes da entrega, cada responsável deve confirmar o seu contributo, estado da integração, limitações e evidência.
+
+**Pendências desta versão:** revisão editorial cruzada e remoção de duplicações; incorporação de `david.md` e `joao.md`; atualização dos estados de código/testes das 9 funcionalidades; conferência final do SHA da produção, do vídeo e das evidências; decisão explícita sobre trabalhos que não entraram antes do corte de merges.
+
+---
+
+*Gerado por consolidação assistida; as secções atribuídas aos autores provêm dos ficheiros de origem e mantêm os respetivos avisos e fotografias históricas.*
