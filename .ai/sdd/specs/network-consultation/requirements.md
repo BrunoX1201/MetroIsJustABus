@@ -4,9 +4,9 @@
 
 **Fluxos da secção 9.1 cobertos:** Consulta da operação (plano original)
 
-**Dono:** David (DV-06) · **Revisor:** por indicar · **Sigla dos IDs:** `NET`
+**Dono:** David (DV-06) · **Revisor:** Bruno Sampaio · **Sigla dos IDs:** `NET`
 
-**Estado:** consolidado para nova revisão humana (PL6) · 2026-12-10
+**Estado:** PL6 aprovada pelo Bruno no PR #46; registo TASK-NET-01 atualizado em 2026-12-11
 
 **Fonte autoritativa:** enunciado v1.1 (`Automated_Software_Development_Project_Complete.v1.1.pdf`). Contexto de projeto em `Documentation/Requirements.md` (§§4, 5, 7, 8 e 9), `.ai/steering/`, `.ai/sdd/INDEX.md`, `Documentation/plans/2026-12-05-plano-equipa.md` e `Documentation/plans/duvidas.md`.
 
@@ -154,10 +154,10 @@ AC-01 a AC-08, AC-11 a AC-18 e a parte local de AC-19 usam calendário, fixtures
 
 | ID | Questão | Bloqueia? |
 |---|---|---|
-| OQ-8 | Designar o revisor humano da PL6 e confirmar as FD/DD e o OpenAPI do plano base, conforme NET-01. | Sim, antes da implementação. |
+| OQ-8 | Fechada. Bruno Sampaio aprovou a PL6 sobre `56ad4b2`, incluindo FD-01 a FD-08, DD-01 a DD-07 e OpenAPI. | TASK-NET-01 concluída. Ver [aprovação](https://github.com/BrunoX1201/MetroIsJustABus/pull/46#pullrequestreview-6287409548). |
 | OQ-9 | David e Miguel acordam a salvaguarda específica de vigência em intervalos longos/abertos e a extensão opcional das listas REQ-DIS-16. As oito assinaturas, DD-13, responsabilidades e HTTP dos detalhes estão confirmados (FD-08). | Condiciona apenas o subcaso da salvaguarda em AC-21 e a extensão Should. Fundação, calendário, migrações e seed seguem as dependências próprias. |
 | OQ-10 | Confirmar a proveniência temporal original do conjunto fornecido e o âmbito de eventual histórico próprio da topologia corrente em `staff-management`. A vigência de instalação segue o PR #20. | Não para o plano NET. |
-| OQ-11 | Equipa e David decidem NET R-06: em 29/03/2026, `01:50` local inexistente passa a `01:50Z` e a passagem seguinte `02:10` local é `01:10Z`. Preservar DV-11 e ordem por posição. | Apenas o critério de aceitação da inversão e as partes respetivas de calendário, seed, publicação e integração. |
+| OQ-11 | Bruno propôs seguir DV-11 literalmente e manter a ordem por posição, mesmo se em 29/03/2026 a passagem das `01:50` locais resultar em `01:50Z`, seguida de `01:10Z` para `02:10` locais. A equipa ainda não confirmou esta proposta nas fontes consultadas. | Apenas o critério e os subcasos da inversão. Tarefas independentes seguem as suas dependências. |
 | OQ-12 | João confirmou no #45 que a consulta pública basta ao validador e que o serviço NET verifica `trips.id` com a transação em curso. David e João definem a assinatura exata. | Integração VAL em NET-22. AC-22 local mantém resolução sem novo endpoint. |
 | OQ-13 | Confirmar duplo corte de revisão concreta com David, Miguel e João. | Parte de AC-20/NET-22. A prova de correlação de trace depende da entrega OBS e segue ADR-0011/0012. |
 
