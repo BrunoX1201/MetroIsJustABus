@@ -124,6 +124,31 @@ test('should deliver the message again after the delay when the handler returns 
   }
 });
 
+// notifications AC-29 (REQ-NOT-11, DD-08): stop() does not wait for a retry delay; the message goes back to the queue.
+test('should requeue at once and stop within 5 s when stopped during a retry delay', { skip }, async () => {
+  const { queue, eventType } = await freshQueue();
+  let deliveries = 0;
+  const channel = await connection.createChannel();
+  const consumer = await consume(channel, queue, async () => {
+    deliveries += 1;
+    return retry(30_000);
+  });
+
+  try {
+    await publish(publisher, testEvent(eventType));
+    await waitFor(() => deliveries === 1, 5_000, 'the first delivery');
+
+    const started = Date.now();
+    await consumer.stop();
+    assert.ok(Date.now() - started < 5_000, `stop() took ${Date.now() - started} ms`);
+    await waitFor(async () => (await admin.checkQueue(queue)).messageCount === 1, 2_000, 'the message to be back in the queue');
+    assert.equal((await admin.checkQueue(`${queue}.dlq`)).messageCount, 0, 'not dead-lettered');
+  } finally {
+    await consumer.stop();
+    await channel.close().catch(() => undefined);
+  }
+});
+
 test('should move the message to the dead-letter queue when the handler returns deadLetter', { skip }, async () => {
   const { queue, eventType } = await freshQueue();
   const event = testEvent(eventType);

@@ -36,6 +36,17 @@ function baseApp(pool?: pg.Pool): express.Express {
   return app;
 }
 
+/** `/worker-health` (ADR-0014): 200 only when the background workers are ready; undefined = WORKERS=off. */
+function workerHealthRouter(workers: { isReady(): boolean } | undefined): express.Router {
+  const router = createRouter();
+  router.get('/worker-health', publicRoute(), (_request, response) => {
+    if (!workers) response.status(503).json({ status: 'workers_off' });
+    else if (!workers.isReady()) response.status(503).json({ status: 'not_ready' });
+    else response.json({ status: 'ok' });
+  });
+  return router;
+}
+
 const logger = createLogger('core-api');
 
 /** The database-free application is used by observability tests. */
@@ -48,6 +59,8 @@ export interface AppDependencies {
   network?: NetworkReader;
   /** Clock of the service (disruptions DD-04). Default: the system clock. */
   now?: () => Date;
+  /** The outbox relay where WORKERS=on (disruptions DD-15); undefined with WORKERS=off. */
+  workers?: { isReady(): boolean };
 }
 
 /**
@@ -82,6 +95,7 @@ function handleError(error: unknown, request: Request, response: Response, next:
 /** Builds the core-api with its dependencies (used by index.ts and by the acceptance tests). */
 export function createApp(dependencies: AppDependencies): express.Express {
   const app = baseApp(dependencies.pool);
+  app.use(workerHealthRouter(dependencies.workers));
   app.use(accountsRouter(dependencies.pool));
   app.use(ticketsRouter(dependencies.pool));
   app.use(

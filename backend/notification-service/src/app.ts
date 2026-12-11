@@ -28,6 +28,17 @@ function monitoringRouter(pool: pg.Pool | undefined, metrics: ReturnType<typeof 
   return router;
 }
 
+/** `/worker-health` (ADR-0014): 200 only when the background workers are ready; undefined = WORKERS=off. */
+function workerHealthRouter(workers: { isReady(): boolean } | undefined): express.Router {
+  const router = createRouter();
+  router.get('/worker-health', publicRoute(), (_request, response) => {
+    if (!workers) response.status(503).json({ status: 'workers_off' });
+    else if (!workers.isReady()) response.status(503).json({ status: 'not_ready' });
+    else response.json({ status: 'ok' });
+  });
+  return router;
+}
+
 function baseApp(pool?: pg.Pool): express.Express {
   const service = express();
   service.disable('x-powered-by');
@@ -44,6 +55,8 @@ export const app = baseApp();
 export interface AppDependencies {
   /** PostgreSQL pool of metro_notifications (or of the test schema). */
   pool: pg.Pool;
+  /** The event consumer where WORKERS=on (DD-08); undefined with WORKERS=off. */
+  workers?: { isReady(): boolean };
 }
 
 /**
@@ -55,6 +68,7 @@ export function createApp(dependencies: AppDependencies): express.Express {
   const { pool } = dependencies;
 
   const service = baseApp(pool);
+  service.use(workerHealthRouter(dependencies.workers));
   service.use(subscriptionsRouter({ pool }));
   service.use(preferencesRouter({ pool }));
   service.use(inboxRouter({ pool }));

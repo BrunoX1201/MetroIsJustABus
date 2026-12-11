@@ -15,7 +15,16 @@ ARG SERVICE
 RUN case "$SERVICE" in core-api|validation-service|notification-service) ;; *) exit 1 ;; esac \
     && npm run build --workspace @metro/shared \
     && npm run build --workspace "backend/$SERVICE" \
-    && mkdir -p "backend/$SERVICE/migrations"
+    && mkdir -p "backend/$SERVICE/migrations" "/runtime-assets/backend/$SERVICE" \
+    && cp -R "backend/$SERVICE/migrations" "/runtime-assets/backend/$SERVICE/" \
+    && if [ "$SERVICE" = core-api ]; then \
+      mkdir -p /runtime-assets/backend/core-api/seed/metrobus \
+      && cp backend/core-api/seed/metrobus/stops.json \
+            backend/core-api/seed/metrobus/trips-DU.json \
+            backend/core-api/seed/metrobus/trips-Sab.json \
+            backend/core-api/seed/metrobus/trips-Dom.json \
+            /runtime-assets/backend/core-api/seed/metrobus/; \
+    fi
 
 FROM node:24-alpine AS runtime
 
@@ -33,8 +42,8 @@ RUN case "$SERVICE" in core-api|validation-service|notification-service) ;; *) e
 
 COPY --from=build /app/backend/shared/dist /app/backend/shared/dist
 COPY --from=build /app/backend/${SERVICE}/dist /app/backend/${SERVICE}/dist
-# SQL migrations, run as a separate step (ADR-0010): node backend/<service>/dist/migrate.js where it exists.
-COPY --from=build /app/backend/${SERVICE}/migrations /app/backend/${SERVICE}/migrations
+# One-shot assets: service migrations and, for the Core only, the operational seed inputs.
+COPY --from=build /runtime-assets/ /app/
 ENV NODE_ENV=production HOST=0.0.0.0 SERVICE=${SERVICE}
 USER node
 CMD ["sh", "-c", "node backend/${SERVICE}/dist/index.js"]
