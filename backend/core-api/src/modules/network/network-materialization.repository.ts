@@ -14,6 +14,9 @@ const scheduleLockNamespace = 0x4E455401;
 
 export function withMaterializationTransaction<T>(pool: Pool, work: (tx: PoolClient) => Promise<T>): Promise<T> {
   return withTransaction(pool, async (tx) => {
+    // Keep this as the first statement after BEGIN.
+    // ADR-0015 requires READ COMMITTED before acquiring
+    // the schedule lock and taking any data snapshot.
     await tx.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     return work(tx);
   });

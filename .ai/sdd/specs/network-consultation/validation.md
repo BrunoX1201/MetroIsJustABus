@@ -520,6 +520,10 @@ O repositório usa `withTransaction` e fixa `READ COMMITTED` na transação loca
 
 As provas com BD usaram clusters PostgreSQL 17.2 descartáveis em loopback, eliminados no fim. A execução com `CI=true` foi local. As provas da materialização são locais ao Core. A preservação das posições é exercida nos percursos testados e a prova específica da inversão de março permanece pendente. Os dois ordenamentos da corrida publicação/materialização e a coordenação de identidades importadas pertencem a STF/NET-22. Os fluxos HTTP, a integração VAL na transação do consumidor e a vista efetiva DIS continuam nas respetivas tarefas. OQ-9, OQ-11 e OQ-12 continuam abertas.
 
+### Verificação pendente para NET-10/11 — UUIDs fixos de referência
+
+Na questão n.º 1 da revisão do PR #94, Bruno assinalou que a materialização local gera um UUID v7 novo quando a ocorrência ainda não existe. As fixtures com ocorrências já persistidas verificam a preservação da identidade existente. Fica por verificar em NET-10/11 que, ao materializar pela primeira vez um par de referência `(scheduleId, serviceDate)` sem ocorrência concreta, o Core reutiliza o UUID fixo definido no mapa do contrato. Esta condição continua pendente. [Revisão de Bruno no PR #94](https://github.com/BrunoX1201/MetroIsJustABus/pull/94#pullrequestreview-6303358819) · [Contrato de rede, extensão do mapa de UUIDs](../../../../backend/contracts/network-model.md#extensão-do-mapa-de-uuids).
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
@@ -531,3 +535,5 @@ A sessão `S-20261211-D13` regista a preparação e a aprovação humana da matr
 A sessão `S-20261211-D17` regista a execução Red da NET-17 após integração da NET-07.
 
 A sessão `S-20261211-D19` regista a implementação Green e as provas locais da NET-18.
+
+A sessão `S-20261211-D22` regista o comentário sobre a ordem da instrução de isolamento e a verificação de UUIDs remetida para NET-10/11.
