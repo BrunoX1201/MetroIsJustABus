@@ -75,7 +75,7 @@ test('should log a completed Core request as JSON with the effective trace ID (A
   }
 });
 
-test('should expose normalized Core request metrics without raw identifiers (AC-05)', pending('TASK-OBS-06'), async () => {
+test('should expose normalized Core request metrics without raw identifiers (AC-05)', async () => {
   await fetch(`${baseUrl}/health`);
   await fetch(`${baseUrl}/missing/01938a60-1a2b-7c3d-8e4f-000000000001?email=private@example.org`);
   const response = await fetch(`${baseUrl}/metrics`);
@@ -83,13 +83,15 @@ test('should expose normalized Core request metrics without raw identifiers (AC-
   assert.match(response.headers.get('content-type') ?? '', /^text\/plain/);
   const metrics = await response.text();
   assert.match(metrics, /http_requests_total/);
+  assert.match(metrics, /http_request_duration_seconds/);
+  assert.match(metrics, /process_cpu_user_seconds_total/);
   assert.match(metrics, /service="core-api"/);
   assert.match(metrics, /route="\/health"/);
   assert.match(metrics, /route="unmatched"/);
   assert.doesNotMatch(metrics, /01938a60|private@example\.org/);
 });
 
-test('should keep Core health alive while exposing readiness separately (AC-06)', pending('TASK-OBS-06'), async () => {
+test('should keep Core health alive while exposing readiness separately (AC-06)', async () => {
   const health = await fetch(`${baseUrl}/health`);
   const ready = await fetch(`${baseUrl}/ready`);
   assert.equal(health.status, 200);

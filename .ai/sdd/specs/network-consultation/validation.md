@@ -51,6 +51,278 @@ David Gregório, responsável NET, aprovou expressamente o encerramento da TASK-
 
 A decisão preserva a configuração, transações, migrações, fixtures, autenticação e Problem Details existentes. A auditoria não identificou lacunas funcionais da fundação que exijam alterações de produção ou novos testes Red. O encerramento reutiliza a execução já registada em NET-02. Nesta sessão foram repetidas apenas as verificações documentais e do CSV.
 
+## TASK-NET-04 — Calendário Red
+
+Em 2026-12-11, David Gregório aprovou os sete testes, as quatro assinaturas internas, o módulo mínimo com `export {}`, a ativação `NET_CALENDAR_RED=1` (precedente do PR #58) e a execução de processos com fusos distintos. A aprovação mantém OQ-11 pendente e prevê remover os marcadores `todo` e a variável de ativação na NET-05, preservando as asserções funcionais.
+
+| Teste unitário | Rastreabilidade e valores esperados | Primeira operação em falta no Red |
+|---|---|---|
+| Variante semanal | AC-02, FD-01. De `2026-07-06` a `2026-07-10`: `weekday`; `2026-07-11`: `saturday`; `2026-07-12`: `sunday`. | `getDayVariant` |
+| Feriado e sazonalidade | AC-03, FD-01/02. Feriado `2026-12-08` é `weekday`; `05:05:00` locais dá `2026-12-08T05:05:00Z`. No verão, `2026-07-10` às `05:05:37` locais dá `2026-07-10T04:05:37Z`. Ambos com desvio zero e data civil igual à de serviço. | `getDayVariant` |
+| Lacuna de março | AC-11, FD-02/DD-04. Em `2026-03-29`, com desvio zero, `01:20:15` avança para `02:20:15` e dá `2026-03-29T01:20:15Z`. Data civil `2026-03-29`. | `resolvePassageTime` |
+| Repetição de outubro | AC-12, FD-02/DD-04. Em `2026-10-25`, com desvio zero, a primeira ocorrência de `01:20:15` dá `2026-10-25T00:20:15Z`. Data civil `2026-10-25`. | `resolvePassageTime` |
+| Horas estendidas | AC-18, FD-01/02. As horas `24:00:20`, `24:25:00` e `25:29:28` dão `00:00:20`, `00:25:00` e `01:29:28`, todas com desvio 1. Serviço `2026-07-10` (`weekday`), data civil `2026-07-11`, instantes `2026-07-10T23:00:20Z`, `2026-07-10T23:25:00Z` e `2026-07-11T00:29:28Z`, respetivamente. | `splitExtendedTime` |
+| Intervalos civis em Lisboa | FD-03/DD-04, suporte a AC-18. `[2026-07-09T23:00:00Z, 2026-07-10T23:00:00Z)` (24 h), `[2026-03-29T00:00:00Z, 2026-03-29T23:00:00Z)` (23 h) e `[2026-10-24T23:00:00Z, 2026-10-26T00:00:00Z)` (25 h). Em cada caso verifica a inclusão da abertura e do último segundo e a exclusão do segundo anterior à abertura e da meia-noite final. | `getCivilDayBounds` |
+| Independência de `TZ` | DD-04, suporte a AC-03/11/12/18. As conversões de inverno, verão, março, outubro e da passagem `24:00:20` devem devolver os mesmos valores literais em `UTC`, `America/New_York` e `Asia/Tokyo`. | `resolvePassageTime` |
+
+### Execução
+
+Node `24.14.0`, Windows PowerShell, branch `test/net-calendar` sobre `7cbd7ec`. Nos comandos com `tsx`, a execução final decorreu fora da sandbox porque o seu arranque usa `os.userInfo()`.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| Define `$env:NET_CALENDAR_RED = '1'` e executa `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts` | Exit 1. Sete testes, sete `ERR_ASSERTION`, zero sucessos, zero `todo`, zero ignorados. |
+| Remove a variável com `Remove-Item Env:NET_CALENDAR_RED -ErrorAction SilentlyContinue` e executa `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts` | Exit 0. Sete testes executados com as mesmas asserções pendentes, sete `todo`, zero sucessos, zero falhas contabilizadas, zero ignorados. |
+| `npm.cmd run typecheck --workspace backend/core-api` | Exit 0 após correção da tipagem do auxiliar de teste e reposição das dependências do lockfile. |
+| `npx.cmd eslint backend/core-api/src/modules/network/network-calendar.ts backend/core-api/src/modules/network/network-calendar.test.ts` | Exit 0. |
+| `npm.cmd ci --offline --no-audit --no-fund` | Exit 0. Reposição das dependências declaradas, sem alterações ao manifesto ou lockfile. |
+| `git diff --check` e leitura do CSV com `TextFieldParser` | Exit 0. CSV com 117 sessões, 18 colunas, IDs únicos, registos anteriores preservados byte a byte e `effort_min` vazio na nova sessão. |
+
+Em cada falha Red esperava-se uma função e observou-se `undefined` para a operação indicada na matriz. Os três processos do teste de `TZ` confirmaram o respetivo fuso predefinido pelo `Intl`, importaram o módulo real e terminaram com exit 0. A asserção no processo principal encontrou `resolvePassageTime` ausente. As restantes comparações temporais estão escritas e serão atingidas na NET-05, incluindo a execução real em cada subprocesso. O Red prova a ausência das operações. A correção dos resultados temporais e a execução em Linux continuam por verificar.
+
+As primeiras chamadas a `npx` e `npm` pelos ficheiros `.ps1` foram bloqueadas pela política de execução do PowerShell, sem executar as ferramentas. As chamadas iniciais a `npx.cmd tsx` na sandbox terminaram com exit 1 por `uv_os_get_passwd returned ENOMEM`. A primeira chamada a `npm.cmd run typecheck --workspace backend/core-api` terminou com exit 2, por `TS2322` no auxiliar de teste e `TS2307` no suporte existente de DIS (instalação local com AJV 6 onde era exigido AJV 8). Estes resultados ficam fora da evidência Red.
+
+### Aceitação integrada pendente
+
+- **NET-10/11, HTTP com PostgreSQL.** Provar os `200`, as duas viagens U1 e a origem dos horários em cada variante e no feriado (AC-02/03), e o resultado por linha e paragem na madrugada (AC-18). AC-11/12 ainda requerem verificar os instantes nas viagens concretas com fixtures de transição.
+- **NET-17/18, serviço e repositório com PostgreSQL.** Provar a janela de materialização aplicada à data de serviço e o cenário misto de passagens persistidas e projetadas sem duplicação (AC-18).
+- **OQ-11.** A passagem de `01:50` local para `01:50Z`, seguida de `02:10` local para `01:10Z` em 29 de março, continua pendente como prova integrada. A equipa ainda tem de confirmar a proposta de manter a ordem por posição. As conversões individuais seguem DV-11.
+
+## TASK-NET-05 — Calendário Green
+
+Base limpa `test/net-calendar` em `53b7aa7` (Red, `S-20261211-D05`). David Gregório aprovou as quatro assinaturas e os sete cenários na NET-04 e autorizou a remoção da infraestrutura Red na NET-05. Foram mantidos os valores esperados e as asserções funcionais. Na revisão do PR #46 e na `main` consultada, OQ-11 continua pendente.
+
+O módulo `backend/core-api/src/modules/network/network-calendar.ts` usa aritmética de calendário com campos UTC, aplica os offsets de `Europe/Lisbon` com `Intl.DateTimeFormat` e devolve instantes ao segundo. A reconversão para Lisboa determina a data civil e permite escolher o primeiro instante no outono e avançar a hora local na lacuna de março. Os limites civis resultam da conversão independente de duas meias-noites consecutivas. O módulo mantém as conversões individuais de DV-11.
+
+| Teste em `network-calendar.test.ts` (NET-04/05) | REQ / AC | Operações | Resultado Green |
+|---|---|---|---|
+| Variante semanal | REQ-NET-03 / AC-02 | `getDayVariant` | Passou nos sete dias. |
+| Feriado e sazonalidade | REQ-NET-03/04 / AC-03 | `getDayVariant`, `resolvePassageTime` | Passou na variante e nos instantes de inverno e verão. |
+| Lacuna de março | REQ-NET-04 / AC-11 | `resolvePassageTime` | Passou com `02:20:15` locais e `2026-03-29T01:20:15Z`. |
+| Repetição de outubro | REQ-NET-04 / AC-12 | `resolvePassageTime` | Passou com a primeira ocorrência, `2026-10-25T00:20:15Z`. |
+| Horas estendidas | REQ-NET-03/05 / AC-18 | `splitExtendedTime`, `getDayVariant`, `resolvePassageTime` | Passou nas três horas, com variante de sexta e passagem civil no sábado. |
+| Intervalos civis em Lisboa | REQ-NET-05 / suporte a AC-18 | `getCivilDayBounds` | Passou nos limites semiabertos e nas durações de 24, 23 e 25 horas. |
+| Independência de `TZ` | REQ-NET-04/05 / suporte a AC-03/11/12/18 | `resolvePassageTime` | Passou em `UTC`, `America/New_York` e `Asia/Tokyo`. Cada subprocesso confirmou o fuso predefinido, importou a implementação real, executou cinco conversões e terminou com exit 0. Os 15 resultados coincidiram com os valores literais esperados. |
+
+### Execução e regressão
+
+Node `24.14.0`, Windows PowerShell. A execução com `tsx` decorreu fora da sandbox, conforme documentado na NET-04.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts`, sem a variável de ativação | Exit 0. Sete passaram, zero falhas, zero ignorados e zero `todo`. O Red original em `53b7aa7` registou sete asserções por operações ausentes, exit 1. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0 em todas as workspaces. |
+| `npm.cmd test` | Exit 0. 269 testes: 221 passaram, zero falharam, 35 ignorados, 13 `todo`. |
+| `npm.cmd run build` | Exit 0 em todas as workspaces. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1. O pipe do daemon Docker Desktop não estava disponível. |
+| `git diff --check` | Exit 0. |
+
+Para `npm.cmd test`, foi usado PostgreSQL 17.2 descartável. Foi inicializado com `initdb.exe -D $netData -U metro_net_test --auth=trust --encoding=UTF8 --no-locale` e iniciado com `pg_ctl.exe -D $netData -l $netLog -o "-h 127.0.0.1 -p $netPort" -w start` numa porta local dinâmica. `TEST_DATABASE_URL` apontou apenas à base `postgres` dessa instância. A instância foi parada com `pg_ctl.exe -D $netData -m fast -w stop` e a pasta temporária foi removida após a execução. Os 35 ignorados dependiam de RabbitMQ (`TEST_AMQP_URL` ausente): sete em Shared, dois no Core e 26 em Notifications. Os 13 `todo` existentes pertencem a OBS: cinco no Core, quatro em Validation e quatro em Notifications. As asserções pendentes de OBS continuam a aparecer na saída do runner sob `todo`.
+
+NET-10/11 mantêm as provas HTTP e PostgreSQL, incluindo as viagens U1 e a passagem de madrugada. NET-17/18 mantêm a prova de materialização por data de serviço e a combinação de passagens persistidas e projetadas. A inversão temporal integrada de OQ-11 e a execução desta suite em Linux ficam por verificar.
+
+## TASK-NET-06 — Persistência e seed Red
+
+David Gregório aprovou os cenários A–I, a interface interna `installNetworkSeed(pool, { sourceDirectory, now })`, os auxiliares e o uso de triggers, sequência e advisory locks no ambiente descartável. A branch `test/net-storage` partiu de `61d479b` (NET-05 Green) e `53b7aa7` (NET-04 Red). Antes da execução, o PR #81 continuava aberto. A `main` remota estava 14 commits à frente da base local `7cbd7ec`, sem alterações reportadas nas migrações ou no contrato NET na comparação consultada. A execução usou a branch atual e as suas migrações.
+
+### Originais e rastreabilidade
+
+Os quatro originais foram lidos localmente na etapa de análise. Os SHA-256 conferem com as entradas do ZIP. Os 1 025 horários, as 16 162 passagens, as 39 paragens, as 5 linhas e os 18 percursos com 412 entradas coincidem com o contrato. Foram verificados os destinos, as associações pelo nome exato, as posições, os horários estendidos, as duas partidas S1 das 07:30:00, as referências do subconjunto de CI e a ausência de colisões na aplicação do mapa de UUIDs. Os testes usam `backend/core-api/seed/metrobus/` como caminho relativo por omissão. O acesso aos ficheiros locais pode ser configurado explicitamente em Red por `NET_STORAGE_SOURCE_DIRECTORY`. A integração dos originais no repositório pertence à NET-07.
+
+| Cenário em `test/integration/network-storage.test.ts` | Rastreabilidade | Asserções funcionais escritas para a NET-07 |
+|---|---|---|
+| A · Esquema e índices | AC-07/15/20 (suporte) | Colunas e defaults, PKs, unicidades, FKs com `NO ACTION`, índices e predicados. |
+| A · Controlos positivos e negativos | AC-07/20 (local) | FKs compostas, `23503`, `23505`, `23502`, `23514`, rascunhos, revisões históricas e defaults. |
+| B · Histórico local | REQ-NET-07 / AC-07 | Identidade estável, duas revisões, horários exatos, passagens anteriores preservadas, uma revisão corrente. |
+| C · Instalação operacional | REQ-NET-09 / AC-15 | Conjunto completo dos originais, UUIDs, vigência, precisão, destinos e zero ocorrências concretas. |
+| D · Partidas simultâneas | REQ-NET-09 / AC-15 | Dois IDs fixos e percursos completos de 25 e 32 passagens. |
+| E · Fixture D0/D1 | REQ-NET-09 / AC-15 | Subconjunto U1/U2/U3, 12 viagens e 148 passagens concretas, UUIDs e instantes de referência. |
+| F · Repetição compatível | REQ-NET-09 / AC-15 | Vigência original, alterações legítimas preservadas e nenhuma tentativa de escrita. Triggers ao nível da instrução e sequência de teste registam tentativas mesmo se a exceção for capturada. |
+| G · Instalação incompatível | REQ-NET-09 / AC-15 | Colisão de identidade e alteração de passagem inicial rejeitadas, sem diferenças no estado. A correção de cada incompatibilidade permite instalar ou verificar o conjunto. |
+| G · Rollback após escrita | REQ-NET-09 / AC-15 | Trigger `AFTER INSERT` marca a escrita numa sequência e lança a falha. Uma ligação independente observa o estado inicial restaurado. |
+| H · Concorrência | REQ-NET-09 / AC-15 | Sessões independentes, bloqueios observados no PostgreSQL, invisibilidade do estado não confirmado e um conjunto final íntegro. |
+| I · Retenção histórica | REQ-NET-07 / AC-20 (local) | Eliminações e alterações de chaves referenciadas rejeitadas, sem cascata e sem perda de referências. |
+
+### Execução
+
+Windows PowerShell, Node `24.14.0`, PostgreSQL `17.2`. Fora da sandbox, inicializei um cluster descartável com `initdb.exe -D $netData -U metro_net_test --auth=trust --encoding=UTF8 --no-locale` e arranquei com `pg_ctl.exe -D $netData -l $netLog -o "-h 127.0.0.1 -p $netPort" -w start`. `TEST_DATABASE_URL` apontou à base `postgres` dessa instância em loopback, numa porta dinâmica. O auxiliar criou e removeu um esquema por teste. O servidor foi parado com `pg_ctl.exe -D $netData -m fast -w stop` e o diretório descartável foi removido.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-storage.test.ts` com `NET_STORAGE_RED=1` e `NET_STORAGE_SOURCE_DIRECTORY=C:/Users/david/metrobus-json-filtrados` | Exit 1. 11 testes, 11 `ERR_ASSERTION`, zero sucessos, zero ignorados e zero `todo`. |
+| Mesmo comando sem `NET_STORAGE_RED` e sem `NET_STORAGE_SOURCE_DIRECTORY` | Exit 0. 11 testes executados com as mesmas asserções pendentes, 11 `todo`, zero falhas contabilizadas, zero sucessos e zero ignorados. |
+| `npm.cmd run typecheck --workspace backend/core-api` | Exit 0 após corrigir a tipagem das fixtures e a utilização da API disponível no alvo TypeScript do projeto. Primeira tentativa: exit 2. |
+| `npx.cmd eslint backend/core-api/test/integration/network-storage.test.ts` | Exit 0. Primeira tentativa: exit 1 por duas variáveis de desestruturação não utilizadas, depois removidas. |
+| `git diff --check` | Exit 0. |
+
+Em todos os casos da matriz, as migrações da branch aplicaram com sucesso e a consulta a `information_schema.tables` devolveu `[]` para o conjunto NET. A asserção esperava `line_stops`, `lines`, `schedule_stop_times`, `schedule_versions`, `stops`, `trip_stop_times`, `trip_versions` e `trips`. A execução parou nessa primeira asserção. As asserções funcionais da matriz, incluindo a chamada ao seed e a leitura dos originais pelo teste, ficam por atingir na NET-07. Os resultados de typecheck e lint iniciais não contam como Red.
+
+### Coordenação e provas pendentes
+
+- **Miguel, DIS R-21.** As migrações DIS e outbox existentes continuam a aplicar. A migração aditiva com FKs para NET, incluindo a âncora na revisão 1, requer coordenação após NET-07 e verificação de dados existentes. A ligação do `NetworkReader` real fica para a integração; as fixtures DIS em memória continuam válidas para o seu âmbito.
+- **João, VAL/OCC.** VAL-03 requer o esquema NET-07 com `trips.id` estável e as identidades concretas fixas da fixture. As tabelas `ticket_validations` e `trip_occupancy` referenciam essa identidade. OCC-03 depende também da entrega de VAL.
+- **NET-16, NET-17/18, NET-22 e STF.** Continuam pendentes o catálogo por HTTP no ambiente de entrega, a materialização, o duplo corte temporal de revisão (OQ-13), a corrida entre publicação e materialização e a auditoria operacional. OQ-11 continua aberta. As provas de serviço e transação complementam as garantias declarativas de armazenamento.
+
+## TASK-NET-07 — Migrações e seed Green
+
+Base limpa `test/net-storage` em `983d56f` (Red, `S-20261211-D07`). A comparação com a `main` remota, 18 commits à frente da base local `7cbd7ec`, não indicava alterações nas migrações ou no contrato NET. No PR #81, Gonçalo aprovou o calendário e assinalou um conflito com `main`; Miguel pediu validação do formato de hora antes da decomposição. A branch manteve a base existente. David autorizou a NET-07 e aprovou a correção da leitura das colunas ordenadas de `UNIQUE` no catálogo. As expectativas e os controlos SQLSTATE mantiveram-se.
+
+`1797000000002_network.sql` acrescenta as oito tabelas NET, as relações e os índices aprovados, na sequência de DIS/outbox e segundo ADR-0006/0010. `network-seed.ts` valida as origens antes de escrever, aplica o mapa fixo e usa a transação partilhada. O bloqueio transacional da tabela `lines` serializa a decisão de primeira instalação por esquema. A repetição compatível verifica as identidades, a publicação inicial e as passagens sem executar DML. A fixture de integração D0/D1 prepara diretamente o subconjunto aprovado com o calendário NET-05.
+
+| Originais em `backend/core-api/seed/metrobus/` | SHA-256 igual à fonte local |
+|---|---|
+| `stops.json` | `ee1ec83f47b7365983db9c7a205ed30941fd8b6a6e13fa2788a83f126baa5442` |
+| `trips-DU.json` | `54da021ed0e832e3594e41f46475eee9912425ee3d757a138607ffe14f10caf1` |
+| `trips-Sab.json` | `14dcbd572b69af5c1faf741e79e7d16173ce37f54af3391aa4da41064845c73c` |
+| `trips-Dom.json` | `123fa341ec3564f8c2c57550ca9b8f9072f01b322647f16446e7b766fd8dd331` |
+
+| Teste NET-06/07 em `test/integration/network-storage.test.ts` | Rastreabilidade | Código e resultado Green |
+|---|---|---|
+| A · Esquema e índices | AC-07/15/20 (suporte) | Migração NET. Passaram tipos, defaults, chaves, FKs, ordens e predicados dos índices. |
+| A · Restrições e controlos | REQ-NET-07 / AC-07/20 local | Migração NET. Passaram FKs compostas, unicidades, `CHECK`, nulabilidade e controlos positivos. |
+| B · Histórico | REQ-NET-07 / AC-07 | Migração NET e fixture SQL. O UUID concreto manteve-se, com duas revisões, passagens anteriores intactas e FK exata para cada horário. |
+| C · Instalação operacional | REQ-NET-09 / AC-15 | Seed NET. 5 linhas, 39 paragens, 18 percursos com 412 entradas, 1 025 horários, 16 162 passagens e zero ocorrências concretas. Os 18 668 identificadores previstos, incluindo as identidades lógicas, são distintos e o conteúdo persistido coincide com o mapa. A distribuição corresponde a 459/7 461 em DU, 302/4 654 em Sab e 264/4 047 em Dom. |
+| D · Partidas simultâneas | REQ-NET-09 / AC-15 | Seed NET. Os dois horários S1 das 07:30:00 mantiveram UUIDs e percursos distintos, com 25 e 32 passagens. |
+| E · Fixture D0/D1 | REQ-NET-09 / AC-15 | Fixture SQL independente e calendário NET-05. 3 linhas, 22 paragens, 6 percursos com 74 entradas, 18 versões recorrentes e 222 passagens. 12 viagens, 12 versões concretas e 148 passagens concretas, com 6/74 por data. |
+| F · Repetição | REQ-NET-09 / AC-15 | Seed NET. Preservou vigência, alterações legítimas e revisão posterior. A sequência de observação ficou por chamar sob triggers que detetariam mesmo um `INSERT ... ON CONFLICT DO NOTHING`. |
+| G · Incompatibilidades | REQ-NET-09 / AC-15 | Seed NET. A colisão de identidade e a passagem inicial alterada foram rejeitadas, sem mudança do estado. A correção das entradas permitiu a instalação ou verificação. |
+| G · Rollback após escrita | REQ-NET-09 / AC-15 | Transação partilhada. O trigger posterior ao `INSERT` marcou a sequência e lançou o erro. Outra ligação observou as oito tabelas no estado inicial. |
+| H · Concorrência | REQ-NET-09 / AC-15 | Seed NET. O observador confirmou os bloqueios enquanto a instalação estava suspensa. As duas chamadas terminaram com um único catálogo íntegro e vigência da primeira. |
+| I · Retenção | REQ-NET-07 / AC-20 local | Migração NET. As FKs impediram apagar ou alterar chaves referenciadas e o histórico ficou preservado. |
+
+### Execução
+
+Windows PowerShell, Node `24.14.0`, PostgreSQL `17.2`, com `TEST_DATABASE_URL` a apontar apenas à instância local descartável, inicializada e parada pelo mesmo procedimento da NET-06. A execução com `tsx` decorreu fora da sandbox.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-storage.test.ts` | Green final, exit 0. 11 passaram, zero falhas, zero ignorados e zero `todo`. O Red de `983d56f` registou 11 falhas de catálogo, exit 1. |
+| `node --import tsx --input-type=module` com diagnóstico de catálogo e cópias temporárias das origens | Exit 0. Confirmou `UNIQUE (line_id, direction, pattern_no, "position")`. Rejeitou `ab`, `1:2:3`, `07:60:00` e `07:30:60` antes de escrever. Aceitou `26:29:28` como `02:29:28` com desvio 1. Os originais não foram alterados. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd test` | Exit 0. 280 testes: 232 passaram, zero falhas, 35 ignorados e 13 `todo`. |
+| `npm.cmd run build` | Exit 0. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1. O pipe do daemon Docker Desktop não estava disponível. |
+| `git diff --check` e validação do CSV | Exit 0. 120 sessões, 18 colunas, IDs únicos, registos anteriores preservados e `effort_min` vazio na nova sessão. |
+
+A primeira execução Green teve 10 sucessos e uma falha devido às aspas de `position` na representação textual da restrição. A primeira regressão teve a mesma falha. A leitura corrigida usa `pg_constraint.conkey` e `pg_attribute.attname`. O teste de rollback produziu um aviso de depreciação do cliente `pg` e passou.
+
+Na regressão final, sete testes de Shared, dois do Core e 26 de Notifications ficaram ignorados por ausência de `TEST_AMQP_URL`. Os 13 `todo` existentes pertencem a OBS (cinco no Core, quatro em Validation e quatro em Notifications). A execução em Linux e a instalação no ambiente de entrega continuam por verificar.
+
+### Entrega e provas pendentes
+
+- **Miguel, DIS.** Estão disponíveis as tabelas de catálogo e horário necessárias às FKs adiadas e a migração NET aplica depois de DIS/outbox. Integrar as FKs e a âncora na revisão 1 por migração aditiva coordenada, com verificação dos dados existentes. A ligação do `NetworkReader` requer as consultas NET.
+- **João, VAL/OCC.** Está disponível `trips.id` estável para as FKs de VAL-03 e o mapa concreto D0/D1 para testes. OCC-03 continua dependente das tabelas de VAL. A fixture NET é exclusiva de testes.
+- **NET-16, NET-17/18, NET-22 e STF.** Continuam pendentes o catálogo por HTTP após instalação no ambiente de entrega, a materialização a pedido, a prova de publicação e revisão por duplo corte, as corridas publicação/materialização e a auditoria operacional. OQ-11 continua aberta. A ordem por posição conserva-se.
+
+## TASK-NET-07 — Comando de instalação operacional
+
+A auditoria de `111fbcc` encontrou três lacunas de entrega: faltava um ponto de entrada para o instalador, o estágio final do Dockerfile omitia os JSON e o deploy não chamava o seed. David Gregório aprovou o comando e o empacotamento, autorizou serializar as consultas do observador de teste e reservou a integração do deploy para coordenação com Gonçalo (PR #65, aberto à data da verificação). A fixture D0/D1 permanece isolada do instalador.
+
+`backend/core-api/src/seed-network.ts` valida `DATABASE_URL`, reutiliza `createPool`, resolve os JSON relativamente ao módulo compilado, chama `installNetworkSeed` com o relógio real e aguarda `pool.end()` em `finally`. Os diagnósticos usam mensagens fixas para evitar divulgar credenciais. O comando existe separadamente do migrador e do arranque do Core. O Dockerfile partilhado prepara um conjunto de artefactos por serviço. Só o Core recebe os quatro JSON em `/app/backend/core-api/seed/metrobus/`.
+
+### Procedimento de instalação
+
+Em local, disponibilizar PostgreSQL, definir `DATABASE_URL` para a base do Core e executar, a partir da raiz:
+
+```sh
+npm run build
+node backend/core-api/dist/migrate.js
+node backend/core-api/dist/seed-network.js
+```
+
+Uma base local que já tenha as migrações aplicadas pode executar só o último comando depois do build. O caminho dos originais é calculado a partir do módulo, permitindo invocar o processo com o caminho absoluto do ficheiro compilado a partir de outro diretório. `npm run dev` e o arranque dos contentores permanecem separados da instalação do catálogo.
+
+Em CI, `npm test` executa os testes do comando com um esquema descartável, compilando o ponto de entrada isoladamente antes do build global. Se o smoke de contentores passar a exigir o catálogo, deve arrancar a infraestrutura, aplicar as migrações do Core e executar `docker compose --profile container run --rm --no-deps core-api node backend/core-api/dist/seed-network.js` antes da prova. A prova de catálogo por HTTP de NET-16 ainda está pendente.
+
+Após coordenação com Gonçalo, a chamada proposta para `scripts/deploy-production.sh` é:
+
+```bash
+app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps core-api node backend/core-api/dist/seed-network.js
+```
+
+Inserir após a migração bem-sucedida do Core e antes do arranque da cor alvo, na sequência que aborta em caso de falha. Os backups, o migrador dedicado e o encaminhamento para a cor antiga seguem ADR-0010. A chamada usa apenas o processo one-shot e deixa a transição da cor proprietária dos workers para a sequência do ADR-0014. O script de produção ficou por alterar e não foi executado qualquer deployment.
+
+Para VAL-04, a interface a coordenar com João é um auxiliar de teste do tipo `prepareNetworkReferenceFixture(pool)`, com as datas D0/D1, as identidades concretas e a preparação SQL em esquema isolado. O auxiliar permanece privado ao teste NET nesta entrega. OQ-11 continua aberta.
+
+### Verificação da correção
+
+O Red foi executado antes de criar `seed-network.ts`. `npx.cmd tsx --test backend/core-api/test/integration/seed-network.integration.test.ts` terminou com exit 1. Os dois testes ficaram bloqueados pela mesma asserção de preparação, que verificava a existência do ponto de entrada operacional. As verificações funcionais correm em subprocessos Node reais no Green.
+
+Nos testes de armazenamento, `readNetworkState` passou a aguardar cada consulta na ligação do observador, na mesma ordem e com as mesmas comparações. O trigger, a sequência e os advisory locks dos testes de rollback e concorrência foram preservados.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `node backend/core-api/dist/migrate.js` com `DATABASE_URL` a apontar apenas ao PostgreSQL descartável | Exit 0. |
+| `node <caminho absoluto>/backend/core-api/dist/seed-network.js`, a partir de outro diretório e com a mesma base descartável | Primeira instalação e repetição em subprocessos reais, ambas com exit 0. |
+| `npx.cmd tsx --test backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 13 passaram, zero falhas, zero ignorados e zero `todo`. O comando compilado confirmou contagens, UUIDs, vigência, repetição sem tentativas de escrita e saída 1 para dados incompatíveis e URL ausente ou inválido, sem expor credenciais. O aviso de depreciação de `pg` deixou de surgir. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` | Exit 0 em cada comando. |
+| `npm.cmd test` | Exit 0. 282 testes, 234 passaram, zero falhas, 35 ignorados (RabbitMQ indisponível) e 13 `todo` existentes de OBS. O aviso de `pg` não surgiu. |
+| SHA-256 dos quatro JSON no checkout, `git diff --check` e validação do CSV | Os quatro hashes mantêm a correspondência com os originais. Verificação de diff sem erros. CSV com 121 sessões, 18 colunas, IDs únicos, histórico preservado e `effort_min` vazio na nova linha. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1, pipe do daemon indisponível. Construção das três imagens, hashes no runtime e ensaio blue-green por executar. |
+
+A primeira tentativa Green teve dois erros de preparação (`TS5112` do TypeScript 6 ao receber simultaneamente um ficheiro e encontrar o `tsconfig.json`) e 11 sucessos de armazenamento. A configuração temporária passou a estender o `tsconfig.json` do Core e a selecionar apenas o ponto de entrada. As asserções funcionais mantiveram-se. O PostgreSQL 17.2 foi iniciado em loopback, numa porta dinâmica, e desligado e removido após o ensaio. A execução foi verificada em Windows com Node 24.14.0.
+
+## Seguimento da terceira revisão do PR #81
+
+A validação das horas pertence à fronteira da NET-07. `readSchedule` exige o formato de horas estendidas com pelo menos dois algarismos e minutos e segundos entre 00 e 59, verifica o desvio e a ordem na origem, e só então chama `splitExtendedTime`. `installNetworkSeed` termina a leitura e a construção do conjunto antes de abrir a transação. O importador já consta de `111fbcc` na branch remota `test/net-storage`. [Terceira revisão de Miguel](https://github.com/BrunoX1201/MetroIsJustABus/pull/81#issuecomment-7621734728)
+
+Os testes permanentes do calendário e do armazenamento cobrem `24:00:20` e `25:29:28` com os originais. Uma verificação com cópias temporárias num PostgreSQL 17.2 descartável repetiu a rejeição de `ab`, `1:2:3`, `07:60:00` e `07:30:60`, verificou as oito tabelas NET vazias após as rejeições e confirmou a aceitação de `26:29:28` como `02:29:28` com desvio 1. Estas cinco entradas foram depois automatizadas na sessão `S-20261211-D11`, conforme o registo abaixo.
+
+Bruno, David e Miguel concordaram em manter a ordem por posição e aplicar DV-11 literalmente. A confirmação formal da equipa fica pendente. O novo teste unitário verifica as conversões na ordem de entrada, sem reordenar resultados: a posição 1 às `01:50` locais dá `2026-03-29T01:50:00Z`; a posição 2 às `02:10` locais dá `2026-03-29T01:10:00Z`, anterior ao primeiro instante. A prova de preservar as posições em armazenamento é de NET-17/18 e das provas de publicação aplicáveis. Os registos anteriores nesta validação descrevem o estado das suas respetivas sessões.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 21 passaram, zero falhas, zero ignorados e zero `todo`. Oito testes de calendário (sete existentes e um novo), 11 de armazenamento e dois do seed operacional. |
+| `node --import tsx --input-type=module` com o diagnóstico dos formatos e cópias temporárias | Exit 0. Quatro formatos rejeitados antes de escrever e `26:29:28` aceite. |
+| `npx.cmd eslint backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/src/modules/network/network-calendar.ts backend/core-api/src/modules/network/network-seed.ts` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0 em todas as workspaces após `npm.cmd ci --no-audit --no-fund` (exit 0), sem alterações ao lockfile. As tentativas iniciais de typecheck do Core e da raiz deram exit 2 por artefactos Shared desatualizados e pela dependência `prom-client` ainda ausente após o merge. |
+| `git diff --check` e validação do CSV | Exit 0. Foram preservados os registos anteriores, com 18 colunas, IDs únicos e `effort_min` vazio na nova sessão. |
+
+A suite NET e o diagnóstico usaram Node 24.14.0 em Windows e PostgreSQL descartável em loopback, com `TEST_DATABASE_URL` temporário. A instância foi parada e removida após a execução.
+
+### Cobertura permanente dos formatos de origem
+
+David Gregório aprovou automatizar os quatro casos inválidos e a aceitação de `26:29:28`. O teste em `backend/core-api/test/integration/network-storage.test.ts` usa um esquema descartável por caso e cópias temporárias dos quatro JSON originais. Em cada cópia altera só a passagem de Serpins de `s1-DU-0-595` e remove o diretório no fim. O código de produção e os originais foram preservados.
+
+| Entrada no JSON temporário | Resultado observado |
+|---|---|
+| `ab`, `1:2:3`, `07:60:00` e `07:30:60` | Todos rejeitados com a mensagem exata da validação de `s1-DU-0-595.stops[31].time`, incluindo o valor testado. As oito tabelas NET estavam vazias após cada rejeição. |
+| `26:29:28` | Instalação concluída e passagem de posição 32 persistida com `local_time = 02:29:28` e `day_offset = 1`. |
+
+| Comando | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 26 passaram, zero falhas, zero ignorados e zero `todo`. Oito de calendário, 16 de armazenamento e dois do seed operacional. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `git diff --check` e validação do CSV | Exit 0. CSV com 131 sessões, 18 colunas, IDs únicos, registos anteriores preservados e `effort_min` vazio na nova sessão. |
+
+A execução usou Node 24.14.0 em Windows e PostgreSQL 17.2 descartável via `TEST_DATABASE_URL` em loopback. A instância foi parada e removida após a execução. O estado da OQ-11 continua a ser acordo entre Bruno, David e Miguel, com confirmação formal da equipa pendente.
+
+## TASK-NET-07 — Integração operacional do seed
+
+Base `test/net-storage` em `3e369be`, com a `main` `411db13` integrada e 133 sessões de evidência preservadas. Bruno aprovou o esquema, a segurança do comando e o empacotamento dos originais e assinalou a falta de integração no deployment. Gonçalo aprovou a execução one-shot pela imagem alvo, após as migrações, e pediu testes de sucesso e falha e instalação em desenvolvimento. David autorizou a integração e a verificação local. [Revisão de Bruno](https://github.com/BrunoX1201/MetroIsJustABus/pull/84#pullrequestreview-6300248159) · [Revisão de Gonçalo](https://github.com/BrunoX1201/MetroIsJustABus/pull/84#pullrequestreview-6300547404)
+
+Em produção, o seed corre com a `DATABASE_URL` de `metro_core` da imagem alvo, depois dos migradores de Core e notificações e antes de arrancar a cor alvo. Mantém o bloqueio e os backups antes da escrita (ADR-0010) e o handoff depois do arranque e do smoke da cor alvo (ADR-0014). O rollback de produção conserva o catálogo confirmado e não volta a executar o seed.
+
+No Compose de desenvolvimento, o serviço Core corre migração, seed e só depois inicia o HTTP. Uma falha da migração ou do seed impede o arranque alvo. O deploy de desenvolvimento força `CORE_NETWORK_SEED=on` no destino e, na recuperação da tag anterior, usa `CORE_NETWORK_SEED=off` para suportar imagens anteriores ao comando. O fluxo local sem contentor de aplicação continua com instalação manual documentada após a migração. As suites com fixtures isoladas conservam a preparação própria. [Procedimento operacional](../../../../deploy/prod/README.md#instalação-do-catálogo-metrobus)
+
+| Prova | Resultado observado |
+|---|---|
+| Primeira execução do teste simulado antes da alteração do deploy | Exit 1. A asserção não encontrou a chamada one-shot no registo. |
+| `bash -n` em `deploy-production.sh`, `deploy-development.sh` e `test-worker-handoff.sh` | Exit 0 nos três. |
+| `bash scripts/test-worker-handoff.sh` | Exit 0. Produção: migrações → uma chamada ao seed → arranque alvo → handoff → promoção. A falha de seed registou `failed-before-switch` e preservou cor, tag, commit, proxy e workers ativos. O reload inicial para a cor ativa foi distinguido da promoção. Os três cenários de rollback ficaram sem chamadas ao seed. Mantiveram-se as provas de falha dos workers alvo e do smoke público. Desenvolvimento: o comando extraído do Compose verificou migração → seed → HTTP → smoke, e a recuperação de falha de migração ou seed arrancou a imagem anterior com seed desativado. |
+| `bash scripts/test-rollback-production.sh` | Exit 0. A falha de rollback restaurou a rota ativa e manteve a cor de reserva. |
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 26 passaram, zero falhas, zero ignorados e zero `todo`. PostgreSQL descartável em loopback. |
+| `node backend/core-api/dist/migrate.js` e `node backend/core-api/dist/seed-network.js` | Exit 0 na migração, primeira instalação e repetição, em subprocessos Node na mesma instância descartável. O seed foi invocado por caminho absoluto a partir de outro diretório. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` | Exit 0 em cada comando. |
+| `npm.cmd test` | Exit 0. 315 testes: 279 passaram, zero falharam, 35 foram ignorados por ausência de RabbitMQ e um era `todo` existente de OBS. |
+| `git diff --check` e validação do CSV | Exit 0. 134 sessões, 18 colunas, IDs únicos, 133 registos anteriores preservados e `effort_min` vazio na nova sessão. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1. Pipe do Docker Desktop indisponível. |
+
+O [CI do commit 6a1b27c](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48798087333) registou sucesso em `source-checks` e `container-smoke`, incluindo a construção das quatro imagens e o arranque da stack. Essa execução é anterior a esta integração do seed. Continuam por verificar a construção das imagens no estado final, os hashes dos JSON dentro do runtime, a instalação e a repetição em contentor e o deploy real. A prova de catálogo por HTTP fica na NET-16. OQ-11 e OQ-12 continuam abertas.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02) e `S-20261211-D04` (registo da decisão de encerramento da NET-03). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81) e `S-20261211-D11` (cobertura permanente das horas no seed). A aprovação humana original da PL6 está ligada em [review.md](review.md).

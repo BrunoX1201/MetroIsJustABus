@@ -116,6 +116,17 @@ Branch `feat/notifications-web`, cortado de `main` depois do PR #72 (login web).
   - A `design.md` §9 previa `MIGRATE_ON_START`; o ADR-0010 (posterior) proíbe migrar no arranque em produção (§9 corrigido a 2026-12-10). Implementado: `node backend/notification-service/dist/migrate.js` como passo próprio; no `compose.yaml` de desenvolvimento corre antes do serviço; **o `scripts/deploy-production.sh` ainda não o chama** (plataforma; seguimento do Gonçalo pedido na revisão do PR #69).
   - ~~`@metro/shared/auth` local~~: resolvido. O Bruno pôs o dele em `main` (PR #59) e a cópia local foi apagada no *rebase* (sessão `S-20261210-M01`, ver abaixo).
 
+## TASK-NOT-16 — `/worker-health` e drenagem do consumidor (sessão `S-20261211-M16`, 2026-12-11)
+
+**Decisões (Miguel, 2026-12-11, sessão `S-20261211-M16`):** aceites as 5 propostas: "pronto" no *relay* = canal aberto e último ciclo sem erro; no consumidor = registado na fila; `WORKERS=off` → `503`; no fecho, a espera de nova tentativa termina logo com *nack* e *requeue*; bloqueio no Nginx como o `/ready` (fica para depois do #67, que mexe nas mesmas linhas de `frontend/nginx.conf`, fora deste chat). O limite de saída forçada ficou em 25 s, abaixo dos 30 s do `docker stop -t 30` (#65), para o código de saída ser do processo.
+
+Ambiente: `TEST_DATABASE_URL=postgres://postgres:…@127.0.0.1:55432/postgres TEST_AMQP_URL=amqp://metro:…@127.0.0.1:5672` (compose local, projeto `metro-m16`), Node 26 local.
+
+- **Vermelho (antes do código):** AC-29 em `@metro/shared` (`npx tsx --conditions=development --test --test-name-pattern "retry delay" shared/test/integration/events.integration.test.ts`) → fail por `AssertionError: stop() took 30001 ms`. AC-28 (`test/integration/worker-health.test.ts`) → 3 fail por `AssertionError` (`404` em vez de `503`/`200`). Antes, uma primeira corrida falhava por `TypeError`/JSON (`isReady` inexistente, página 404 em HTML): os testes foram reordenados para a asserção HTTP vir primeiro, e o `after` chamava `db.close()` em vez de `db.drop()` (defeito do teste).
+- **Verde:** `npm test` em `backend/shared` → 27/27; em `backend/notification-service` → 60 testes, 56 pass, 0 fail, 4 `todo` (OBS-04/06). `npm run lint`, `npm run typecheck`, `npm run build` com código 0.
+- **Manual:** `index.ts` com `WORKERS=on`, RabbitMQ real e base inacessível: `/worker-health` → `200 {"status":"ok"}` (pela decisão 2, a base não entra no "pronto" do consumidor); `SIGTERM` → `exit=0` em 16 ms.
+- **Não verificado:** o *healthcheck* do `notification-worker` do #65 num ensaio real; a saída forçada aos 25 s (sem teste); o bloqueio no Nginx.
+
 ## Limitações e reflexão
 
 Não verificado localmente: Node 24 (o CI corre com Node 24 e passou no PR #69); AC-16 (sistema) e AC-17 (web); o comportamento com duas instâncias do consumidor (o *lock* por perturbação existe mas não há teste com dois processos). O limite de 5 tentativas é por execução do processo (DD-05). Os ACs e o `design.md` foram precisos o suficiente para escrever os 26 testes sem perguntas; o julgamento humano faz falta nos pontos acima, sobretudo na integração do passo de migração na produção (Gonçalo, ADR-0010) e nos contentores de *worker* do ADR-0014 (Gonçalo): até lá, em produção o consumidor não corre e as notificações não são geradas.

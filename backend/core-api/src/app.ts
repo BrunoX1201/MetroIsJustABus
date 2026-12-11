@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { createRouter, publicRoute } from '@metro/shared/auth';
 import { sendProblem } from '@metro/shared/problem';
 import { createLogger, requestTrace } from '@metro/shared/observability';
+import { createHttpMetrics } from '@metro/shared/metrics';
 import type pg from 'pg';
 import { isConnectionError } from './infra/db.js';
 import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.routes.js';
@@ -9,21 +10,46 @@ import { disruptionsRouter } from './modules/disruptions/disruptions.routes.js';
 import { networkNotAvailable, type NetworkReader } from './modules/disruptions/network.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 
-function baseApp(): express.Express {
+function baseApp(pool?: pg.Pool): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestTrace('core-api'));
+  const metrics = createHttpMetrics('core-api');
+  app.use(metrics.middleware);
   const router = createRouter();
   router.get('/health', publicRoute(), (_request, response) => {
     response.json({ status: 'ok', service: 'core-api' });
+  });
+  router.get('/metrics', publicRoute(), metrics.handler);
+  router.get('/ready', publicRoute(), async (_request, response) => {
+    if (pool) {
+      try {
+        await pool.query('SELECT 1');
+      } catch {
+        response.status(503).json({ status: 'not_ready', service: 'core-api', dependencies: ['postgres'] });
+        return;
+      }
+    }
+    response.json({ status: 'ready', service: 'core-api' });
   });
   app.use(router);
   return app;
 }
 
+/** `/worker-health` (ADR-0014): 200 only when the background workers are ready; undefined = WORKERS=off. */
+function workerHealthRouter(workers: { isReady(): boolean } | undefined): express.Router {
+  const router = createRouter();
+  router.get('/worker-health', publicRoute(), (_request, response) => {
+    if (!workers) response.status(503).json({ status: 'workers_off' });
+    else if (!workers.isReady()) response.status(503).json({ status: 'not_ready' });
+    else response.json({ status: 'ok' });
+  });
+  return router;
+}
+
 const logger = createLogger('core-api');
 
-/** Only `/health`: for tests that need no database. */
+/** The database-free application is used by observability tests. */
 export const app = baseApp();
 
 export interface AppDependencies {
@@ -33,6 +59,8 @@ export interface AppDependencies {
   network?: NetworkReader;
   /** Clock of the service (disruptions DD-04). Default: the system clock. */
   now?: () => Date;
+  /** The outbox relay where WORKERS=on (disruptions DD-15); undefined with WORKERS=off. */
+  workers?: { isReady(): boolean };
 }
 
 /**
@@ -66,7 +94,8 @@ function handleError(error: unknown, request: Request, response: Response, next:
 
 /** Builds the core-api with its dependencies (used by index.ts and by the acceptance tests). */
 export function createApp(dependencies: AppDependencies): express.Express {
-  const app = baseApp();
+  const app = baseApp(dependencies.pool);
+  app.use(workerHealthRouter(dependencies.workers));
   app.use(accountsRouter(dependencies.pool));
   app.use(ticketsRouter(dependencies.pool));
   app.use(

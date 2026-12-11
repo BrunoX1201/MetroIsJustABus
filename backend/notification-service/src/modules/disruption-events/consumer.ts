@@ -142,6 +142,8 @@ export function createHandler(options: HandlerOptions): (message: ConsumedMessag
 }
 
 export interface DisruptionEventsConsumer {
+  /** Registered on the queue (DD-08, `/worker-health`). */
+  isReady(): boolean;
   stop(): Promise<void>;
 }
 
@@ -212,6 +214,7 @@ export async function startDisruptionEventsConsumer(options: ConsumerOptions): P
   await run();
 
   return {
+    isReady: () => !stopping && consumer !== undefined,
     async stop() {
       stopping = true;
       if (timer) clearTimeout(timer);

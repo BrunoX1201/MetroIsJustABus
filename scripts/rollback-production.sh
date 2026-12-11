@@ -3,6 +3,19 @@ set -euo pipefail
 
 state_dir=/srv/metro/state
 edge_dir=/srv/metro/edge
+app_compose() {
+  local color=$1 tag=$2
+  shift 2
+  COLOR=$color IMAGE_TAG=$tag GITHUB_SHA=${tag#sha-} docker compose -p "metro-prod-$color" -f deploy/prod/app.compose.yaml "$@"
+}
+set_edge_color() {
+  local color=$1
+  printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$color" > "$edge_dir/active.conf.tmp"
+  mv "$edge_dir/active.conf.tmp" "$edge_dir/active.conf"
+  docker exec metro-prod-edge nginx -s reload
+}
+source scripts/worker-handoff.sh
+lock_production_state
 for file in active-color active-tag previous-color previous-tag; do
   if [[ ! -s $state_dir/$file ]]; then echo "Missing production state: $file" >&2; exit 1; fi
 done
@@ -17,11 +30,10 @@ if [[ $previous_color != blue && $previous_color != green ]] ||
    [[ ! $current_tag =~ ^sha-[0-9a-f]{40}$ ]]; then
   echo 'Invalid production rollback state.' >&2; exit 1
 fi
+prepare_worker_handoff "$current_color" "$previous_color" "$current_tag"
 
-export COLOR=$previous_color IMAGE_TAG=$previous_tag GITHUB_SHA=${previous_tag#sha-}
-app=(docker compose -p "metro-prod-$previous_color" -f deploy/prod/app.compose.yaml)
-"${app[@]}" config --quiet
-"${app[@]}" up -d --no-build --wait
+app_compose "$previous_color" "$previous_tag" config --quiet
+app_compose "$previous_color" "$previous_tag" up -d --no-build --wait
 docker exec "metro-$previous_color-core-api" node -e '
   (async () => {
     for (const [url, service] of [
@@ -37,14 +49,25 @@ docker exec "metro-$previous_color-core-api" node -e '
     if (!page.ok || !(await page.text()).includes("MetroIsJustABus")) throw new Error("frontend page failed");
   })().catch(error => { console.error(error); process.exit(1); });'
 
+if ! handoff_worker_owner "$current_color" "$current_tag" "$previous_color" "$previous_tag"; then
+  echo 'Could not transfer the workers for rollback.' >&2
+  exit 1
+fi
+
 umask 077
-printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$previous_color" > "$edge_dir/active.conf.tmp"
-mv "$edge_dir/active.conf.tmp" "$edge_dir/active.conf"
-docker exec metro-prod-edge nginx -s reload
-if ! SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
-  printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$current_color" > "$edge_dir/active.conf.tmp"
-  mv "$edge_dir/active.conf.tmp" "$edge_dir/active.conf"
-  docker exec metro-prod-edge nginx -s reload
+if ! set_edge_color "$previous_color"; then
+  edge_restore_failed=false
+  set_edge_color "$current_color" || edge_restore_failed=true
+  if [[ $workers_enabled == on ]]; then restore_worker_owner "$current_color" "$current_tag" "$previous_color" || true; fi
+  if [[ $edge_restore_failed == true ]]; then touch "$state_dir/handoff-in-progress"; fi
+  echo 'Could not switch the production proxy during rollback.' >&2
+  exit 1
+fi
+if ! SMOKE_BASE_URL=http://127.0.0.1 SMOKE_CHECK_MONITORING=off node scripts/smoke.mjs; then
+  edge_restore_failed=false
+  set_edge_color "$current_color" || edge_restore_failed=true
+  if [[ $workers_enabled == on ]]; then restore_worker_owner "$current_color" "$current_tag" "$previous_color" || true; fi
+  if [[ $edge_restore_failed == true ]]; then touch "$state_dir/handoff-in-progress"; fi
   exit 1
 fi
 
@@ -52,6 +75,6 @@ printf '%s\n' "$previous_color" > "$state_dir/active-color"
 printf '%s\n' "$previous_tag" > "$state_dir/active-tag"
 printf '%s\n' "${previous_tag#sha-}" > "$state_dir/installed-commit"
 rm "$state_dir/previous-color" "$state_dir/previous-tag"
-COLOR=$current_color IMAGE_TAG=$current_tag GITHUB_SHA=${current_tag#sha-} docker compose -p "metro-prod-$current_color" -f deploy/prod/app.compose.yaml stop
+complete_worker_handoff
 printf '%s %s rollback color=%s\n' "$(date -u +%FT%TZ)" "$previous_tag" "$previous_color" >> "$state_dir/deployments.log"
 echo "Production image restored: $previous_tag ($previous_color)"
