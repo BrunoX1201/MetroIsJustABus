@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, loadConfig, loadWorkersConfig } from './config.js';
 
 const DATABASE_URL = 'postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core';
 
@@ -37,4 +37,19 @@ test('should fail when PORT is not a valid TCP port', () => {
   for (const PORT of ['abc', '0', '65536', '3001.5']) {
     assert.throws(() => loadConfig({ DATABASE_URL, PORT }), ConfigError, `PORT=${PORT}`);
   }
+});
+
+test('should enable the workers by default and read the AMQP URL and poll period (ADR-0014)', () => {
+  assert.deepEqual(loadWorkersConfig({ RABBITMQ_URL: 'amqp://u:p@h:5672' }), { enabled: true, amqpUrl: 'amqp://u:p@h:5672', outboxPollMs: 1000 });
+  assert.deepEqual(loadWorkersConfig({ AMQP_URL: 'amqp://h', OUTBOX_POLL_MS: '250', WORKERS: 'ON' }), { enabled: true, amqpUrl: 'amqp://h', outboxPollMs: 250 });
+});
+
+test('should not need an AMQP URL when WORKERS=off', () => {
+  assert.deepEqual(loadWorkersConfig({ WORKERS: 'off' }), { enabled: false });
+});
+
+test('should fail on a missing AMQP URL, an unknown WORKERS value or a bad poll period', () => {
+  assert.throws(() => loadWorkersConfig({}), /RABBITMQ_URL/);
+  assert.throws(() => loadWorkersConfig({ WORKERS: 'yes', RABBITMQ_URL: 'amqp://h' }), /WORKERS/);
+  assert.throws(() => loadWorkersConfig({ RABBITMQ_URL: 'amqp://h', OUTBOX_POLL_MS: 'fast' }), /OUTBOX_POLL_MS/);
 });

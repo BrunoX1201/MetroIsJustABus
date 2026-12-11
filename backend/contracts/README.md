@@ -85,3 +85,8 @@ Cada contrato responde a estas perguntas. As marcadas **por resolver** são pont
 ## Outros contratos (não são do Dia 0)
 
 Cada endpoint novo tem o seu OpenAPI escrito na fase de spec da funcionalidade, antes do código (`tech-stack.md`, *contract-first*). Exemplos: `ticket-validation` escreve os dois endpoints de validação e os códigos de motivo de recusa, revistos por Bruno e David; `network-consultation` escreve os endpoints de FR-1 a FR-3 que a web usa.
+
+Ficheiros OpenAPI já escritos:
+
+- `openapi/core-api.yaml`: `core-api` (`ticket-purchase`, TASK-TP-02).
+- `openapi/notification-service.yaml`: `notification-service` (`notifications`, TASK-NOT-02): subscrições, preferências e caixa de notificações; a web chega-lhe por `/api/notifications`.

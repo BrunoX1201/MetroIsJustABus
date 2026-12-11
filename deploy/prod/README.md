@@ -12,7 +12,7 @@ Depois de integrar o workflow, testar a recuperação e confirmar o runner onlin
 
 ## Deploy e recuperação
 
-O job de produção descarrega a mesma tag `sha-<commit>` que passou em desenvolvimento, arranca a infraestrutura se necessário, guarda dumps das três bases em `/srv/metro/backups` (últimos 10 por base), arranca a cor inativa e verifica os serviços antes de a ligar ao proxy. Depois de trocar o proxy na porta 80, verifica novamente e mantém a cor anterior ativa. O commit instalado fica em `/srv/metro/state/installed-commit`.
+O job de produção descarrega a mesma tag `sha-<commit>` que passou em desenvolvimento, arranca a infraestrutura se necessário, guarda dumps das três bases em `/srv/metro/backups` (últimos 10 por base), corre as migrações do `core-api` e do `notification-service` uma vez cada (`dist/migrate.js`, ADR-0010; se falharem, a cor inativa não arranca e o proxy não muda), arranca a cor inativa e verifica os serviços antes de a ligar ao proxy. Depois de trocar o proxy na porta 80, verifica novamente e mantém a cor anterior ativa. O commit instalado fica em `/srv/metro/state/installed-commit`.
 
 ## Workers de eventos (ADR-0014)
 
