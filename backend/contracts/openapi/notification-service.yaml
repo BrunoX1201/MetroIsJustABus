@@ -564,8 +564,9 @@ components:
               $ref: '#/components/examples/ServiceUnavailableProblem'
     InternalError:
       description: |
-        Unexpected error, with the same `type` and `title` as the 500 of the shared middleware
-        (`@metro/shared`, ADR-0012). The details are only in the logs, under the `traceId`.
+        Unexpected error, with `type: about:blank` and `title: Internal Server Error`, as the
+        `problemHandler` of the service and the `handleError` of the `core-api` answer. The
+        details are only in the logs, under the `traceId`.
       content:
         application/problem+json:
           schema:
@@ -573,10 +574,10 @@ components:
           examples:
             generic:
               value:
-                type: https://metroisjustabus.example/problems/internal-error
-                title: Internal error
+                type: about:blank
+                title: Internal Server Error
                 status: 500
-                detail: The request could not be processed.
+                detail: An unexpected error occurred.
                 instance: /api/notifications/v1/subscriptions
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
