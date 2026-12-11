@@ -3,6 +3,7 @@ set -euo pipefail
 
 state_dir=/srv/metro/state
 edge_dir=/srv/metro/edge
+monitoring_targets=/srv/metro/monitoring/targets.json
 app_compose() {
   local color=$1 tag=$2
   shift 2
