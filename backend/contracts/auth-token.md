@@ -98,7 +98,7 @@ O formato do `traceId` é definido em `observability`; aqui é só ilustrativo.
 | Identidade do operador (exceção) | Em `POST /v1/internal/validations`, o `validation-service` autentica primeiro o JWT `staff` na fronteira pública (`requireRole('staff')`) e encaminha `staffAccountId` (`req.auth.accountId`) no corpo JSON para o Core. O Core aceita esse campo **apenas** nesta rota interna protegida por `requireServiceToken()`; nenhuma rota pública lê `accountId`/`userId` do corpo (§3). |
 | `X-Trace-Id` | O Core gera primeiro um ID novo; só depois de `requireServiceToken()` aceitar o token pode adotar um cabeçalho válido. Com token inválido ou ausente, o `401`, o cabeçalho de resposta e os logs usam o ID gerado, nunca o valor recebido (`observability.md`, ADR-0011). |
 | Separação | Um token de utilizador numa rota interna → `401`. O token de serviço numa rota de utilizador → `401`, porque não é um JWT válido. |
-| Exposição | As rotas internas não devem ser alcançáveis pela web pública. Pede-se ao dono da plataforma que o Nginx recuse `/api/v1/internal/` (por exemplo, `return 404`). O `validation-service` chama o Core diretamente na rede Docker. |
+| Exposição | As rotas internas não devem ser alcançáveis pela web pública. Pede-se ao dono da plataforma que o Nginx recuse `/api/v1/internal` (com ou sem `/`, por exemplo `return 404`). O `validation-service` chama o Core diretamente na rede Docker. |
 | Rotação | Muda-se nos dois serviços no mesmo deploy. |
 
 Exemplo: com `Authorization: Bearer <SERVICE_TOKEN>` válido e `X-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736`, o Core devolve e regista esse ID. Com o mesmo cabeçalho e token de serviço errado, responde `401` com um ID novo diferente. O segredo do exemplo é um marcador, nunca um valor de teste ou de produção.
@@ -109,11 +109,11 @@ Exemplo: com `Authorization: Bearer <SERVICE_TOKEN>` válido e `X-Trace-Id: 4bf9
 |---|---|---|---|
 | `core-api` | Emite e valida | Valida (`/v1/internal/*`) | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
 | `notification-service` | Valida nas rotas de subscrições, preferências e notificações (A-01) | — | `AUTH_JWT_SECRET` |
-| `validation-service` | Valida em `POST /v1/validations`: só `staff` (DV-20, §7) e encaminha `staffAccountId` no corpo para `POST /v1/internal/validations` (exceção §5) | Envia | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
+| `validation-service` | Valida em `POST /v1/validations` (web: `POST /api/validation/v1/validations`): só `staff` (DV-20, FD-07, §7) e encaminha `staffAccountId` no corpo para `POST /v1/internal/validations` (exceção §5) | Envia | `AUTH_JWT_SECRET`, `SERVICE_TOKEN` |
 
 ## 7. Autenticação do validador (DV-20)
 
-O `POST /api/v1/validations` do `validation-service` consome bilhetes, por isso exige um token `staff`: a rota usa `requireRole('staff')`. A página web do validador simulado entra com uma conta de pessoal e envia esse token. O `validation-service` precisa de `AUTH_JWT_SECRET` para validar o token de utilizador e de `SERVICE_TOKEN` para chamar o Core (§5). Decidido pelo João, dono de `ticket-validation`, a 9/12.
+O `POST /v1/validations` do `validation-service` (alcançável pela web via `POST /api/validation/v1/validations`, FD-07 de `ticket-validation`) consome bilhetes, por isso exige um token `staff`: a rota usa `requireRole('staff')`. A página web do validador simulado entra com uma conta de pessoal e envia esse token. O `validation-service` precisa de `AUTH_JWT_SECRET` para validar o token de utilizador e de `SERVICE_TOKEN` para chamar o Core (§5). Decidido pelo João, dono de `ticket-validation`, a 9/12.
 
 ## 8. Compatibilidade com a FD-04 de `ticket-purchase`
 
@@ -130,6 +130,6 @@ A implementação (`accounts-access`) tem de ter testes para:
 - token de serviço certo → passa; errado ou em falta → `401`; um token de utilizador numa rota interna → `401`;
 - um token criado com `signTestToken` é aceite por `requireRole`.
 
-Em `ticket-validation` (DV-20): `POST /api/v1/validations` sem token ou com um token inválido → `401`; com um token `passenger` → `403`.
+Em `ticket-validation` (DV-20, FD-07): `POST /api/validation/v1/validations` (`POST /v1/validations` no `validation-service`) sem token, com um token inválido ou com `SERVICE_TOKEN` → `401`; com um token `passenger` → `403`.
 
 Para o NFR-5: uma pesquisa no repositório e nas imagens confirma que não há segredos, e os logs não contêm o cabeçalho `Authorization`. O resultado fica no `validation.md` de `accounts-access`.

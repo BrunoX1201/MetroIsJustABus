@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metroisjustabus.local/contracts/openapi/schemas/ticket-validation/validation-result.schema.json",
+  "title": "ValidationResult",
+  "description": "Derived from backend/contracts/openapi/validation-service.yaml and core-api.yaml (HTTP 200 OK response body; FD-01, REQ-VAL-06, REQ-VAL-12, DD-07, R-06, R-08). Register formats 'uuid' and 'date-time' manually in Ajv2020.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/validationAcceptedResult"
+    },
+    {
+      "$ref": "#/$defs/validationRejectedResult"
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "validatorId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+    },
+    "normalizedUtcInstant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "validationRejectionReason": {
+      "type": "string",
+      "enum": [
+        "already-validated-on-trip",
+        "ticket-not-found",
+        "ticket-exhausted",
+        "ticket-expired"
+      ]
+    },
+    "validatedTicket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "journeysUsed",
+        "activatedAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "exhausted"
+          ]
+        },
+        "journeysUsed": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "activatedAt": {
+          "$ref": "#/$defs/normalizedUtcInstant"
+        },
+        "expiresAt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/normalizedUtcInstant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "validationAcceptedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "validationId",
+        "outcome",
+        "reason",
+        "ticketId",
+        "tripId",
+        "validatorId",
+        "clientTime",
+        "validatedAt",
+        "ticket"
+      ],
+      "properties": {
+        "validationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "outcome": {
+          "type": "string",
+          "const": "accepted"
+        },
+        "reason": {
+          "type": "null"
+        },
+        "ticketId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tripId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "validatorId": {
+          "$ref": "#/$defs/validatorId"
+        },
+        "clientTime": {
+          "$ref": "#/$defs/normalizedUtcInstant"
+        },
+        "validatedAt": {
+          "$ref": "#/$defs/normalizedUtcInstant"
+        },
+        "ticket": {
+          "$ref": "#/$defs/validatedTicket"
+        }
+      }
+    },
+    "validationRejectedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "validationId",
+        "outcome",
+        "reason",
+        "ticketId",
+        "tripId",
+        "validatorId",
+        "clientTime",
+        "validatedAt",
+        "ticket"
+      ],
+      "properties": {
+        "validationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "outcome": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "reason": {
+          "$ref": "#/$defs/validationRejectionReason"
+        },
+        "ticketId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tripId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "validatorId": {
+          "$ref": "#/$defs/validatorId"
+        },
+        "clientTime": {
+          "$ref": "#/$defs/normalizedUtcInstant"
+        },
+        "validatedAt": {
+          "$ref": "#/$defs/normalizedUtcInstant"
+        },
+        "ticket": {
+          "type": "null"
+        }
+      }
+    }
+  }
+}

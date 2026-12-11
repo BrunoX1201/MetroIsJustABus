@@ -44,7 +44,7 @@ test/
 
 ## HTTP routes
 
-- Versioned prefix is mandatory: `/api/v1/...` as seen by clients. The Nginx (`frontend/nginx.conf`) and Vite proxies strip `/api`, so each backend mounts its routers under `/v1/...` (for example, core-api serves `POST /v1/ticket-purchases`, reached by the browser as `POST /api/v1/ticket-purchases`). Operational endpoints (`/health`, `/metrics`, `/ready`) are not versioned. `/metrics` and `/ready` are internal only: Nginx must return `404` for their public paths on every proxied backend, including Core, notifications and validation. Test this boundary when adding each proxy.
+- Versioned prefix is mandatory: `/api/v1/...` for `core-api`, `/api/notifications/v1/...` for `notification-service`, and `/api/validation/v1/...` for `validation-service` as seen by clients. The Nginx (`frontend/nginx.conf`) and Vite proxies strip the service prefix (`/api`, `/api/notifications`, or `/api/validation`), so each backend mounts its routers under `/v1/...` (for example, `core-api` serves `POST /v1/ticket-purchases`, reached by the browser as `POST /api/v1/ticket-purchases`, and `validation-service` serves `POST /v1/validations`, reached as `POST /api/validation/v1/validations` to avoid collision with `core-api`'s `GET /api/v1/validations`). Operational endpoints (`/health`, `/metrics`, `/ready`) are not versioned. `/metrics` and `/ready` are internal only: Nginx must return `404` for their public paths on every proxied backend, including Core, notifications and validation, as well as `/api/v1/internal` (with or without a trailing slash). Test this boundary when adding each proxy.
 - Resources are plural, lowercase, hyphenated: `/api/v1/bus-lines/{lineId}/stops`.
 - HTTP verbs carry their semantic meaning. Actions that do not fit CRUD use a sub-resource with a verb at the end: `POST /api/v1/tickets/{ticketId}/cancel`.
 - Idempotent operations that create resources (ticket purchase, validation) require the `Idempotency-Key` header. Without it, the request is rejected with `400`. Account registration (`POST /v1/auth/register`) does not use it: the unique e-mail is its natural key and a repeat returns `409` (see ADR-0013).
@@ -65,11 +65,11 @@ All error responses follow Problem Details (RFC 9457):
 
 ```json
 {
-  "type": "https://metroisjustabus.example/problems/ticket-already-validated",
-  "title": "Ticket already validated",
+  "type": "https://metroisjustabus.example/problems/idempotency-key-reused",
+  "title": "Idempotency key reused",
   "status": 409,
-  "detail": "Ticket 0190... was already validated at this stop for the current period.",
-  "instance": "/api/v1/validations",
+  "detail": "This Idempotency-Key was already used with a different request.",
+  "instance": "/api/validation/v1/validations",
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
 }
 ```
