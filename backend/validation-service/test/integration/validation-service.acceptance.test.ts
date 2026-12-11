@@ -303,6 +303,7 @@ test('should return 503 with Retry-After within 3.5s on a single attempt when co
 
     assertProblem(failed, 503, 'service-unavailable', 'core timeout');
     assert.ok(Number(failed.headers.get('retry-after')) >= 1, 'expected Retry-After header >= 1');
+    console.log(`VAL-08 AC-10 observed 503 latency: ${elapsedMs.toFixed(1)} ms`);
     assert.ok(elapsedMs <= 3_500, `expected <= 3500 ms under NFR-2, got ${Math.round(elapsedMs)} ms`);
     assert.equal(h.core.calls.length, 1, 'must make at most one attempt without automatic retry');
 
