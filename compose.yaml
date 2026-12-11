@@ -43,6 +43,8 @@ services:
     environment:
       PORT: 3001
       DATABASE_URL: postgres://metro_core:metro_core_dev@postgres:5432/metro_core
+      # Outbox relay (disruptions DD-07); WORKERS defaults to on here (ADR-0014).
+      RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
       # No default (principle 17): copy .env.example to .env, or export them (TASK-ACC-05).
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}

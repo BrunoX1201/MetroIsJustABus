@@ -8,6 +8,8 @@ services:
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
       RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+      # ADR-0014: HTTP containers of both colors never run the outbox relay; worker containers come later.
+      WORKERS: "off"
       IMAGE_TAG: ${IMAGE_TAG}
       GITHUB_SHA: ${GITHUB_SHA:?GITHUB_SHA is required}
     networks: [metro-prod]
