@@ -1,15 +1,16 @@
 /**
  * Acceptance tests of `ticket-purchase` (TASK-TP-05): one test per AC of
- * `.ai/sdd/specs/ticket-purchase/requirements.md` §7 (AC-01 to AC-10 and AC-13 to AC-16), through
- * the HTTP API with a real PostgreSQL. AC-11 and AC-12 belong to TASK-TP-12 and TASK-TP-11.
+ * `.ai/sdd/specs/ticket-purchase/requirements.md` §7 (AC-01 to AC-16), through the HTTP API with a
+ * real PostgreSQL. AC-11 is from TASK-TP-12 and AC-12 from TASK-TP-11.
  *
  * Paths are the ones the core-api mounts (`/v1/...`); the browser reaches them under `/api`.
  */
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
 import { configureAuth } from '@metro/shared/auth';
+import { createPool } from '../../src/infra/db.js';
 import { signTestToken } from '../support/auth.js';
 import { createTestDatabase, type TestDatabase } from '../support/database.js';
 
@@ -31,6 +32,7 @@ const P2 = '01938a70-0000-7000-8000-0000000000a2';
 const K1 = 'purchase-k1';
 const K2 = 'purchase-k2';
 const K3 = 'purchase-k3';
+const K4 = 'purchase-k4';
 const K5 = 'purchase-k5';
 
 let db: TestDatabase;
@@ -80,13 +82,17 @@ interface ApiResponse {
   body: any;
 }
 
-async function call(method: string, path: string, options: { token?: string; key?: string; body?: unknown } = {}): Promise<ApiResponse> {
+async function call(
+  method: string,
+  path: string,
+  options: { token?: string; key?: string; body?: unknown; url?: string } = {},
+): Promise<ApiResponse> {
   const headers: Record<string, string> = {};
   if (options.token) headers.authorization = `Bearer ${options.token}`;
   if (options.key !== undefined) headers['idempotency-key'] = options.key;
   if (options.body !== undefined) headers['content-type'] = 'application/json';
 
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetch(`${options.url ?? baseUrl}${path}`, {
     method,
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -139,19 +145,21 @@ function assertProblem(response: ApiResponse, status: number, message: string): 
  */
 const pendingUntil: Record<string, string | undefined> = {
   'AC-01': undefined, // green in TASK-TP-07
-  'AC-02': 'TASK-TP-09',
-  'AC-03': 'TASK-TP-08',
-  'AC-04': 'TASK-TP-08',
-  'AC-05': 'TASK-TP-08',
-  'AC-06': 'TASK-TP-08',
-  'AC-07': 'TASK-TP-08',
+  'AC-02': undefined, // green in TASK-TP-09
+  'AC-03': undefined, // green in TASK-TP-08
+  'AC-04': undefined, // green in TASK-TP-08
+  'AC-05': undefined, // green in TASK-TP-08
+  'AC-06': undefined, // green in TASK-TP-08
+  'AC-07': undefined, // green in TASK-TP-08
   'AC-08': undefined, // green in TASK-TP-06
-  'AC-09': 'TASK-TP-08',
-  'AC-10': 'TASK-TP-09',
-  'AC-13': 'TASK-TP-08',
-  'AC-14': 'TASK-TP-08',
+  'AC-09': undefined, // green in TASK-TP-08
+  'AC-10': undefined, // green in TASK-TP-09
+  'AC-11': undefined, // TASK-TP-12: passed on its first run (snapshot already in TASK-TP-08)
+  'AC-12': undefined, // TASK-TP-11: passed on its first run (503 mapping already in TASK-TP-08/ACC-07)
+  'AC-13': undefined, // green in TASK-TP-08
+  'AC-14': undefined, // green in TASK-TP-08
   'AC-15': undefined, // green in TASK-TP-06
-  'AC-16': 'TASK-TP-09',
+  'AC-16': undefined, // green in TASK-TP-09
 };
 
 function options(ac: string) {
@@ -284,6 +292,58 @@ test("should hide P1's tickets from P2 when P2 lists the wallet or asks for P1's
   assertProblem(detail, 404, "P2 asking for P1's ticket");
 });
 
+test('should keep version 1 and 200 cents on the bought ticket and charge 250 with version 2 after T_single changes (AC-11)', options('AC-11'), async () => {
+  const bought = await purchase(P1, K1);
+  assert.equal(bought.status, 201);
+  try {
+    // Catalogue management is out of scope: the AC changes the type directly in the database.
+    await db.pool.query('UPDATE ticket_types SET version = 2, price_cents = 250 WHERE id = $1', [T_SINGLE]);
+
+    const detail = await call('GET', `/v1/me/tickets/${bought.body.ticket.id}`, { token: await tokenFor(P1) });
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.ticketTypeVersion, 1);
+    assert.equal(detail.body.pricePaidCents, 200);
+
+    const second = await purchase(P1, K2);
+    assert.equal(second.status, 201);
+    assert.equal(second.body?.ticket?.ticketTypeVersion, 2);
+    assert.equal(second.body?.ticket?.pricePaidCents, 250);
+  } finally {
+    // reset() does not restore the seed's price and version; the other tests expect them.
+    await db.pool.query('UPDATE ticket_types SET version = 1, price_cents = 200 WHERE id = $1', [T_SINGLE]);
+  }
+});
+
+test('should answer 503 with Retry-After while the database is unreachable and then complete the purchase with K4 once (AC-12)', options('AC-12'), async () => {
+  // The database "down": the same app over a pool that points to a closed port (tasks.md, TASK-TP-11).
+  const { createApp } = await import('../../src/app.js');
+  const deadPool = createPool({ connectionString: 'postgres://metro_core:metro_core_dev@127.0.0.1:1/metro_core' });
+  const down = createApp({ pool: deadPool }).listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => down.once('listening', resolve));
+  const address = down.address();
+  if (!address || typeof address === 'string') throw new Error('Invalid test address');
+  const body = { ticketTypeId: T_SINGLE };
+  try {
+    const started = performance.now();
+    const failed = await call('POST', '/v1/ticket-purchases', { token: await tokenFor(P1), key: K4, body, url: `http://127.0.0.1:${address.port}` });
+    const elapsedMs = performance.now() - started;
+
+    assertProblem(failed, 503, 'database unreachable');
+    assert.ok(Number(failed.headers.get('retry-after')) >= 1, 'Retry-After');
+    assert.ok(elapsedMs < 5_000, `the failed request took ${Math.round(elapsedMs)} ms (limit 5000 ms)`);
+  } finally {
+    await new Promise<void>((resolve) => down.close(() => resolve()));
+    await deadPool.end();
+  }
+
+  // The database is back: the app on the live pool.
+  const retried = await purchase(P1, K4);
+
+  assert.equal(retried.status, 201);
+  assert.equal(retried.headers.get('idempotency-replayed'), null);
+  assert.equal(await countTickets(P1), 1);
+});
+
 test('should issue one ticket to each passenger when P1 and P2 use the same key K5 (AC-13)', options('AC-13'), async () => {
   const p1 = await purchase(P1, K5);
   const p2 = await purchase(P2, K5);
@@ -341,6 +401,31 @@ test('should show an expired pass as expired and keep it active in the database 
   assert.deepEqual(stored.rows, [{ status: 'active' }, { status: 'active' }]);
 });
 
+// Not an AC: the completion condition of TASK-TP-09 (tasks.md) and the 400 of the OpenAPI.
+test('should page 25 tickets as 20 with a cursor and then 5 with a null cursor when P1 reads the wallet (TASK-TP-09)', { skip }, async () => {
+  for (let i = 0; i < 25; i++) assert.equal((await purchase(P1, `wallet-key-${i}`)).status, 201);
+  const token = await tokenFor(P1);
+
+  const first = await call('GET', '/v1/me/tickets', { token });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.items.length, 20);
+  assert.equal(typeof first.body.nextCursor, 'string');
+
+  const second = await call('GET', `/v1/me/tickets?cursor=${encodeURIComponent(first.body.nextCursor)}`, { token });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.items.length, 5);
+  assert.equal(second.body.nextCursor, null);
+
+  const ids = [...first.body.items, ...second.body.items].map((item: { id: string }) => item.id);
+  assert.equal(new Set(ids).size, 25, 'no ticket repeated or lost across pages');
+  const stored = await db.pool.query('SELECT id FROM tickets WHERE passenger_id = $1 ORDER BY purchased_at DESC, id DESC', [P1]);
+  assert.deepEqual(ids, stored.rows.map((row: { id: string }) => row.id), 'newest purchase first');
+
+  for (const query of ['limit=0', 'limit=101', 'limit=abc', 'cursor=not-a-cursor']) {
+    assertProblem(await call('GET', `/v1/me/tickets?${query}`, { token }), 400, query);
+  }
+});
+
 /** A day pass already activated by a validation (state prepared in the database, as AC-16 says). */
 async function insertActiveDayPass(passenger: string, expiresAt: Date): Promise<{ id: string; expiresAt: Date }> {
   const purchaseId = randomUUID();
@@ -363,3 +448,64 @@ async function insertActiveDayPass(passenger: string, expiresAt: Date): Promise<
   );
   return { id: ticketId, expiresAt };
 }
+
+// Review of PR #66 (Gonçalo): the key committed by a concurrent request must win over the
+// on-sale rule (AC-14, ADR-0009), even when it commits between B's key lookup and B's type lock.
+// The test transaction plays request A: it holds the type, waits until B is blocked on it after
+// its lookup, then commits A's purchase under K1 and takes the type off sale.
+async function raceKeyAgainstTypeLeavingSale(committedBody: { ticketTypeId: string }): Promise<{ b: ApiResponse; stored: unknown }> {
+  const stored = { purchaseId: randomUUID(), marker: 'committed by request A' };
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM ticket_types WHERE id = $1 FOR UPDATE', [T_SINGLE]);
+    const pending = purchase(P1, K1, T_SINGLE);
+    // Condition wait, not a fixed sleep: B's FOR SHARE is queued behind this transaction.
+    for (;;) {
+      const waiting = await db.pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'",
+      );
+      if (waiting.rowCount) break;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const hash = createHash('sha256').update(JSON.stringify(committedBody)).digest('hex');
+    await client.query(
+      `INSERT INTO ticket_purchases
+         (id, passenger_id, idempotency_key, request_hash, ticket_type_id, ticket_type_version,
+          amount_cents, currency, payment_method, payment_status, response_body)
+       VALUES ($1, $2, $3, $4, $5, 1, 550, 'EUR', 'simulated', 'approved', $6)`,
+      [stored.purchaseId, P1, K1, hash, committedBody.ticketTypeId, stored],
+    );
+    await client.query('UPDATE ticket_types SET on_sale = false WHERE id = $1', [T_SINGLE]);
+    await client.query('COMMIT');
+    return { b: await pending, stored };
+  } finally {
+    client.release();
+  }
+}
+
+test('should replay instead of 422 when the same request with K1 commits while B waits for the type that then leaves sale (PR #66 review)', { skip }, async () => {
+  const { b, stored } = await raceKeyAgainstTypeLeavingSale({ ticketTypeId: T_SINGLE });
+
+  assert.equal(b.status, 201);
+  assert.equal(b.headers.get('idempotency-replayed'), 'true');
+  assert.deepEqual(b.body, stored);
+});
+
+test('should answer 409 instead of 422 when another body with K1 commits while B waits for the type that then leaves sale (PR #66 review)', { skip }, async () => {
+  const { b } = await raceKeyAgainstTypeLeavingSale({ ticketTypeId: T_DAY });
+
+  assertProblem(b, 409, 'key committed by another body');
+  assert.match(String(b.body?.type), /idempotency-key-reused$/);
+});
+
+test('should replay when the same body is sent again with K1 and the ticket type id in upper case (PR #66 review)', { skip }, async () => {
+  const original = await purchase(P1, K1, T_SINGLE);
+  assert.equal(original.status, 201);
+
+  const replay = await purchase(P1, K1, T_SINGLE.toUpperCase());
+
+  assert.equal(replay.status, 201);
+  assert.equal(replay.headers.get('idempotency-replayed'), 'true');
+  assert.deepEqual(replay.body, original.body);
+});

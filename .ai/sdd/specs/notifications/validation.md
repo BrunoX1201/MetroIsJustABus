@@ -1,0 +1,112 @@
+# Validação — Subscrições e notificações (`notifications`)
+
+**Requisitos do projeto cobertos:** FR-19, FR-20, FR-21; NFR-1; NFR-3 (eventos); NFR-6 (logs do consumidor) · **Data:** 2026-12-10 (PL7)
+**Estado:** em curso. Serviço implementado e testado com PostgreSQL e RabbitMQ reais (TASK-NOT-03 a TASK-NOT-11, incluindo a TASK-NOT-07, que está fora do alvo mínimo). Falta a revisão humana dos testes (TASK-NOT-05) e do contrato (TASK-NOT-02), a web (TASK-NOT-12) e o teste de sistema NFR-1 (TASK-NOT-13). Enviado nos PR #68 (`feat/shared-events`, TASK-DIS-04) e #69 (`feat/notifications-service`, empilhado no #68); revisão do Bruno a 2026-12-10 (ver "Uso de IA e decisões humanas").
+
+## Âmbito e rastreabilidade
+
+Cenário selecionado: o alvo mínimo de `tasks.md` (AC-01, AC-06, AC-07, AC-09, AC-14, AC-15 ao nível do serviço) e todos os outros AC que não precisam da web nem do sistema em dev.
+Tarefas feitas (sem revisão humana ainda): TASK-NOT-02 (branch `docs/notifications-openapi`), TASK-NOT-03 a TASK-NOT-11 (branch `feat/notifications-service`, empilhado em `feat/shared-events`, que traz a TASK-DIS-04). `@metro/shared/auth` e `@metro/shared/problem` são os de `main` (PR #59, TASK-ACC-03/04). Por fazer: TASK-NOT-12, TASK-NOT-13, TASK-NOT-15 (*Could*).
+
+| Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
+|---|---|---|---|---|
+| REQ-NOT-01..04, 08 / contrato dos 6 *endpoints* | TASK-NOT-02 | `backend/contracts/openapi/notification-service.yaml` | lint OpenAPI (Redocly 2.89.0) | Pass (0 erros, 0 avisos); falta revisão humana |
+| REQ-NOT-04, 07 / infraestrutura | TASK-NOT-03 | `src/config.ts`, `src/infra/db.ts`, `src/infra/migrate.ts`, `src/migrate.ts`, `src/http/problem.ts`, `src/index.ts` | `src/config.test.ts` (7 testes) | Pass |
+| REQ-NOT-01..08 / esquema | TASK-NOT-04 | `migrations/1765368000000_notifications.sql` | `test/integration/notifications.migration.test.ts` (5 testes) | Pass |
+| REQ-NOT-01 / AC-01, AC-02 | TASK-NOT-06 | `src/modules/subscriptions/subscriptions.ts` | `subscriptions.acceptance.test.ts` `(AC-01)`, `(AC-02)` | Pass |
+| REQ-NOT-02 / AC-03, AC-04, AC-25, AC-27 | TASK-NOT-06 | idem | `(AC-03)`, `(AC-04)`, `(AC-25)`, `(AC-27)` | Pass |
+| REQ-NOT-04 / AC-05, AC-26 | TASK-NOT-06 | idem; `@metro/shared/auth` | `(AC-05)`, `(AC-26)` | Pass |
+| REQ-NOT-02 / AC-24 | TASK-NOT-03, 06 | `src/http/problem.ts` | `(AC-24)` | Pass |
+| REQ-NOT-01, FD-02 / AC-18 | TASK-NOT-06, 09 | idem | `(AC-18)` | Pass |
+| REQ-NOT-03 / AC-12, AC-23 | TASK-NOT-07 | `src/modules/preferences/preferences.ts` | `(AC-12)`, `(AC-23)` | Pass |
+| REQ-NOT-08 / AC-15 | TASK-NOT-10 | `src/modules/notifications/inbox.ts` | `(AC-15)` | Pass |
+| REQ-NOT-07 / AC-13, AC-21 (validação) | TASK-NOT-08 | `src/modules/disruption-events/event.schemas.ts` | `event-schemas.contract.test.ts` (4 testes, 39 casos) | Pass |
+| REQ-NOT-05 / AC-06, AC-07, AC-08, AC-19, AC-20 | TASK-NOT-09 | `src/modules/disruption-events/consumer.ts`, `recipients.repository.ts`, `message-text.ts` | `disruption-events.consumer.test.ts` | Pass |
+| REQ-NOT-06 / AC-09, AC-10 | TASK-NOT-09 | idem | `(AC-09)`, `(AC-10)` | Pass, 20 execuções seguidas |
+| REQ-NOT-05, FD-06 / AC-11 | TASK-NOT-09 | idem | `(AC-11)` | Pass |
+| REQ-NOT-07 / AC-13, AC-14, AC-21, AC-22 | TASK-NOT-09 | idem | `(AC-13)`, `(AC-14)`, `(AC-21)`, `(AC-22)` | Pass |
+| NFR-6 / logs com `eventId`, `disruptionId`, `correlationId` | TASK-NOT-09 | `consumer.ts` | `should log the eventId, disruptionId and correlationId of a processed event (NFR-6)` | Pass |
+| DD-06 / textos | TASK-NOT-09 | `message-text.ts` | `message-text.test.ts` (9 testes) | Pass |
+| REQ-NOT-09 / configuração e arranque | TASK-NOT-11 | `compose.yaml`, `scripts/dev.mjs`, `backend/Dockerfile`, `.github/workflows/pipeline.yml` | *smoke* local em contentores (ver abaixo) | ver "TASK-NOT-11" |
+| REQ-NOT-09 / AC-16 | TASK-NOT-13 | — | — | Not run (precisa de `disruptions` e `ticket-validation` em dev) |
+| REQ-NOT-10 / AC-17 | TASK-NOT-12 | — | — | Blocked (login web de `accounts-access`) |
+
+## Evidência de execução
+
+Diretório de trabalho e pré-requisitos: cópia do repositório em `C:\Users\Miguel\dev\metro\events` (fora do Google Drive, para o `node_modules` não sincronizar), Node `v26.12.1` (o `.nvmrc` pede 24: **não corrido com Node 24**), `npm ci`; `docker compose -p metro up -d --wait postgres rabbitmq` (o `compose.yaml` do repositório).
+Variáveis: `TEST_DATABASE_URL=postgres://metro_notifications:metro_notifications_dev@127.0.0.1:55432/metro_notifications`, `TEST_AMQP_URL=amqp://metro:metro_dev@127.0.0.1:5672`.
+
+### Vermelho (TASK-NOT-05), antes de implementar
+
+- `npx tsx --conditions=development --test --test-timeout=30000 test/integration/subscriptions.acceptance.test.ts test/integration/disruption-events.consumer.test.ts` (em `backend/notification-service`), com as rotas e o consumidor em *stub*.
+  Primeira execução: os testes HTTP falharam por `SyntaxError` (o 404 do Express é HTML e o *helper* fazia `JSON.parse`) e os do consumidor por um `404 NOT_FOUND` do RabbitMQ (a DLQ não existia porque o *stub* não declarava a fila). Não servia de *baseline*: corrigi o *helper* (só faz `JSON.parse` com `content-type` JSON) e o teste passou a declarar a topologia da fila no `before`.
+  Execução seguinte: **26/26 falham por `AssertionError`** (13 HTTP: estados 404 em vez de 201/401/…; 13 do consumidor: "timed out … waiting for event … to be processed" e para a DLQ).
+- `message-text.test.ts` com *stub*: 9/9 falham. `event-schemas.contract.test.ts` com *stub*: 2/4 falham (os 2 que passam são os de recusa, que o *stub* acerta por recusar tudo; o lado `ajv` já passava nos 39 casos).
+
+### Verde
+
+- `npm test --workspace backend/notification-service` (mesmas variáveis): primeira execução **50/52**. Falharam AC-09 e AC-22 por erro **nos testes**, não no código (ver "Correções aos testes"). Depois da correção: consumidor 13/13 em 3 execuções seguidas.
+- `npx tsx --conditions=development --test --test-name-pattern "AC-09|AC-10" test/integration/disruption-events.consumer.test.ts`, 20 vezes seguidas: **20/20** com 2/2 pass.
+- Teste de contrato: mudar `delayMinutes.minimum` de 1 para 0 no schema, sem mudar o `zod`, faz o teste falhar ("tolerant JSON Schema rejects delayMinutes 0"); o ficheiro foi reposto.
+- `npm run typecheck --workspace backend/notification-service`, `npm run lint`: sem erros.
+- Arranque sem variáveis: `npx tsx --conditions=development src/index.ts` termina com código 1 e "Missing required environment variable(s): DATABASE_URL, AMQP_URL, AUTH_JWT_SECRET" (antes de aceitar também `RABBITMQ_URL`).
+
+### TASK-NOT-11
+
+O que foi feito: o `index.ts` arranca o consumidor (com religação em segundo plano) e fecha tudo no `SIGTERM`/`SIGINT`; o URL do *broker* lê `RABBITMQ_URL` (nome já usado no `compose.prod.yaml`) e, na falta dele, `AMQP_URL` (nome do `design.md`), com um teste novo em `config.test.ts` (7/7). No `compose.yaml`, o `notification-service` recebe `DATABASE_URL`, `RABBITMQ_URL` e `AUTH_JWT_SECRET`, espera pelo PostgreSQL e pelo RabbitMQ e corre `dist/migrate.js` antes de arrancar (ambiente local; em produção o ADR-0010 pede o *migrate* como passo separado, que ainda não existe no `deploy-production.sh`). O `backend/Dockerfile` copia `migrations/`. O `scripts/dev.mjs` corre o *migrate* antes das apps. (Os segredos vinham de um passo meu no `dev.mjs` e no *pipeline*; depois do *rebase* sobre o PR #59 ficam os de `main`: `.env` no `dev.mjs` e no `compose.yaml`, segredos por *job* no *pipeline*.)
+
+- `docker compose -p metro --profile container build` → exit 0 (4 imagens).
+- `docker compose -p metro --profile container up -d --no-build --wait` → o `frontend` não arrancou porque a porta 8080 do anfitrião já estava ocupada por outro programa desta máquina (não do projeto); os outros serviços ficaram *healthy*. Repeti só o `frontend` com `FRONTEND_BIND_ADDRESS=127.0.0.2` (variável que o `compose.yaml` já aceita): *healthy*.
+- `FRONTEND_BIND_ADDRESS=127.0.0.2 node scripts/smoke.mjs` → exit 0: os 3 `/health` diretos, os 3 pelo *proxy* do Nginx e a página do *frontend* OK.
+- Logs do `notification-service`: `migrate: done`, `listening on http://0.0.0.0:3003`, `disruption events consumer started` (fila `notification-service.disruption-events`).
+- Verificações extra: `GET /api/notifications/v1/subscriptions` sem *token* pelo *proxy* → 401; `rabbitmqctl list_queues` → a fila tem 1 consumidor e a DLQ existe; tabela `pgmigrations` com 1 migração aplicada.
+- Não corrido: o *pipeline* do GitHub (nada foi enviado) e o *deploy* em `metro-dev`.
+
+**Teste instável encontrado e corrigido (configuração, não asserções):** ao correr `npm test --workspace backend/notification-service` com a pilha de contentores ligada, falharam 2 de 53 testes: o AC-12 viu uma notificação `disruption.updated` v2 que não publicou e o AC-26 falhou no `reset()` com `deadlock detected` (40P01). Causa: o `node:test` corre os ficheiros em paralelo e as filas dos dois ficheiros de integração ligam-se a `disruption.*` na mesma *exchange* `metro.events`. Assim, o consumidor de cada ficheiro também processa os eventos do outro, escreve notificações no seu esquema e disputa *locks* com o `TRUNCATE` do `reset()`. Não tinha aparecido antes só por acaso de tempos. Correção: `--test-concurrency=1` no *script* `test` do `package.json` (os ficheiros correm um a um; nenhuma asserção mudou). Depois, 3 execuções seguidas → `tests 53, pass 53, fail 0`. *Lint* e *typecheck* da raiz: exit 0.
+
+### *Rebase* sobre `main` com `@metro/shared/auth` e `problem` do PR #59 (sessão `S-20261210-M01`)
+
+Pedido do Bruno: fazer *rebase* e usar a versão de `main` de `@metro/shared/auth` e `@metro/shared/problem` (PR #59; também em `main`: #60 `audit.record`, #61, #62 ADR-0009 aceite, #63).
+
+O que foi feito:
+- `feat/shared-events` (TASK-DIS-04) com *rebase* sobre `origin/main` `4630850` (os 2 *commits*; o *merge* antigo `98eabbf` saiu). Conflito em `backend/shared/package.json`: ficam os *exports* `./auth`, `./problem` (de `main`) e `./events`; o `typecheck` passa a `tsconfig.test.json` (inclui os testes de `main` e `test/integration`); `package-lock.json` gerado de novo com `npm install --package-lock-only`.
+- `feat/notifications-service` refeito sobre `feat/shared-events` com os *commits* de NOT-03..11 e da linha do CSV (*cherry-pick* um a um). Os 2 *commits* da cópia local do `auth` (`504da97`, `434abce`) ficaram de fora; do `5fd620c` ficaram só as alterações do serviço. Os *commits* intermédios não compilam isolados contra o `auth` de `main` (usavam a API antiga); o último compila e passa nos testes. Os ramos antigos ficam em `backup/M01-shared-events` e `backup/M01-notifications` (só locais).
+- Apagados `backend/shared/src/auth.ts`, `auth.test.ts` e `problem.ts` meus: ficam os de `main`, sem mudar os *imports* do serviço (`createRouter`, `requireRole`, `publicRoute`, `configureAuth`, `loadAuthConfig`, `signTestToken`, `configureProblem`, `sendProblem` têm a mesma assinatura). Nenhum teste nem asserção mudou.
+- Conflito em `scripts/dev.mjs`: fica o `.env` de `main` (princípio 17) e sai o meu `AUTH_JWT_SECRET` aleatório. Saíram também os 3 passos do *pipeline* que geravam `AUTH_JWT_SECRET` (o de `main` já gera `AUTH_JWT_SECRET` e `SERVICE_TOKEN` por *job* e usa os segredos no *deploy*). No `compose.yaml`, o `notification-service` passa a `${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}`, como o `core-api`. CSV: fica o de `main` com a linha `S-20261210-30` no fim.
+
+**TASK-NOT-06 contra o ADR-0009 (aceite no PR #62): cumpre**, sem alterações. Formato da chave 8–128 `[A-Za-z0-9_-]` e `400` sem efeitos; *hash* SHA-256 do JSON com chaves ordenadas do corpo validado e normalizado (`targetId` em minúsculas; sem parâmetros de caminho, a identidade é o âmbito); âmbito = passageiro (`UNIQUE (passenger_id, idempotency_key)` na migração); a restrição decide (`INSERT … ON CONFLICT DO NOTHING` na transação do efeito; um concorrente com a mesma chave relê a linha e acaba em repetição ou `409`); a chave é procurada antes das regras de negócio (AC-27, repetição depois de cancelar); resposta reconstruída da linha (`201`, mesmo corpo, `Idempotency-Replayed: true`); `409 already-subscribed` e `400` não ligam a chave (regra por omissão); as linhas nunca se apagam (cancelar é `cancelled_at`). Testes do ADR para NOT: AC-02, AC-26, AC-27, todos *pass* abaixo.
+
+Comandos (raiz da *worktree* `C:\Users\Miguel\dev\metro\events`, Windows 11, Node `v26.12.1`, **não Node 24**; `.env` local com `AUTH_JWT_SECRET` e `SERVICE_TOKEN` aleatórios, carregado no ambiente; PostgreSQL e RabbitMQ do `compose.yaml` já a correr, projeto `metro`):
+- `npm ci` → primeiro falhou com `EPERM` em `node_modules/@esbuild/win32-x64/esbuild.exe` (um `esbuild` de uma sessão anterior tinha o ficheiro aberto); depois de mover esse ficheiro para fora, exit 0.
+- `npm run lint` → exit 0. `npm run typecheck` → exit 0. `npm run build` → exit 0.
+- `npm test` sem `TEST_DATABASE_URL` → exit 0 (os de integração ficam *skipped*).
+- `TEST_DATABASE_URL=postgres://metro_core:…@127.0.0.1:55432/metro_core TEST_AMQP_URL=amqp://metro:…@127.0.0.1:5672 npm test` → exit 0: `@metro/shared` `tests 26, pass 26`; `@metro/core-api` `tests 77, pass 61, todo 16`; `validation-service` `tests 6, pass 2, todo 4`; `notification-service` `tests 57, pass 53, fail 0, todo 4` (os 4 `todo` são testes de observabilidade de `main`, TASK-OBS-04/06).
+- `docker compose -p metro --profile container build` → exit 0. `docker compose -p metro --profile container up -d --no-build --wait` → exit 1, porque a porta 8080 do anfitrião está ocupada por outro programa; com `FRONTEND_BIND_ADDRESS=127.0.0.2` → exit 0, tudo *healthy*.
+- `FRONTEND_BIND_ADDRESS=127.0.0.2 node scripts/smoke.mjs` → exit 0 (3 `/health` diretos, 3 pelo *proxy*, página do *frontend*). Extra: `GET /api/notifications/v1/subscriptions` sem *token* pelo *proxy* → `401`, `WWW-Authenticate: Bearer`, `instance: /api/notifications/v1/subscriptions` (o `sendProblem` de `main`).
+- Não corrido: o *pipeline* do GitHub (nada enviado) e o *deploy* em `metro-dev`.
+
+Revisão do PR #69 (sessão `S-20261210-M03`, 2026-12-10): `CONSUMER_ENABLED=true|false` passou a `WORKERS=on|off` (ADR-0014) em `config.ts`, `index.ts` e `config.test.ts` (`WORKERS=true` passa a ser inválido); `WORKERS: "off"` no `notification-service` de `deploy/prod/app.compose.yaml`.
+- `npm run lint`: exit 0. `npm run typecheck`: exit 0.
+- `npm test --workspace backend/notification-service` com `TEST_DATABASE_URL`/`TEST_AMQP_URL` locais: exit 0, `tests 57, pass 53, fail 0, todo 4`.
+- Não corrido: *smoke* em contentores e o *pipeline* do GitHub antes do *push* (o CI corre no PR).
+
+## Uso de IA e decisões humanas
+
+- Sessão `S-20261210-M01`, Claude Code (Claude Opus 5.5): *rebase* sobre `main` e troca do `auth`/`problem` local pelo do PR #59, a pedido do Bruno; sem *push*.
+- Sessão `S-20261210-30`, Claude Code (Claude Opus 5.5), autonomia A2: o Miguel pediu para fazer tudo o que não depende de ninguém, com *commits* locais e sem *push*. O contrato OpenAPI (TASK-NOT-02) foi escrito por um subagente e verificado por mim (lint).
+- **Revisão humana (Bruno, 2026-12-10):** PR #68 aprovado; PR #69 revisto (`userId` do token, `requireRole`, ADR-0009, consumidor, prefixo `/api/notifications`, variáveis de produção) com um ajuste obrigatório: a variável do consumidor passa a `WORKERS=on|off` (ADR-0014; por omissão `on`) e o `deploy/prod/app.compose.yaml` fica com `WORKERS: "off"` até haver contentores de *worker* (sessão `S-20261210-M03`). O contrato (TASK-NOT-02, branch `docs/notifications-openapi`) ainda não foi revisto.
+- **Correções aos testes (princípio 20; feitas antes de qualquer revisão, nos testes que eu próprio escrevi):**
+  1. AC-09: o evento "marcador" (cópia de `E_div` com outro `disruptionId`) também tinha `L1` em `affected`, por isso `P1` recebia uma notificação legítima dele. O marcador passou a ter `affected` vazio. O AC não muda.
+  2. AC-22: o teste exigia `P1` sem notificações, mas `E_div` também afeta `L1` (`P1` está subscrito a `L1`). O AC diz "sem notificações" de `E_reg`; o teste passou a contar só as de `E_reg` e a confirmar que `P2` recebe a de `E_div`. Diagnóstico: falha do teste, não do código nem da especificação.
+- **Decisões humanas pedidas no PR (Bruno, 2026-12-10; aceites):**
+  - Correções AC-09 e AC-22 acima: aceites (o erro estava nos dados do teste, não no código nem no AC).
+  - DD-06, alvos mistos: aceite o implementado (tipos juntos com " e ", "nas viagens das 08:15 para C, das 09:15 para D", "e mais N" conta todos os alvos); registado no DD-06 do `design.md` e no `review.md`.
+  - `RABBITMQ_URL` primeiro, `AMQP_URL` como alternativa: aceite; `design.md` §9 atualizado.
+  - Um ficheiro por módulo: aceite para módulos deste tamanho; separa-se em `routes/service/repository` se algum crescer.
+- **Outros pontos:**
+  - A `design.md` §9 previa `MIGRATE_ON_START`; o ADR-0010 (posterior) proíbe migrar no arranque em produção (§9 corrigido a 2026-12-10). Implementado: `node backend/notification-service/dist/migrate.js` como passo próprio; no `compose.yaml` de desenvolvimento corre antes do serviço; **o `scripts/deploy-production.sh` ainda não o chama** (plataforma; seguimento do Gonçalo pedido na revisão do PR #69).
+  - ~~`@metro/shared/auth` local~~: resolvido. O Bruno pôs o dele em `main` (PR #59) e a cópia local foi apagada no *rebase* (sessão `S-20261210-M01`, ver abaixo).
+
+## Limitações e reflexão
+
+Não verificado localmente: Node 24 (o CI corre com Node 24 e passou no PR #69); AC-16 (sistema) e AC-17 (web); o comportamento com duas instâncias do consumidor (o *lock* por perturbação existe mas não há teste com dois processos). O limite de 5 tentativas é por execução do processo (DD-05). Os ACs e o `design.md` foram precisos o suficiente para escrever os 26 testes sem perguntas; o julgamento humano faz falta nos pontos acima, sobretudo na integração do passo de migração na produção (Gonçalo, ADR-0010) e nos contentores de *worker* do ADR-0014 (Gonçalo): até lá, em produção o consumidor não corre e as notificações não são geradas.
