@@ -71,7 +71,10 @@ for database in metro_core metro_validation metro_notifications; do
   docker exec metro-prod-postgres pg_dump -U postgres -Fc "$database" > "$backup_dir/$database-$backup_id.dump"
 done
 
+# ADR-0010: one migrator per database, after the backups and before the target color starts.
 if ! app_compose "$target_color" "$IMAGE_TAG" pull ||
+   ! app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps core-api node backend/core-api/dist/migrate.js ||
+   ! app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps notification-service node backend/notification-service/dist/migrate.js ||
    ! app_compose "$target_color" "$IMAGE_TAG" up -d --no-build --wait ||
    ! smoke_color "$target_color"; then
   app_compose "$target_color" "$IMAGE_TAG" logs --tail=80 >&2 || true
