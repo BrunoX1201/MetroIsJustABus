@@ -23,7 +23,7 @@ const endpoints = process.env.SMOKE_BASE_URL ? proxyEndpoints : [...directEndpoi
 // Check direct container-network ports only in the ephemeral/local full-stack smoke.
 if (!process.env.SMOKE_BASE_URL) {
   for (const [healthUrl, service] of directEndpoints) {
-    const readyUrl = healthUrl.replace(/\\/health$/, '/ready');
+    const readyUrl = healthUrl.replace('/health', '/ready');
     const response = await fetch(readyUrl, { signal: AbortSignal.timeout(5000) });
     if (response.status !== 200) throw new Error(`${service} readiness returned HTTP ${response.status}`);
     const data = await response.json();
