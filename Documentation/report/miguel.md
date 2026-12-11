@@ -4,7 +4,7 @@
 >
 > Marcas usadas: **[David]** = parte que o David escreve ou completa; **[a rever: nome]** = decisão tomada sem essa pessoa (indisponível até 12/12), que ela deve confirmar.
 >
-> Estado da implementação descrito à data de 11/12 de manhã: `notification-service` e `@metro/shared/events` em `main` (PR #68, #69); contratos e vista efetiva de `disruptions` em branches locais; persistência, registo e *outbox* de `disruptions` em curso (S-20261211-M03). Atualizar a secção 2.7 antes de submeter.
+> Estado da implementação conferido a 11/12 às 07:20 UTC com `gh pr list --state all`, `git log origin/main` (`6b4350f`) e `gh run list` (sessão S-20261211-M08); ver §2.7.
 
 ---
 
@@ -130,10 +130,24 @@ O `notification-service` é uma aplicação à parte, com base própria (`metro_
 
 Os três primeiros foram redigidos por um agente a partir das decisões da M1 (D-02, D-04, D-07), revistos por mim e aceites pela equipa no PR #33.
 
-### 2.7. Estado da implementação (atualizar antes de submeter)
+### 2.7. Estado da implementação
 
-| Peça | Estado a 11/12 de manhã | Evidência |
+Conferido a 11/12 às 07:20 UTC: `origin/main` em `6b4350f` (merge do PR #72). Produção: o último *deploy* com sucesso é o de `846e59b` (10/12, 02:36 UTC); o job `deploy-production` do run 48709329981 (`6b4350f`) estava `pending` desde as 04:09 UTC à espera do *runner* `metro-prod`, e os runs de `ce2d32e`, `91724f0`, `cf9f974` e `d3c722f` foram cancelados por serem substituídos pelo seguinte. As imagens `sha-6b4350f` foram publicadas e verificadas, e passaram em `deploy-development` e `system-tests-development` no mesmo run.
+
+| Peça | Estado a 11/12 | Evidência |
 |---|---|---|
+| `@metro/shared/events` (envelope, `publish`, `consume`) | Em `main`; ainda não em produção | PR #68 (`ce2d32e`) |
+| `notification-service` (subscrições, preferências, caixa, consumidor) | Em `main`; ainda não em produção; quando entrar, consumidor desligado (`WORKERS: "off"` em `deploy/prod/app.compose.yaml`, ADR-0014) | PR #69 (`91724f0`); `notifications/validation.md` |
+| Passo `migrate` do `notification-service` no `deploy-production.sh` | Em `main` (feito pelo Bruno no TASK-TP-13) | PR #70 (`b4a0ffe`) |
+| Contrato OpenAPI de NOT (TASK-NOT-02) | Só em branch, sem PR | `docs/notifications-openapi` (`2e6501b`) |
+| Contrato OpenAPI de DIS (TASK-DIS-02) e vista efetiva (TASK-DIS-08) | Só em branch, sem PR; incluídos em `feat/disruptions-persistence` | `docs/disruptions-openapi` (`2f5add5`), `feat/disruptions-effective-view` (`dd68fb3`) |
+| Tabelas, registo, *outbox* e *relay* de DIS (TASK-DIS-05..07, 09..11) | Só em branch, sem PR; findings R-21..R-24 por aprovar | `feat/disruptions-persistence` (`ecd45e6`, 18 commits à frente de `main`) |
+| Testes AC-27..34, 36, 37 e TASK-DIS-12..19 | Por fazer (em curso noutra sessão a 11/12) | — |
+| Páginas web de notificações (TASK-NOT-12) | Por fazer (em curso noutra sessão a 11/12) | — |
+| Teste de sistema de NFR-1 (TASK-NOT-13, `scripts/e2e/`) | Não existe | — |
+| Contentores de *worker* e passagem entre cores (ADR-0014) | Por integrar | PR #65 (aberto) |
+
+---|---|---|
 | `@metro/shared/events` (envelope, `publish`, `consume`) | Em `main` | PR #68 |
 | `notification-service` (subscrições, preferências, caixa, consumidor) | Em `main`; consumidor `off` em produção (ADR-0014) | PR #69; `notifications/validation.md` |
 | Contratos OpenAPI de DIS e NOT | Branches locais, por publicar | `docs/disruptions-openapi`, `docs/notifications-openapi` |
