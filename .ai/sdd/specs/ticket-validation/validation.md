@@ -121,3 +121,11 @@ Ativadas, sem alterar as asserções, as provas AC-10 (uma tentativa; `503` com 
 
 - **VAL-08 / AC-10:** no [`source-checks` run 48885453477](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48885453477), execução do teste HTTP do `validation-service` com PostgreSQL de CI e *double* HTTP do Core: `VAL-08 AC-10 observed 503 latency: 3011.1 ms`, dentro do limite **≤ 3500 ms**. O teste confirmou `Retry-After`, uma só tentativa e recuperação sem reinício. **AC-11** no mesmo run passou (`200 Idempotency-Replayed` após perda de resposta do Core). Esta prova não é uma medição da VM de produção.
 - **VAL-09 / AC-18:** [`source-checks` run 48886438907](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48886438907) concluído com sucesso após ativar o contrato HTTP público, com schemas OpenAPI/Ajv2020 e base de dados de teste. A prova de ambiente de produção permanece distinta.
+
+### TASK-VAL-09 — contratos HTTP reais (PR #118)
+
+Ativado sem alterar asserções o AC-18 do `validation-service` para respostas 200, 400, 401, 403, 404, 409, 500 e 503 contra os esquemas JSON OpenAPI/Ajv2020. A prova de cumprimento depende da execução do novo CI com PostgreSQL real; o run, o número de testes passados e quaisquer skip devem ser registados após a execução, sem declarar antecipadamente a tarefa concluída.
+
+### TASK-VAL-06 — concorrência repetida
+
+O script `scripts/test-val-concurrency.sh` executa `AC-08a`, `AC-08b` e `AC-09` em 20 processos de teste consecutivos contra PostgreSQL real, exigindo três sucessos e zero falhas em cada iteração. O job `source-checks` chama o script com o serviço PostgreSQL de CI depois da suite geral. No [run 48874149036](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48874149036), as **20/20 iterações** terminaram com os três AC aprovados (60 execuções de AC, zero falhas e nenhum deadlock observado); `source-checks` e `container-smoke` passaram. O `statement_timeout` transacional de 1500 ms estava ativo no código exercitado. O Docker local não estava disponível nesta sessão, pelo que não se afirma execução local com PostgreSQL.
