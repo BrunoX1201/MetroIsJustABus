@@ -17,10 +17,19 @@ export type ValidationOutcome =
   | { kind: 'unknown'; status: number | null }
   | { kind: 'error'; status: number; detail: string };
 
+/** RFC 4122 UUID v4 using getRandomValues (available on private-IP HTTP contexts). */
+export function newValidationKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export function newValidationIntent(ticketId: string, tripId: string, validatorId: string): ValidationIntent {
   // A new key and timestamp are created only when the operator starts a new operation.
   return {
-    key: crypto.randomUUID(),
+    key: newValidationKey(),
     body: { ticketId: ticketId.trim(), tripId, validatorId: validatorId.trim(), clientTime: new Date().toISOString() },
   };
 }
