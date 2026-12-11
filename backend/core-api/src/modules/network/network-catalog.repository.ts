@@ -22,6 +22,7 @@ export function createCatalogueRepository(pool: pg.Pool) {
       const { rows } = await pool.query<Line>(`
         SELECT id, source_code AS code, name, line_type AS "lineType"
         FROM lines
+        ORDER BY source_code ASC
       `);
       return rows;
     },
@@ -33,7 +34,7 @@ export function createCatalogueRepository(pool: pg.Pool) {
                    'direction', pattern.direction,
                    'patternNo', pattern.pattern_no,
                    'stopIds', pattern.stop_ids
-                 ))
+                 ) ORDER BY pattern.direction ASC, pattern.pattern_no ASC)
                  FROM (
                    SELECT direction, pattern_no, array_agg(stop_id ORDER BY position) AS stop_ids
                    FROM line_stops
@@ -47,7 +48,11 @@ export function createCatalogueRepository(pool: pg.Pool) {
       return rows[0];
     },
     async listStops() {
-      const { rows } = await pool.query<Stop>('SELECT id, source_code AS code, name FROM stops');
+      const { rows } = await pool.query<Stop>(`
+        SELECT id, source_code AS code, name
+        FROM stops
+        ORDER BY source_code ASC
+      `);
       return rows;
     },
     async findStop(id: string) {
