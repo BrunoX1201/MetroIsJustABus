@@ -254,6 +254,9 @@ jobs:
     runs-on: [self-hosted, linux, metro-dev]
     timeout-minutes: 20
     environment: development
+    env:
+      # Smoke and E2E scripts both reach the frontend on this address.
+      FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -262,8 +265,6 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Verify the deployed development stack
-        env:
-          FRONTEND_BIND_ADDRESS: ${{ vars.DEV_FRONTEND_BIND_ADDRESS || '127.0.0.1' }}
         run: node scripts/smoke.mjs
       - name: Run available end-to-end scenarios
         run: |
