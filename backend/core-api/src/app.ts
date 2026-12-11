@@ -9,6 +9,7 @@ import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.rou
 import { disruptionsRouter } from './modules/disruptions/disruptions.routes.js';
 import { networkNotAvailable, type NetworkReader } from './modules/disruptions/network.js';
 import { networkRouter } from './modules/network/network-catalog.routes.js';
+import { occupancyRouter } from './modules/occupancy/occupancy.routes.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 import { validationsRouter } from './modules/validations/validations.routes.js';
 import type { ConsumeForValidationFn } from './modules/validations/validations.service.js';
@@ -125,6 +126,7 @@ export function createApp(dependencies: AppDependencies): express.Express {
   app.use(accountsRouter(dependencies.pool));
   app.use(ticketsRouter(dependencies.pool));
   app.use(networkRouter(dependencies.pool, now, handleNetworkError));
+  app.use(occupancyRouter(dependencies.pool, dependencies.defaultTripCapacity ?? 50, now));
   app.use(
     disruptionsRouter({
       pool: dependencies.pool,
