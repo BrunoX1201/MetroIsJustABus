@@ -20,9 +20,3 @@ export const disruptions = [
   { id: 'a1', line: '12', type: 'Atraso', title: 'Atrasos na zona da Baixa', summary: 'Circulação condicionada. Conta com cerca de 4 minutos adicionais.', detail: 'O trânsito na zona da Baixa está a causar atrasos ilustrativos na linha 12. As partidas mantêm-se, com uma estimativa de 4 minutos adicionais.', period: 'Exemplo · período da manhã', severity: 'orange' },
   { id: 'a2', line: '31', type: 'Desvio', title: 'Percurso alternativo em Santa Clara', summary: 'Paragem temporariamente substituída.', detail: 'A paragem inicial de Santa Clara foi substituída por uma paragem provisória para demonstrar como um desvio aparece aos passageiros.', period: 'Exemplo · durante o dia', severity: 'purple' },
 ] as const;
-
-export const ticketOptions = [
-  { id: 'single', label: 'OCASIONAL', name: 'Viagem simples', description: 'Uma viagem na rede, ideal para deslocações pontuais.', price: '2,00 €', validity: '1 viagem' },
-  { id: 'day', label: 'FLEXÍVEL', name: 'Passe diário', description: 'Viaja as vezes que precisares durante um dia.', price: '5,50 €', validity: '24 horas' },
-  { id: 'monthly', label: 'FREQUENTE', name: 'Passe mensal', description: 'Para quem faz da cidade o seu percurso habitual.', price: '30,00 €', validity: '30 dias' },
-] as const;

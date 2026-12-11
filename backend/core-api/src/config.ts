@@ -40,3 +40,25 @@ export function loadConfig(env: Env = process.env): Config {
     databaseUrl: env.DATABASE_URL!.trim(),
   };
 }
+
+/**
+ * Background workers of the core-api: the outbox relay (disruptions DD-07, design §9). ADR-0014:
+ * WORKERS=on|off, on by default (development, smoke); production HTTP containers set it off.
+ * With workers on, RABBITMQ_URL (or AMQP_URL, the name in disruptions design §9) is required.
+ */
+export type WorkersConfig = { enabled: false } | { enabled: true; amqpUrl: string; outboxPollMs: number };
+
+export function loadWorkersConfig(env: Env = process.env): WorkersConfig {
+  const workers = env.WORKERS?.trim().toLowerCase() || 'on';
+  if (workers === 'off') return { enabled: false };
+  if (workers !== 'on') throw new ConfigError(`WORKERS must be "on" or "off" (got "${env.WORKERS}")`);
+
+  const amqpUrl = env.RABBITMQ_URL?.trim() || env.AMQP_URL?.trim();
+  if (!amqpUrl) throw new ConfigError('Missing required environment variable(s): RABBITMQ_URL (or AMQP_URL), or set WORKERS=off');
+  const poll = env.OUTBOX_POLL_MS?.trim();
+  const outboxPollMs = poll ? Number(poll) : 1_000;
+  if (!Number.isInteger(outboxPollMs) || outboxPollMs < 10) {
+    throw new ConfigError(`OUTBOX_POLL_MS must be an integer of at least 10 milliseconds (got "${poll}")`);
+  }
+  return { enabled: true, amqpUrl, outboxPollMs };
+}

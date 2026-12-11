@@ -156,6 +156,7 @@ Caminhos como o browser os usa (`/api/v1/...`); o Core monta `/v1/...`.
   "delayMinutes": 10, "description": "Trânsito condicionado por obras." }
 // diversion: "notServedStopIds": ["…"] (pelo menos 1); cancellation/closure: sem campos de efeito
 // listas omitidas = vazias; campos não previstos → 400 (zod strict)
+// cada lista: ids repetidos ou mais de 100 ids → 400; "endsAt": null = omitido (decisão do Miguel, 10/12)
 // efeito validado por união discriminada em "type" (FD-12): atraso sem delayMinutes, cancelamento/encerramento
 //   com campos de efeito, desvio sem notServedStopIds ou com [] → 400; delayMinutes inteiro ≥ 1, sem máximo
 // endsAt ≤ agora (relógio do serviço) → 422 disruption-invalid-interval (FD-04, só no registo)
@@ -169,7 +170,7 @@ Caminhos como o browser os usa (`/api/v1/...`); o Core monta `/v1/...`.
   "createdAt": "…Z", "updatedAt": "…Z" }
 
 // PATCH /api/v1/disruptions/{id} — mesmos cabeçalhos
-{ "expectedVersion": 1, "delayMinutes": 15, "endsAt": "…Z" }   // só os campos a mudar; "endsAt": null limpa; "type" → 400
+{ "expectedVersion": 1, "delayMinutes": 15, "endsAt": "…Z" }   // só os campos a mudar; "endsAt": null limpa; "description": null apaga; "type" → 400
 // cada lista enviada (lineIds, stopIds, tripIds, notServedStopIds) substitui só essa lista; as omitidas ficam (FD-05)
 // sem nenhum campo além de expectedVersion → 400 (zod refine), sem versão nova nem evento
 // o resultado (alvos + intervalo + efeito) volta a passar pelas regras FD-01/FD-04 → 422
@@ -181,6 +182,8 @@ Caminhos como o browser os usa (`/api/v1/...`); o Core monta `/v1/...`.
 // { "items": [Disruption], "nextCursor": "…" | null }
 //   status por omissão: active,scheduled; expired/ended só para staff — para os outros, esses valores
 //   são ignorados sem erro (REQ-DIS-12, AC-20); optionalAuth: token inválido → 401
+//   lineId/stopId/tripId casam com os alvos registados (não com os expandidos) e combinam-se com E
+//   (decisão do Miguel, 10/12)
 //   limit 1–100, por omissão 50; cursor opaco = (starts_at, id) do último item, ordem starts_at DESC, id DESC
 ```
 
@@ -192,7 +195,7 @@ Repetição com a mesma chave: mesmo código e corpo da resposta original, com `
 |---|---|---|
 | `400` | `validation-error` | Corpo, cabeçalho ou query inválidos; `Idempotency-Key` em falta; `type` no `PATCH`; `PATCH` sem nenhum campo a mudar; efeito em falta ou incompatível com o tipo (FD-12) |
 | `401` / `403` | (contrato `auth-token.md`) | Escritas: sem token ou token inválido / papel diferente de `staff`. Leituras: só token inválido ou expirado (`optionalAuth`) |
-| `404` | `disruption-not-found` | `{id}` inexistente |
+| `404` | `disruption-not-found` | `{id}` inexistente ou que não é UUID |
 | `409` | `idempotency-key-reused` | Mesma chave com outro pedido (inclui outra operação ou outro `{id}`) |
 | `409` | `disruption-version-conflict` | `expectedVersion` diferente da atual |
 | `409` | `disruption-ended` | Alterar ou terminar uma perturbação terminada |
@@ -201,9 +204,9 @@ Repetição com a mesma chave: mesmo código e corpo da resposta original, com `
 | `422` | `disruption-invalid-interval` | `endsAt ≤ startsAt` (incluindo depois de um `PATCH`); no registo, `endsAt ≤ agora` (FD-04) |
 | `503` | `service-unavailable` + `Retry-After` | BD indisponível |
 
-### 4.3. Interface interna com `network-consultation` (a combinar, OQ-3)
+### 4.3. Interface interna com `network-consultation` (OQ-3, fechada)
 
-Proposta, para combinar com o David e fixar no ADR-0006 ou neste ficheiro. O David concorda com a estrutura (PR #41, 2026-12-10); a semântica das versões do percurso é a da DD-13. `db` é o cliente da transação em curso ou o *pool*.
+Aceite pelo David: as oito leituras abaixo e a DD-13 (FD-08 de `network-consultation`, PR #46, 2026-12-10). `db` é o cliente da transação em curso ou o *pool*.
 
 ```ts
 // exportado por modules/network (David) — leitura apenas
@@ -233,7 +236,7 @@ disruptionsService.effectiveFor(db, plans: { scheduleId, tripId: uuid | null, li
 //                   notServedStopIds: uuid[], applied: { id, type, version }[] }
 ```
 
-A `routesInInterval` é a única função nova em relação à proposta que o David viu no PR #41; entra na TASK-DIS-03. O `stopIds` saiu de `findTrips`, porque o percurso depende da data de serviço (DD-13).
+A `routesInInterval` foi a única função nova em relação à proposta do PR #41; o David aceitou-a no PR #46 (TASK-DIS-03). Só devolve horários com plano aplicável a pelo menos uma data de serviço de `[from, to)` (DD-14). O `stopIds` saiu de `findTrips`, porque o percurso depende da data de serviço (DD-13).
 
 Até a função real existir, o David usa uma versão que devolve sempre `{status:'scheduled', delayMinutes:null, notServedStopIds:[], applied:[]}` (FD-09). As horas previstas (planeada + atraso) calcula-as o endpoint da viagem a partir de `delayMinutes`.
 
@@ -278,8 +281,8 @@ sequenceDiagram
 
 Segue a tabela do contrato (`backend/contracts/events/README.md`). Para uma linha L com intervalo efetivo `[a, b)`:
 
-- sem fim (`b` infinito) ou `b − a ≥ 8 dias`: `tripIds` = todas as viagens de L (todos os tipos de dia aparecem num intervalo assim);
-- senão: `networkService.occurrences(viagens de L, a, b)` e ficam as viagens com pelo menos uma ocorrência.
+- com fim e `b − a < 8 dias`: `networkService.occurrences(viagens de L, a, b)` e ficam as viagens com pelo menos uma ocorrência;
+- sem fim (`b` infinito) ou `b − a ≥ 8 dias`: ficam as viagens de L com plano aplicável a pelo menos uma data de serviço de `[a, b)`, verificado pelos segmentos de vigência e planos persistidos (`routesInInterval`), sem enumerar nem materializar ocorrências (DD-14). Vale nos quatro tipos.
 
 O encerramento de uma paragem S parte dos candidatos de `tripsServingStop(S)`, com o mesmo critério. O cálculo corre dentro da transação, com o plano desse momento.
 
@@ -308,7 +311,7 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 1. Filtra as perturbações que afetam a ocorrência (FD-02): alvo viagem = `scheduleId` (horário recorrente, §3), alvo linha = `lineId`, encerramento com paragem em `stopIds`; um desvio só se pelo menos uma das suas `notServedStopIds` estiver em `stopIds` (R-05); e `startsAt ≤ departureAt < min(endsAt, endedAt)`. `stopIds` é o percurso do plano aplicável à ocorrência, que o endpoint da viagem passa (DD-13).
 2. Estado = o de maior precedência: `cancellation` → `cancelled`; `diversion` ou `closure` → `diverted`; `delay` → `delayed`; nenhuma → `scheduled`.
 3. `delayMinutes` = máximo dos atrasos, só se o estado for `delayed`; `notServedStopIds` = união das paragens não servidas dos desvios e das paragens encerradas, **limitada às que a viagem serve** (`stopIds`), só se o estado for `diverted`.
-4. `applied` = todas as perturbações filtradas em 1, ordenadas por `startsAt`.
+4. `applied` = todas as perturbações filtradas em 1, ordenadas por `startsAt` e, em empate, por `id` (decisão do Miguel, 10/12).
 
 `effectiveFor()` faz uma única consulta para todas as ocorrências pedidas (perturbações cujos alvos tocam as viagens, linhas ou paragens e cujo intervalo efetivo intersecta `[min(departureAt), max(departureAt)]`) e aplica a função a cada uma.
 
@@ -329,8 +332,9 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 | DD-11 | Histórico das versões pelo `audit_log`: o estado novo (`after`) é o corpo `Disruption` completo da resposta (R-08); os alvos são substituídos na alteração (justificação face às convenções em §3, R-09). | Tabela `disruption_versions`; *soft deletion* dos alvos (`removed_at`) | DV-10 já grava o estado novo; evita duplicar. Cumpre REQ-DIS-13 (AC-24). |
 | DD-12 | Testes de integração com PostgreSQL e RabbitMQ reais (`TEST_DATABASE_URL`, `TEST_AMQP_URL`, PR #17). | Testcontainers; *mocks* | Igual a `ticket-purchase` DD-06; o CI já os fornece. |
 | DD-13 | **Percurso de uma ocorrência (R-18).** "Uma ocorrência serve a paragem S" avalia-se sempre no percurso do plano aplicável a essa ocorrência, pela regra do `network-model.md`: o plano persistido vigente do par `(scheduleId, serviceDate)`; sem ele, a versão publicada com maior `effective_from` ≤ `serviceDate`. A **expansão** (§5.2) usa esse percurso com as versões publicadas no instante da operação: por ocorrência num intervalo curto, pela união dos percursos aplicáveis a alguma data do intervalo num intervalo aberto ou ≥ 8 dias. A **vista efetiva** (§5.4) usa o percurso que o endpoint da viagem mostra para a ocorrência, na leitura. No instante da operação, as duas dão o mesmo resultado para a mesma ocorrência (AC-37). **Publicação posterior:** o evento é um retrato do instante em que é gravado (contrato do evento) e não é recalculado; a vista efetiva passa a seguir o plano novo, como a página da viagem. Uma publicação de horário não gera eventos de perturbação (DV-09); o evento seguinte da perturbação (`updated`, `ended`) já usa o plano novo. | Usar sempre a versão em vigor no instante da operação (`findTrips`); recalcular o `affected` quando há uma publicação | A primeira dá resultados diferentes na consulta e no evento quando uma versão futura muda o percurso dentro do intervalo (o caso do R-18). A segunda cria eventos sem operação do pessoal, fora da DV-09 e do contrato. |
+| DD-14 | **Salvaguarda de vigência (NET OQ-9, assumida a 2026-12-11, a rever por David).** Num intervalo sem fim ou ≥ 8 dias, um horário só entra na expansão (§5.2) se tiver plano aplicável a pelo menos uma data de serviço do intervalo, verificado pelos segmentos de vigência e planos persistidos, sem enumerar nem materializar. Vale nos quatro tipos. | Atalho "todas as viagens de L" | O atalho punha no evento horários sem nenhuma partida no intervalo (por exemplo, já sem versão em vigor), contra a regra "pelo menos uma ocorrência no intervalo efetivo" do contrato do evento. Regra de 11/12: seguir a recomendação e documentá-la para o David rever. |
 
-Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (§4.3: estrutura aceite pelo David; falta aprovar as assinaturas, com a `routesInInterval` e a DD-13), OQ-4 (só falta o ADR-0009; 0003, 0005 e 0006 aceites), OQ-5 (resolvida: aceite como *Should*; falta a representação HTTP), OQ-6 (resolvida: contrato do evento com a regra do desvio, §5.2).
+Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (resolvida: assinaturas de §4.3 e DD-13 aceites pelo David, NET FD-08, PR #46), OQ-4 (só falta o ADR-0009; 0003, 0005 e 0006 aceites), OQ-5 (resolvida: aceite como *Should*; representação HTTP assumida a 11/12, a rever por David), OQ-6 (resolvida: contrato do evento com a regra do desvio, §5.2).
 
 ## 7. Falhas, segurança e consistência
 
@@ -362,8 +366,8 @@ Relógio: o serviço recebe um `Clock`; os testes de AC-18, AC-19 e AC-20 fixam 
 
 ## 9. Impacto em configuração, CI e deployment
 
-- Variáveis novas do `core-api`: `AMQP_URL` (obrigatória fora dos testes), `OUTBOX_RELAY_ENABLED` (por omissão `true`; os testes HTTP desligam-no e arrancam o *relay* à mão) e `OUTBOX_POLL_MS`.
-- `compose.yaml` e `scripts/dev.mjs`: `AMQP_URL=amqp://…@rabbitmq:5672` para o `core-api` (credenciais de dev já existentes; sem segredos novos).
+- Variáveis novas do `core-api`: `WORKERS=on|off` (ADR-0014; por omissão `on`; em produção os contentores HTTP têm `off`), `RABBITMQ_URL` (ou `AMQP_URL`; obrigatória com `WORKERS=on`) e `OUTBOX_POLL_MS` (por omissão 1000). Os testes HTTP não arrancam o *relay*; os do *relay* arrancam-no à mão (R-22). Substitui o `OUTBOX_RELAY_ENABLED` previsto antes do ADR-0014.
+- `compose.yaml` e `scripts/dev.mjs`: `RABBITMQ_URL=amqp://…@rabbitmq:5672` para o `core-api` (credenciais de dev já existentes; sem segredos novos).
 - CI: nada de novo além do PR #17 (`TEST_DATABASE_URL`, `TEST_AMQP_URL`).
 - Dependências: `amqplib` (e `@types/amqplib`) em `@metro/shared`; `ajv` como *devDependency* do `core-api`. O `@types/amqplib` entra na lista de dependências permitidas do `AGENTS.md` no PR desta spec, e a aprovação do PR é a autorização da equipa (como o `@types/pg` no PR #17; R-16). `uuid`, `zod`, `pg` e `node-pg-migrate` vêm da plataforma do Core.
 - Migrações: duas, com nome com *timestamp*, compatíveis com a versão anterior (só acrescentam tabelas).

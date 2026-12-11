@@ -23,16 +23,23 @@
       "types": "./dist/observability.d.ts",
       "development": "./src/observability.ts",
       "default": "./dist/observability.js"
+    },
+    "./events": {
+      "types": "./dist/events/index.d.ts",
+      "development": "./src/events/index.ts",
+      "default": "./dist/events/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepare": "node -e \"const fs=require('node:fs');if(fs.existsSync('src/index.ts')&&fs.existsSync('../../node_modules/typescript'))require('node:child_process').execSync('npm run build',{stdio:'inherit'})\"",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "tsx --conditions=development --test \"src/**/*.test.ts\" \"test/integration/**/*.test.ts\""
   },
   "dependencies": {
-    "jose": "^6.3.1"
+    "amqplib": "^2.4.3",
+    "jose": "^6.3.1",
+    "uuid": "^14.0.3"
   },
   "peerDependencies": {
     "express": "^5.3.0"

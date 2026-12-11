@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Server } from 'node:http';
-import { app } from './app.js';
+import type pg from 'pg';
+import { createApp } from './app.js';
 
 const tracePattern = /^(?!0{32}$)[0-9a-f]{32}$/;
 const suppliedTrace = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -12,7 +13,8 @@ let server: Server;
 let baseUrl: string;
 
 before(async () => {
-  server = app.listen(0, '127.0.0.1');
+  const pool = { query: async () => ({ rows: [] }) } as unknown as pg.Pool;
+  server = createApp({ pool }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Invalid test address');

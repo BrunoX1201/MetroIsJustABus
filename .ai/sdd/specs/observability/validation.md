@@ -31,6 +31,8 @@ Foram acrescentadas três asserções de log, uma por backend. Com `OBS_RED=1 no
 
 O middleware gera um novo ID público, coloca-o em `X-Trace-Id` e em `response.locals` (usado por Problem Details) e emite um log JSON de conclusão sem URL, cabeçalhos nem corpo. `requireServiceToken()` só adota o ID interno válido depois de validar o token. O teste partilhado cobre ID válido autenticado, token inválido e ID malformado. A rota real `POST /v1/internal/validations` ainda não existe; o respetivo teste de OBS-03 permanece `todo` até VAL-05/OBS-05.
 
+Atualização de 11/12: a branch foi conciliada com `main` após a integração de workers do Core e da API de notificações. O `requestTrace` foi aplicado também ao `createApp({ pool })` que a produção usa nas notificações, e o teste de aceitação passou a usar essa aplicação. `npm run build`, `npm run lint`, `npm run typecheck` e `npm test` passaram; os testes de integração sem `TEST_DATABASE_URL`/`TEST_AMQP_URL` ficaram saltados. Os testes `todo` de OBS-06 continuam pendentes neste PR.
+
 ## Pesquisa de um trace nas duas cores (por executar)
 
 Depois de instalar os serviços e obter um `traceId` real, usar os nomes de contentor correspondentes no Compose de produção e pesquisar ambas as cores. Substituir `TRACE_ID_AQUI` pelo valor devolvido na resposta; guardar o comando e a saída relevante na evidência, sem tokens ou dados pessoais.

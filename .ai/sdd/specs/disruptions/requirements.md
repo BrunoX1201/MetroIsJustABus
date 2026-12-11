@@ -35,7 +35,7 @@ Cada registo, alteração ou fim de uma perturbação grava a auditoria e um eve
 | Cálculo do plano: linhas, paragens, viagens e horas (FR-1 a FR-3) | `network-consultation` | Esta funcionalidade só sobrepõe a alteração (FD-09). |
 | Tabela `audit_log`, autenticação e `requireRole` | `accounts-access` | Esta funcionalidade usa-os (DV-10). |
 | Consulta da auditoria pelo pessoal (FR-22) e estado de uma viagem num instante passado (FR-23) | `staff-management` | FR-22 (consulta) e FR-23 (Could) são dessa pasta no INDEX. |
-| Validar um bilhete numa viagem cancelada | `ticket-validation` | Regra de validação; ver OQ-1. A DV-03 só diz que os bilhetes já validados continuam válidos. |
+| Validar um bilhete numa viagem cancelada | `ticket-validation` | Aceita: a validação não bloqueia por perturbações (OQ-1, fechada). A DV-03 só diz que os bilhetes já validados continuam válidos. |
 | Cancelamentos parciais e percurso alternativo calculado | Excluídos | DV-03. |
 | Deteção automática de perturbações (GPS, feeds externos) | Fora do produto | A-04; `product.md`. |
 | Apagar perturbações | Não existe | DV-12: as perturbações terminam, não são apagadas. |
@@ -79,7 +79,7 @@ Cada registo, alteração ou fim de uma perturbação grava a auditoria e um eve
 | AMB-8 | O estado `active`/`ended` da §9.2 não diz o que acontece quando o fim previsto passa sem ação do pessoal, nem a uma perturbação ainda por começar. | FD-04, FD-06 (decisão do Miguel, 7/12). |
 | AMB-9 | Depois de terminada, a perturbação continua a aparecer nas viagens que já tinham partido? (§9.1: "volta a mostrar a situação vigente sem perder o histórico".) | FD-04: intervalo efetivo `[startsAt, min(endsAt, endedAt))`. |
 | AMB-10 | Onde entra a vista efetiva, se o endpoint da viagem pertence a `network-consultation`? | FD-09. |
-| AMB-11 | Uma viagem cancelada aceita validações? | OQ-1 (decide `ticket-validation`). |
+| AMB-11 | Uma viagem cancelada aceita validações? | OQ-1, fechada: aceita (FD-02 de `ticket-validation`, PR #45). |
 
 ## 5. Pressupostos e decisões
 
@@ -205,11 +205,11 @@ Teste "Registo de perturbação" da §9.1: AC-01, AC-07 e AC-11 (alvo, intervalo
 
 | ID | Questão | Bloqueia? |
 |---|---|---|
-| OQ-1 | Uma viagem cancelada aceita validações de bilhetes? Decide `ticket-validation` (João). Sugestão enviada: não acrescentar a regra (aceitar), para a transação da validação não depender das perturbações. | Não bloqueia esta funcionalidade. |
+| OQ-1 | ~~Uma viagem cancelada aceita validações de bilhetes?~~ **Resolvida a 2026-12-10:** aceita; a validação não bloqueia por perturbações (FD-02 de `ticket-validation`, confirmada pelo Bruno no PR #45). | Não. |
 | OQ-2 | Como se expandem os alvos no *payload* do evento (ex.: que `tripIds` leva uma perturbação de linha, e que `lineIds` leva um encerramento de paragem). | **Resolvida** (R-14): decidido no contrato do evento (`backend/contracts/events/README.md`, "Expansão dos alvos"), em `main` desde 8/12 (PR #18). A exceção do desvio está na OQ-6. |
-| OQ-3 | Assinatura da função da vista efetiva (FD-09), a combinar com o David. | Sim: REQ-DIS-11 até estar no `design.md` ou no ADR-0006. O David concorda com a estrutura das funções de `design.md` §4.3 (PR #41, 2026-12-10); a semântica das versões do percurso está na DD-13 (R-18). Fica fechada quando os dois aprovarem as assinaturas (TASK-DIS-03). |
+| OQ-3 | ~~Assinatura da função da vista efetiva (FD-09), a combinar com o David.~~ **Resolvida a 2026-12-10:** o David aceitou as oito leituras de `design.md` §4.3 (com a `routesInInterval`) e a DD-13 (FD-08 de `network-consultation`, PR #46). TASK-DIS-03 concluída. | Não. |
 | OQ-4 | ~~ADR-0003, 0005, 0006 por aceitar.~~ ADR-0003 e ADR-0005 aceites e em `main` (PR #33); ADR-0006 aceite e em `main` (PR #20). Falta o ADR-0009 (Bruno; idempotência ligada ao *payload* com `UNIQUE`, D-08; por escrever). | Só a idempotência: TASK-DIS-09/10 esperam pelo ADR-0009 (princípio 21, R-04). Não bloqueia a spec. |
-| OQ-5 | ~~O David aceita que as listas de viagens de uma linha e de uma paragem chamem `effectiveFor()` (REQ-DIS-16, R-03)?~~ **Resolvida a 2026-12-10:** o David aceita, como *Should* e fora do alvo mínimo (PR #41). Falta acordar a representação HTTP dos efeitos nessas listas. | Não. |
+| OQ-5 | ~~O David aceita que as listas de viagens de uma linha e de uma paragem chamem `effectiveFor()` (REQ-DIS-16, R-03)?~~ **Resolvida a 2026-12-10:** o David aceita, como *Should* e fora do alvo mínimo (PR #41). Representação HTTP **assumida a 2026-12-11, a rever por David** (regra de 11/12, NET OQ-9): cada viagem da lista leva a mesma `effectiveView` do detalhe (FD-09), com `expectedAt` só em `delayed` (como REQ-NET-11). | Não. |
 | OQ-6 | ~~O contrato do evento diz que um desvio de uma linha afeta todas as viagens dessa linha.~~ **Resolvida a 2026-12-10:** o contrato do evento ("Expansão dos alvos") limita o desvio de uma linha às viagens que servem pelo menos uma paragem não servida (R-05). | Não. |
 
 **Confirmações:** FD-01, FD-02 e FD-03 confirmadas pelo Miguel a 2026-12-10 (`review.md`); a FD-02 foi revista no mesmo dia pelos R-17 e R-18. As restantes FD foram aceites pelo Miguel a 7/12 (FD-11 e FD-12 a 9/12, na revisão); a FD-04 e a FD-06 vêm da decisão tomada numa sessão lateral.
