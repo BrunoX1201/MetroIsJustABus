@@ -62,6 +62,40 @@ for (const authCase of authCases) {
   });
 }
 
+// AC-11 (occupancy-usage REQ-OCC-02, R-04): an invalid DEFAULT_TRIP_CAPACITY stops the start-up before the port opens.
+test('should exit with code 1 without listening or a stack trace when DEFAULT_TRIP_CAPACITY=0 (AC-11)', async () => {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PORT: '39503',
+    HOST: '127.0.0.1',
+    DATABASE_URL: 'postgres://u:p@127.0.0.1:1/db',
+    AUTH_JWT_SECRET: SECRET,
+    SERVICE_TOKEN: SERVICE,
+    WORKERS: 'off',
+    DEFAULT_TRIP_CAPACITY: '0',
+  };
+  const child = spawn(process.execPath, ['--import', 'tsx', '--conditions=development', entry], { env });
+  let output = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr += chunk;
+    output += chunk;
+  });
+
+  const exitCode = await new Promise<number | null>((resolve) => {
+    const timer = setTimeout(() => child.kill(), 10_000);
+    child.once('close', (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
+
+  assert.equal(exitCode, 1, `core-api must exit with code 1 instead of starting: ${output}`);
+  assert.doesNotMatch(output, /listening/);
+  assert.doesNotMatch(stderr, /\n\s+at /, 'the message must not be a stack trace');
+});
+
 // AC-39 (REQ-DIS-17, DD-15; ADR-0014): with WORKERS=on, SIGTERM stops the relay and ends the process in under 30 s.
 test('should exit with code 0 within 30 s on SIGTERM while the relay waits to reconnect (AC-39)', async () => {
   const env: NodeJS.ProcessEnv = {
