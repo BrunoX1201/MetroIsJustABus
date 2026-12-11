@@ -14,7 +14,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { createTestAccount } from './accounts.js';
 import { signTestToken } from './auth.js';
 import { createTestDatabase, type TestDatabase } from './database.js';
-import { fakeNetwork } from './network.js';
+import { fakeNetwork, resetNetwork } from './network.js';
 
 process.env.AUTH_JWT_SECRET ??= randomBytes(32).toString('hex');
 configureAuth({ jwtSecret: process.env.AUTH_JWT_SECRET });
@@ -103,6 +103,7 @@ export async function startHarness(prefix: string): Promise<Harness> {
     },
     async reset() {
       clock.now = DEFAULT_NOW;
+      resetNetwork();
       await db.pool.query(
         `TRUNCATE disruption_operations, disruption_lines, disruption_stops, disruption_trips,
                   disruption_not_served_stops, disruptions, outbox_events, audit_log`,
