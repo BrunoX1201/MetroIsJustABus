@@ -32,6 +32,15 @@ app_compose() {
   COLOR=$color IMAGE_TAG=$tag GITHUB_SHA=${tag#sha-} docker compose -p "metro-prod-$color" -f deploy/prod/app.compose.yaml "$@"
 }
 source scripts/worker-handoff.sh
+# FD-07/DD-09: create-staff is the only way a staff account is born; it is idempotent.
+# shortcut: unset STAFF_EMAIL/STAFF_PASSWORD only warns so deploys work before the secrets exist; make it required once they do.
+create_staff() {
+  if [[ -z ${STAFF_EMAIL:-} || -z ${STAFF_PASSWORD:-} ]]; then
+    echo '::warning::STAFF_EMAIL/STAFF_PASSWORD not set; no staff account created.' >&2
+    return 0
+  fi
+  app_compose "$@" run --rm --no-deps -e STAFF_EMAIL -e STAFF_PASSWORD core-api node backend/core-api/dist/scripts/create-staff.js
+}
 lock_production_state
 set_edge_color() {
   local color=$1
@@ -91,6 +100,7 @@ if ! app_compose "$target_color" "$IMAGE_TAG" pull ||
    ! app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps core-api node backend/core-api/dist/migrate.js ||
    ! app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps notification-service node backend/notification-service/dist/migrate.js ||
    ! app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps core-api node backend/core-api/dist/seed-network.js ||
+   ! create_staff "$target_color" "$IMAGE_TAG" ||
    ! app_compose "$target_color" "$IMAGE_TAG" up -d --no-build --wait ||
    ! smoke_color "$target_color"; then
   app_compose "$target_color" "$IMAGE_TAG" logs --tail=80 >&2 || true
