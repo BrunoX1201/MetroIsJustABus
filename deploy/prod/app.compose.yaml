@@ -49,6 +49,8 @@ services:
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
       RABBITMQ_URL: amqp://metro:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}@metro-prod-rabbitmq:5672
+      # ADR-0014: HTTP containers of both colors never consume events; worker containers come later.
+      WORKERS: "off"
     depends_on:
       core-api: {condition: service_healthy}
     networks: [metro-prod]
