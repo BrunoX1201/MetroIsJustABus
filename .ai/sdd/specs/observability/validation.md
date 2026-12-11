@@ -115,3 +115,14 @@ registadas após o resultado real da PR. Não houve acesso à VM de produção,
 ativação de Prometheus/Grafana, observação de alvos ou rollback real nesta
 sessão. Por isso **AC-07 e AC-09 não estão concluídos**; OBS-08 e OBS-09
 continuam pendentes de evidência funcional e de ambiente.
+
+
+## Preparação OBS-05/06/08/09 — 11/12/2026 (sem fecho prematuro)
+
+As seguintes verificações foram propostas em PRs distintos; **o código e os testes de aceitação só podem ser declarados aprovados após o respetivo CI e revisão**:
+
+- [PR #123](https://github.com/BrunoX1201/MetroIsJustABus/pull/123), OBS-06: teste de aplicação real do `validation-service` com pool PostgreSQL injetado, incluindo `/health=200` com BD em falha, `/ready=503`, recuperação `200` sem reinício e métricas sem diagnósticos internos.
+- [PR #124](https://github.com/BrunoX1201/MetroIsJustABus/pull/124), OBS-05: teste de correlação da resposta pública ao `validation-service`, cabeçalho autenticado dirigido ao Core, `validation_attempts.last_trace_id` e log JSON, rejeitando o `X-Trace-Id` escolhido pelo cliente. É empilhado sobre VAL-07 (#116).
+- [PR #125](https://github.com/BrunoX1201/MetroIsJustABus/pull/125), OBS-08: amplia o smoke de contentores para consultar o `/ready` real dos três backends e acrescenta variantes de maiúsculas, barra final e query string ao bloqueio público `AC-12`.
+
+**Por demonstrar para encerrar OBS-08 e OBS-09:** sucesso dos checks sobre os SHAs integrados, traço completo da validação pelo Core real (e não apenas o seu *double* HTTP), perturbação e notificação com paragem/reposição, dashboard Prometheus/Grafana nas duas cores, pesquisa de `traceId` nos contentores reais e evidência com comandos/saídas/SHAs na VM. Os PRs acima não demonstram por si só estas ações.
