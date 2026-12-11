@@ -524,6 +524,153 @@ As provas com BD usaram clusters PostgreSQL 17.2 descartáveis em loopback, elim
 
 Na questão n.º 1 da revisão do PR #94, Bruno assinalou que a materialização local gera um UUID v7 novo quando a ocorrência ainda não existe. As fixtures com ocorrências já persistidas verificam a preservação da identidade existente. Fica por verificar em NET-10/11 que, ao materializar pela primeira vez um par de referência `(scheduleId, serviceDate)` sem ocorrência concreta, o Core reutiliza o UUID fixo definido no mapa do contrato. Esta condição continua pendente. [Revisão de Bruno no PR #94](https://github.com/BrunoX1201/MetroIsJustABus/pull/94#pullrequestreview-6303358819) · [Contrato de rede, extensão do mapa de UUIDs](../../../../backend/contracts/network-model.md#extensão-do-mapa-de-uuids).
 
+## TASK-NET-10 — Preparação das consultas Red
+
+Sessão **S-20261211-D21**. A branch `test/net-plans` começou limpa em `36a5b2e` e avançou por *fast-forward* para `375d530`, confirmado contra `origin/main` (0/0). Essa base já inclui `networkReader`, as FKs NET/DIS e os testes integrados do leitor. As rotas HTTP de planos continuam por ligar. A preparação usa o Core real, um esquema PostgreSQL por cenário, o instalador do seed com seleção de horários e o relógio já injetável. A série de testes abaixo ainda aguarda revisão humana e execução Red.
+
+| Cenário | Rastreabilidade | Resultado esperado | Motivo de falha possível na base |
+|---|---|---|---|
+| A · Variantes U1 | AC-02/03, REQ-NET-02/03, FD-01/02, DV-11 | Dois horários de referência por data de serviço, incluindo feriado com variante de dia útil e hora de inverno. | Falta a rota de viagens por linha. |
+| B · Detalhe concreto e Portagem | AC-04/05/17, REQ-NET-02/04/05/08, FD-02/03/04, OpenAPI | As 15 passagens de U1 por posição. Quatro passagens UTC por ordem, cada uma com posição, linha e horário corretos. Ambos os detalhes encontram a mesma ocorrência. Os IDs verificam-se em `trips`. | Faltam as três rotas de detalhe e passagens exercitadas. |
+| C · Entradas inválidas, ausências e vazios | AC-06/13/14, REQ-NET-03/05/06, FD-05, OpenAPI | 400 por data ou UUID inválido, 404 por recurso ou ocorrência ausente, 200 vazio para linha e paragem existentes sem plano ou passagem. Problem Details inclui o caminho público sem query. | As rotas ausentes ainda devolvem o 404 genérico. |
+| D · Falhas PostgreSQL | AC-06, REQ-NET-06, FD-05, OpenAPI | 500 e 503 com `Retry-After` em segundos para 503, sem detalhes internos. Uma vista no esquema de teste injeta os erros no acesso SQL real. | Falta o acesso PostgreSQL na rota de planos por linha. |
+| E · Primeira materialização de referência | AC-16/17, REQ-NET-08, mapa de UUIDs em `network-model.md`, ADR-0006/0015, revisão do PR #94 | Com apenas o horário 401 e relógio em D0, a primeira resolução persiste a viagem 8001, revisão inicial 8002, FK 501 e as 15 passagens 8003 nas posições definidas no mapa. A releitura pelas duas chaves conserva o plano e o estado, sem novas escritas. | O repositório integrado chama `uuidv7()` para a viagem, a revisão e cada passagem. A divergência vem da inspeção do código e o teste dará a prova de execução. |
+| F · Janela e pedidos concorrentes | AC-16, REQ-NET-03/04/08, FD-06, ADR-0006/0015 | Domingo e limites inclusivos 8/12 e 8/1. Pedidos concorrentes à lista e ao detalhe partilham a identidade, revisão e 15 passagens. NET-17 já prepara a prova de bloqueio entre sessões independentes. | Falta a ligação HTTP à materialização. |
+| G · Rollback pela consulta | AC-16/06, REQ-NET-06/08, ADR-0015 | Trigger confirma que a escrita chegou às passagens, a resposta é 500 e as três tabelas ficam vazias. Uma nova consulta materializa um único plano. | Falta a rota que dispara a escrita. |
+| H · Previsões fora dos dois limites | AC-17, REQ-NET-04/05/06/08, FD-03/05/06 e OpenAPI | Coleções e detalhe com ambos os IDs nulos, itinerário e instantes de referência. Na operação interna, erro de domínio `materialization-window-exceeded`. Triggers e sequência detetam até tentativas revertidas. | Faltam as rotas públicas. A operação que exige UUID concreto já existe. |
+| I · História | AC-17, REQ-NET-04/08, ADR-0006 e DD-13 DIS | Uma publicação com percurso encurtado aplica-se à previsão quando não há plano persistido. Para a sexta já persistida, os dois detalhes e as duas coleções continuam a mostrar o percurso anterior e a mesma identidade. A parte de seleção da previsão é exercitada em K. | Faltam as rotas públicas. |
+| J · Lobazes | AC-18/17, REQ-NET-03/05/08, FD-02/03/06, DV-11 | A sexta de serviço produz as passagens civis de sábado. A lista da paragem mistura a ocorrência histórica, uma previsão de sexta e uma nova ocorrência elegível de sábado, ordenadas por instante UTC e sem pares duplicados. | Falta o cruzamento HTTP entre data civil e datas de serviço. |
+| K · Oito leituras NET | FD-08, NET §4, DIS §4.3/DD-13, contrato de rede e de eventos | `findLines`, `findStops`, `findTrips`, `lineStopIds`, `tripsOfLine`, `tripsServingStop`, `occurrences` e `routesInInterval` têm as formas previstas e leem alterações ainda por confirmar no mesmo cliente. Cobre rascunho excluído, IDs concretos excluídos dos alvos recorrentes, candidato que serve a paragem apenas num plano persistido, versão publicada e plano vigente, partida estendida, limite UTC semiaberto e percursos distintos em intervalo finito ou aberto. | O leitor está integrado. Os testes podem detetar seleção incorreta de percurso ou perda do cliente transacional. |
+| L · Leitura de retorno DIS | FD-07/08, DIS §4.3/DD-13, FD-02/03/04 DIS | `effectiveFor` lê efeitos ainda por confirmar, devolve o mapa por horário/data e aplica o percurso e o limite exclusivo. O alvo recorrente funciona com e sem UUID concreto. | A função está integrada. Os testes podem detetar perda do cliente ou seleção incorreta de efeitos. |
+
+Os detalhes verificam o plano base da NET-11. A prova de integração da vista efetiva no HTTP, incluindo `expectedAt`, pertence a NET-14/20 e AC-10. O cenário L exercita diretamente a interface DIS já integrada.
+
+### Questões pendentes
+
+- **OQ-9** mantém pendentes a salvaguarda adicional de vigência/partida em intervalos longos ou abertos e a extensão Should REQ-DIS-16 nas listas. K exerce apenas os percursos acordados em DD-13, com datas em que a aplicabilidade do plano é conhecida.
+- **OQ-11** tem o caso da inversão de março preparado em NET-17, ainda ignorado até confirmação formal. A preparação NET-10 mantém essa condição. As conversões de verão, inverno e meia-noite de DV-11 estão em A, B, H e J.
+- **OQ-12** deixa pendente a assinatura transacional VAL. H exercita a operação interna já existente e o seu erro de domínio, sem presumir um endpoint ou uma assinatura nova. A tradução do erro para HTTP 400 só se aplica a uma operação que exija a criação concreta.
+
+### Verificações da preparação
+
+- `npm.cmd run lint` e `npm.cmd run typecheck` terminaram com código 0. Em PowerShell, as tentativas iniciais com `npm` foram bloqueadas pela política de execução de `npm.ps1`. O executável `npm.cmd` permitiu efetuar ambas as verificações.
+- `git diff --check` e a verificação de espaços dos novos ficheiros foram executados. O CSV foi verificado quanto às 18 colunas e à unicidade da sessão.
+- Comando previsto após revisão humana, com `TEST_DATABASE_URL` configurado: `npx tsx --test backend/core-api/test/integration/network-plans.test.ts`. A execução Red e os resultados PostgreSQL continuam pendentes.
+
+
+## TASK-NET-10 — Execução Red
+
+Sessão **S-20261211-D23**. David autorizou a execução após D21 e pediu a revisão das hipóteses M20 do PR #99. Base `375d530`, branch `test/net-plans`, com as alterações D21 preservadas. O cenário D testa o mapeamento HTTP do próprio Core conforme AC-06. L chama diretamente a leitura DIS integrada. A integração HTTP/web de `effectiveFor` e `expectedAt` continua em NET-14/20. H usa apenas a operação interna de NET-18, sem exigir a fronteira VAL de NET-22.
+
+### Ambiente e resultados
+
+Em cada execução, `initdb.exe` e `pg_ctl.exe` criaram uma instância PostgreSQL descartável numa porta livre, com escuta em `127.0.0.1`. O `psql.exe` confirmou `net10_disposable|17.2|127.0.0.1`. `TEST_DATABASE_URL` apontou à base descartável só no processo de execução. O auxiliar criou e removeu um esquema por cenário. Os servidores foram parados e os diretórios removidos. O daemon Docker estava indisponível e o PostgreSQL nativo permitiu executar toda a prova.
+
+| Execução de `npx.cmd tsx --test backend/core-api/test/integration/network-plans.test.ts` | Resultado observado |
+|---|---|
+| Primeira | Exit 1. 12 executados, 1 aprovado (L), 11 falhados (10 funcionais e 1 defeito da fixture em K), 0 ignorados, 0 cancelados. |
+| Após corrigir K | Exit 1. 12 executados, 2 aprovados (K/L), 10 falhados por `ERR_ASSERTION`, 0 ignorados, 0 cancelados, 0 todo. Duração do runner 11,71 s. |
+
+| Caso | Classificação | Primeira asserção que falhou ou comportamento aprovado na repetição |
+|---|---|---|
+| A · AC-02/03 | Falha funcional esperada | Viagens de U1 em 10/7 devolveram 404 HTML; esperado 200. |
+| B · AC-04/05 | Falha funcional esperada | Detalhe por UUID concreto devolveu 404 HTML; esperado 200. A consulta de Portagem ainda não foi alcançada. |
+| C · AC-06/13/14 | Falha funcional esperada | A data 30/2 na lista por linha devolveu 404 HTML; esperado 400. Os restantes subcasos aguardam a rota. |
+| D · AC-06 | Falha funcional esperada | A vista PostgreSQL para injeção de erros foi criada. A rota ausente devolveu 404 HTML antes de chegar ao SQL; esperado 500. O ramo 503 e `Retry-After` não foi executado. |
+| E · AC-16/17, mapa de referência | Falha funcional confirmada | A primeira materialização criou UUIDs v7 diferentes dos de referência nos três níveis. As restantes asserções de persistência e releitura anteriores à comparação final passaram. |
+| F · AC-16 | Falha funcional esperada | Os pedidos concorrentes ao detalhe e à lista devolveram 404. A primeira asserção de detalhe esperava 200. |
+| G · AC-16/06 | Falha funcional esperada | O detalhe por horário/data devolveu 404 HTML; esperado 500. A rota ainda não chega à inserção com o trigger de rollback. |
+| H · AC-17 | Falha funcional esperada | A primeira lista por linha fora da janela devolveu 404 HTML; esperado 200. A operação interna do mesmo cenário não foi alcançada. |
+| I · AC-17 | Falha funcional esperada | O detalhe histórico por UUID devolveu 404 HTML; esperado 200. |
+| J · AC-18 | Falha funcional esperada | A primeira lista de S1 por serviço devolveu 404 HTML; esperado 200. As verificações HTTP de Lobazes ficaram por alcançar. |
+| K · FD-08, DD-13 DIS | Aprovado após corrigir o teste | Os oito métodos respeitaram o cliente transacional e as asserções de forma, percurso, vigência, limites e leitura sem materialização. Na primeira execução, Portagem devolveu também o horário S1 `s1-DU-0-595` (10002), omitido por erro na expectativa. O JSON do seed confirma a passagem às `24:31:04`. Foi corrigida a lista esperada para exigir ambos os candidatos, em ordem independente do SQL. |
+| L · FD-07/08, DD-13 DIS | Aprovado nas duas execuções | `effectiveFor` respeitou a transação em curso, o percurso, a chave recorrente/data, o limite exclusivo e as asserções de leitura. |
+
+### UUIDs fixos do PR #94
+
+Na repetição, o par 401/2026-07-10 produziu a viagem `01a26675-be26-7133-ac27-cc1454ff4687` em lugar de `01900000-0000-7000-8001-202607100100`. A revisão corrente 1 recebeu `01a26675-be29-76a7-8df8-e5df3b6235de` em lugar de `01900000-0000-7000-8002-202607100100`. As 15 passagens receberam UUIDs gerados em lugar da série `01900000-0000-7000-8003-202607100101` a `01900000-0000-7000-8003-202607100115`. A FK permaneceu ligada à versão contratual 501. Antes da asserção final, passaram a igualdade `id = tripId = trips.id`, as 15 passagens esperadas, a contagem 1/1/15, as releituras pelas duas chaves e a ausência de escritas subsequentes. Os UUIDs gerados diferiram também entre execuções em bases limpas.
+
+A origem é `resolvePlan` em `network-materialization.ts:59–80`, que entrega a primeira escrita a `insertInitialPlan`. As chamadas independentes de `uuidv7()` em `network-materialization.repository.ts:81,90,101` ignoram o mapa fixo. Na fase Green, aplicar o mapa apenas às primeiras criações dos pares contratuais, preservando a precedência do plano existente, o UUID v7 dos restantes pares e a transação existente.
+
+### Revisão das regras M20 e reutilização do leitor
+
+| Regra ou fronteira | Verificação e implicação |
+|---|---|
+| Plano persistido prevalece | Compatível com DD-13 e o contrato de rede. K provou o percurso persistido corrente em data com publicação divergente e a versão publicada em data sem ocorrência. Há seleção duplicada: `versionOn` escolhe primeiro por vigência e depois valida a variante, enquanto `findPublishedSchedule` filtra a variante antes de escolher. Coincidem para revisões válidas do mesmo horário, cuja variante é invariável. Em dados inconsistentes podem divergir. `routesInInterval` volta a representar a regra por segmentos. Na NET-11, reutilizar o leitor e manter uma única regra de seleção de percurso/plano ao compor as consultas HTTP, preservando o caminho transacional de escrita. |
+| Instante de `findTrips` | A data de Lisboa é coerente com DV-11 para uma vigência expressa em data. Contudo, `new Date()` em `network.reader.ts:80` pode escolher outra revisão face ao `now` que DIS captura para a mesma operação, com relógio injetado ou viragem de dia. O contrato de eventos pede a versão em vigor na gravação. O fallback para a primeira versão publicada com vigência futura não consta dessa regra. K prova a etiqueta e a transação, sem validar a fronteira de vigência ou o fallback. A revisão estática identifica a diferença de relógio; alinhar a fonte de tempo sem mudar a assinatura acordada e decidir explicitamente a etiqueta do horário apenas futuro se for necessária. |
+| Intervalos curtos e horas estendidas | `occurrences` recua pelo máximo `day_offset` da **partida**, reaplica a variante à data de serviço e filtra o instante UTC em `[from,to)` com `resolvePassageTime`. K confirmou a partida `24:25:00` à sexta de serviço, `2026-07-10T23:25:00Z` já no sábado civil de Lisboa, além dos limites inclusivo/exclusivo. Para a futura coleção de passagens HTTP, considerar o desvio de cada passagem na paragem e os limites entre meias-noites de Lisboa, como exige o contrato. |
+| Intervalos longos ou abertos | `routesInInterval` usa as datas civis tocadas pelo intervalo e exclui a data final quando `to` é meia-noite de Lisboa. K passou a seleção finita/aberta, a deduplicação e a precedência no caso testado. Por inspeção, não recua a data inicial para partidas estendidas nem valida a hora de partida nas datas de fronteira. Pode omitir um percurso que só parte dentro do intervalo vindo do serviço anterior, ou incluir um percurso cujo serviço nessa data parte antes de `from`. A semântica adicional da salvaguarda continua condicionada por OQ-9/DD-14. Não se alterou o leitor nesta sessão. |
+| Leitura exclusiva | Oito métodos inspecionados, apenas `SELECT` via cliente fornecido e cálculo em memória. K completou as chamadas com triggers de rejeição nas tabelas NET e verificou a ausência de tentativas, inclusive nas tabelas concretas. `effectiveFor` passou a prova análoga em L. |
+
+O calendário existente já expõe `getLisbonCivilDate`, `addCivilDays`, `getCivilDayBounds` e `resolvePassageTime`. O leitor reutiliza a conversão de passagens e a variante. As funções locais de data/adição em `network.reader.ts` duplicam os dois primeiros auxiliares; reutilizá-los na NET-11 mantém a mesma semântica civil. A correção mínima de Green inclui montar as quatro rotas, validar parâmetros e mapear Problem Details, ligar a seleção/materialização/previsão existentes e corrigir a geração dos identificadores fixos.
+
+Nenhuma falha da suite foi de infraestrutura. OQ-9, OQ-11 e OQ-12 permanecem pendentes e não correspondem a testes ignorados nesta execução. `npm.cmd run lint`, `npm.cmd run typecheck --workspace backend/core-api` e `git diff --check` passaram.
+
+
+## TASK-NET-11 — Consultas Green
+
+Sessão **S-20261211-D24**, branch `test/net-plans`, base `375d530`. Preservadas as evidências D21/D23. A comparação com `origin/main` em `66a5016` identificou 13 commits adicionais de contratos VAL, convenções e CI. As operações NET do OpenAPI e a implementação de base da rede não foram alteradas nesse intervalo. A branch de trabalho manteve a base de D23.
+
+### Implementação e rastreabilidade
+
+- **AC-02–06/13/14.** Quatro rotas públicas montadas no Core, com validação UUID v7 RFC e data real, resultados vazios e Problem Details. O mapeamento partilhado devolve `500 internal-error` e `503 service-unavailable` com `Retry-After`. A prova D atingiu ambos os ramos, usando falhas PostgreSQL injetadas no esquema isolado.
+- **AC-16/17.** As coleções descobrem chaves candidatas e reutilizam a resolução da NET-18. Esta mantém o plano persistido corrente, a revisão exata e a transação do ADR-0015. A elegibilidade das passagens é verificada no plano aplicável, incluindo antes de escrever uma primeira ocorrência. Fora da janela os IDs concretos são nulos e as previsões não escrevem.
+- **AC-18.** As passagens usam os limites UTC do dia civil de Lisboa, descobrem candidatas pelo desvio de cada passagem e conservam a data de serviço. Os pares são deduplicados antes de resolver e as passagens são ordenadas por instante. A primeira execução Green revelou um erro na expectativa D21 do caso J. O seed tem vigência desde 9/7, quinta-feira, e contém duas passagens desse serviço que são civis em 10/7. A asserção de vazio foi substituída pela verificação exata das duas previsões, respetivos horários, instantes, posição, data civil e IDs nulos. O caso misto original de sábado mantém-se.
+- **Mapa de referência.** O primeiro INSERT reconhece apenas os pares contratuais de 10/7 (401–406) e 11/7 (407–412). Reserva os IDs 8001, 8002 e 8003 da viagem, revisão inicial e passagens por posição. A criação dos demais pares continua com UUID v7. A releitura de ocorrências existentes mantém os IDs persistidos. E comprovou a primeira materialização de referência, com a FK 501, as 15 passagens, a releitura e a ausência de duplicados.
+- **Vista efetiva base.** Os detalhes devolvem `effectiveView` conforme o schema aprovado, com `scheduled`, `delayMinutes: null`, `notServedStopIds: []` e `applied: []`. Os testes de detalhe passaram a exigir explicitamente este objeto. A ligação funcional a `effectiveFor`, as horas `expectedAt` e a integração web ficam para NET-14/20.
+
+### NetworkReader e M20
+
+O leitor do PR #99 continua a fornecer as oito leituras DIS, com as assinaturas existentes e queries no cliente recebido. A consulta HTTP reutiliza as suas leituras de linha/paragem e a materialização existente para resolver planos, evitando uma segunda seleção aplicável no serviço HTTP. Mantém-se a prioridade DD-13. A diferença de ordem do filtro de variante só diverge em dados que violem a variante invariável de um horário. O leitor e a materialização reutilizam agora os mesmos auxiliares de calendário civil de Lisboa. K/L e a regressão DIS passaram, incluindo a prova da partida estendida e de ausência de escritas.
+
+Revisto o relógio de `findTrips`: o leitor recebe o cliente da transação, mas o instante capturado por DIS não faz parte da assinatura. A chamada usa ainda o relógio do sistema. O comportamento da primeira versão com vigência futura mantém a questão registada em D23 até decisão que o justifique. Os intervalos longos e abertos mantêm a semântica integrada, condicionada por OQ-9. OQ-11 continua a condicionar a prova persistida da inversão de março e OQ-12 a integração VAL.
+
+### Comandos e resultados observados
+
+Ambiente Windows, Node 24, PostgreSQL nativo 17.2 descartável. `psql` confirmou `net11_disposable|17.2|127.0.0.1` nos dois clusters. A base foi usada apenas durante a prova e os clusters foram parados e removidos no fim.
+
+| Verificação | Resultado |
+|---|---|
+| Red D23, `npx.cmd tsx --test backend/core-api/test/integration/network-plans.test.ts` | 12 casos, 2 aprovações, 10 falhas funcionais, 0 ignorados, exit 1. |
+| Primeira Green, mesmo comando | 11 aprovações, 1 defeito da expectativa em J, 0 ignorados, exit 1. |
+| Green final, mesmo comando | 12 aprovações, 0 falhas, 0 ignorados, exit 0. |
+| `npx.cmd tsx --conditions=development --test` com `backend/core-api/test/integration/network-*.test.ts`, `core-api-network.test.ts`, `seed-network.integration.test.ts`, `network-calendar.test.ts`, `disruptions.*.test.ts` e `effective-view.test.ts` nos respetivos diretórios | 141 casos, 140 aprovações, 0 falhas, 1 ignorado por OQ-11, exit 0. |
+| `npm.cmd test` | Exit 1. Core: 243 casos, 236 aprovações, 1 falha AC-39, 5 ignorados e 1 todo. VAL: 7/7. Notifications: 62 casos, 33 aprovações e 29 ignorados. Os testes dependentes de AMQP foram ignorados por ausência de `TEST_AMQP_URL`. |
+| Baseline `375d530` extraída em diretório descartável. `node <tsx-cli> --conditions=development --test --test-name-pattern 'SIGTERM while the relay\|reject a bad service token' backend/core-api/src/index.test.ts backend/core-api/src/observability.acceptance.test.ts` | Exit 1. Reproduziu a mesma falha AC-39 (`null !== 0` após SIGTERM) e o mesmo todo VAL-05/OBS-05 (`404 !== 401`). Os dois já ocorriam sem as alterações NET-11. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build`, `git diff --check` | Exit 0 em cada comando. |
+
+As quatro operações estão disponíveis para o frontend local através do prefixo público `/api/v1`. A implementação frontend, os ensaios de entrega e a integração por PR continuam pendentes.
+
+
+### Revalidação após sincronização — S-20261211-D25
+
+Branch `test/net-plans` sincronizada com `origin/main` em `66a5016`. O merge preservou as entradas do CSV de ambos os ramos. A revisão do diff confirmou as quatro operações do OpenAPI, a resolução de planos existente, o `NetworkReader` do PR #99 e os 12 pares de referência segundo o contrato. As expectativas corrigidas de Portagem e Lobazes mantêm a prova de passagem e de calendário.
+
+- `npx.cmd tsx --test backend/core-api/test/integration/network-plans.test.ts` em PostgreSQL 17.2 descartável. 12 aprovados, 0 falhas, 0 ignorados, exit 0.
+- Regressão NET/DIS com a mesma seleção de D24. 140 aprovados, 0 falhas, 1 ignorado por OQ-11, exit 0. O cluster foi encerrado e removido.
+- `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check origin/main...HEAD` terminaram com exit 0.
+
+A suite global da D24 e a reprodução da falha AC-39 no commit base mantêm o registo acima. A D25 repetiu a suite dirigida e a regressão NET/DIS. O estado local das tarefas mantém-se sujeito à revisão e à integração do PR.
+
+### Seguimento da revisão do PR #104 — S-20261211-D26
+
+David Gregório aprovou explicitamente nesta sessão a alteração da asserção de Lobazes no cenário J, que passou a exigir as duas previsões provenientes do serviço de quinta-feira. **A aprovação humana foi posterior à execução Green da D24.** O registo histórico de D24 mantém a cronologia original.
+
+A revisão aprovada do Miguel ([PR #104, sessão M25](https://github.com/BrunoX1201/MetroIsJustABus/pull/104#pullrequestreview-6305082381)) identificou transações desnecessárias para candidatos de variantes inaplicáveis. A parte publicada da consulta passa a filtrar pela variante semanal DV-11 de `civilDate - day_offset`. O ramo dos planos concretos mantém a seleção pela passagem UTC. O `UNION` mantém a deduplicação por horário/data e a escolha do plano aplicável continua na resolução NET.
+
+O caso M exige apenas os pares aplicáveis. Cobre Lobazes no sábado civil com serviços de sexta e sábado, Portagem ao domingo com exclusão de variantes de dia útil e sábado, e o feriado de 8/12 com variante de dia útil e desvio de um dia. Antes da alteração, `npx.cmd tsx --test --test-name-pattern 'NET-10 M:' backend/core-api/test/integration/network-plans.test.ts` falhou por asserção, com cinco candidatos indevidos em Portagem ao domingo. Após a alteração, `npx.cmd tsx --test backend/core-api/test/integration/network-plans.test.ts` passou com 13 aprovações, 0 falhas e 0 ignorados. A regressão NET/DIS com a mesma seleção de D24 passou com 141 aprovações, 0 falhas e um ignorado por OQ-11. Os clusters descartáveis foram encerrados e removidos. `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check` terminaram com exit 0.
+
+#### Medição local em Portagem
+
+O mesmo pedido `GET /v1/stops/01900000-0000-7000-8000-000000000433/passages?date=2026-12-10` foi executado seis vezes sequenciais por versão, em Windows com PostgreSQL 17.2 em loopback, esquema novo, seed operacional completo e relógio do Core fixo em `2026-12-11T12:00:00Z`. O primeiro pedido materializou os planos e os cinco seguintes leram o estado resultante. A instrumentação temporária contou as chamadas a `pg.Client.prototype.query`, incluindo transações, e mediu com `performance.now()` do envio HTTP até à leitura do JSON. As duas séries devolveram 304 passagens e a mesma impressão digital SHA-256 após excluir os IDs concretos gerados independentemente em cada esquema.
+
+| Pedido | Queries antes | Queries depois | Latência antes | Latência depois |
+|---|---:|---:|---:|---:|
+| Primeiro | 5 744 | 3 042 | 999 ms | 782 ms |
+| Cinco seguintes, mediana | 3 008 | 306 | 372 ms | 131 ms |
+
+As cinco latências seguintes foram 374, 405, 372, 361 e 328 ms antes, e 137, 133, 131, 125 e 126 ms depois. São tempos locais observados. A comparação reproduz o cenário do Miguel com instrumentação e ambiente próprios, sem impor um objetivo de latência.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
