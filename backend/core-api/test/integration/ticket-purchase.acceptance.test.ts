@@ -1,7 +1,7 @@
 /**
  * Acceptance tests of `ticket-purchase` (TASK-TP-05): one test per AC of
- * `.ai/sdd/specs/ticket-purchase/requirements.md` §7 (AC-01 to AC-10 and AC-13 to AC-16), through
- * the HTTP API with a real PostgreSQL. AC-11 and AC-12 belong to TASK-TP-12 and TASK-TP-11.
+ * `.ai/sdd/specs/ticket-purchase/requirements.md` §7 (AC-01 to AC-16), through the HTTP API with a
+ * real PostgreSQL. AC-11 is from TASK-TP-12 and AC-12 from TASK-TP-11.
  *
  * Paths are the ones the core-api mounts (`/v1/...`); the browser reaches them under `/api`.
  */
@@ -10,6 +10,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
 import { configureAuth } from '@metro/shared/auth';
+import { createPool } from '../../src/infra/db.js';
 import { signTestToken } from '../support/auth.js';
 import { createTestDatabase, type TestDatabase } from '../support/database.js';
 
@@ -31,6 +32,7 @@ const P2 = '01938a70-0000-7000-8000-0000000000a2';
 const K1 = 'purchase-k1';
 const K2 = 'purchase-k2';
 const K3 = 'purchase-k3';
+const K4 = 'purchase-k4';
 const K5 = 'purchase-k5';
 
 let db: TestDatabase;
@@ -80,13 +82,17 @@ interface ApiResponse {
   body: any;
 }
 
-async function call(method: string, path: string, options: { token?: string; key?: string; body?: unknown } = {}): Promise<ApiResponse> {
+async function call(
+  method: string,
+  path: string,
+  options: { token?: string; key?: string; body?: unknown; url?: string } = {},
+): Promise<ApiResponse> {
   const headers: Record<string, string> = {};
   if (options.token) headers.authorization = `Bearer ${options.token}`;
   if (options.key !== undefined) headers['idempotency-key'] = options.key;
   if (options.body !== undefined) headers['content-type'] = 'application/json';
 
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetch(`${options.url ?? baseUrl}${path}`, {
     method,
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -148,6 +154,8 @@ const pendingUntil: Record<string, string | undefined> = {
   'AC-08': undefined, // green in TASK-TP-06
   'AC-09': undefined, // green in TASK-TP-08
   'AC-10': undefined, // green in TASK-TP-09
+  'AC-11': undefined, // TASK-TP-12: passed on its first run (snapshot already in TASK-TP-08)
+  'AC-12': undefined, // TASK-TP-11: passed on its first run (503 mapping already in TASK-TP-08/ACC-07)
   'AC-13': undefined, // green in TASK-TP-08
   'AC-14': undefined, // green in TASK-TP-08
   'AC-15': undefined, // green in TASK-TP-06
@@ -282,6 +290,58 @@ test("should hide P1's tickets from P2 when P2 lists the wallet or asks for P1's
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.items, []);
   assertProblem(detail, 404, "P2 asking for P1's ticket");
+});
+
+test('should keep version 1 and 200 cents on the bought ticket and charge 250 with version 2 after T_single changes (AC-11)', options('AC-11'), async () => {
+  const bought = await purchase(P1, K1);
+  assert.equal(bought.status, 201);
+  try {
+    // Catalogue management is out of scope: the AC changes the type directly in the database.
+    await db.pool.query('UPDATE ticket_types SET version = 2, price_cents = 250 WHERE id = $1', [T_SINGLE]);
+
+    const detail = await call('GET', `/v1/me/tickets/${bought.body.ticket.id}`, { token: await tokenFor(P1) });
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.ticketTypeVersion, 1);
+    assert.equal(detail.body.pricePaidCents, 200);
+
+    const second = await purchase(P1, K2);
+    assert.equal(second.status, 201);
+    assert.equal(second.body?.ticket?.ticketTypeVersion, 2);
+    assert.equal(second.body?.ticket?.pricePaidCents, 250);
+  } finally {
+    // reset() does not restore the seed's price and version; the other tests expect them.
+    await db.pool.query('UPDATE ticket_types SET version = 1, price_cents = 200 WHERE id = $1', [T_SINGLE]);
+  }
+});
+
+test('should answer 503 with Retry-After while the database is unreachable and then complete the purchase with K4 once (AC-12)', options('AC-12'), async () => {
+  // The database "down": the same app over a pool that points to a closed port (tasks.md, TASK-TP-11).
+  const { createApp } = await import('../../src/app.js');
+  const deadPool = createPool({ connectionString: 'postgres://metro_core:metro_core_dev@127.0.0.1:1/metro_core' });
+  const down = createApp({ pool: deadPool }).listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => down.once('listening', resolve));
+  const address = down.address();
+  if (!address || typeof address === 'string') throw new Error('Invalid test address');
+  const body = { ticketTypeId: T_SINGLE };
+  try {
+    const started = performance.now();
+    const failed = await call('POST', '/v1/ticket-purchases', { token: await tokenFor(P1), key: K4, body, url: `http://127.0.0.1:${address.port}` });
+    const elapsedMs = performance.now() - started;
+
+    assertProblem(failed, 503, 'database unreachable');
+    assert.ok(Number(failed.headers.get('retry-after')) >= 1, 'Retry-After');
+    assert.ok(elapsedMs < 5_000, `the failed request took ${Math.round(elapsedMs)} ms (limit 5000 ms)`);
+  } finally {
+    await new Promise<void>((resolve) => down.close(() => resolve()));
+    await deadPool.end();
+  }
+
+  // The database is back: the app on the live pool.
+  const retried = await purchase(P1, K4);
+
+  assert.equal(retried.status, 201);
+  assert.equal(retried.headers.get('idempotency-replayed'), null);
+  assert.equal(await countTickets(P1), 1);
 });
 
 test('should issue one ticket to each passenger when P1 and P2 use the same key K5 (AC-13)', options('AC-13'), async () => {
