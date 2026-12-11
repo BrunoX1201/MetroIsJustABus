@@ -99,25 +99,25 @@ export function ValidatorPage() {
       <p>Validação simulada numa viagem concreta. Apenas viagens já materializadas podem ser selecionadas.</p></div></div>
     <form className="panel disruption-form" aria-label="Validar bilhete" onSubmit={submit}>
       <label>Linha
-        <select value={lineId} onChange={(event) => { changed(); setLineId(event.target.value); }} required>
+        <select value={lineId} disabled={busy} onChange={(event) => { changed(); setLineId(event.target.value); }} required>
           {lines.length === 0 && <option value="">Sem linhas disponíveis</option>}
           {lines.map((line) => <option value={line.id} key={line.id}>{line.code} — {line.name}</option>)}
         </select>
       </label>
       <label>Data
-        <input type="date" value={day} onChange={(event) => { changed(); setDay(event.target.value); }} required />
+        <input type="date" value={day} disabled={busy} onChange={(event) => { changed(); setDay(event.target.value); }} required />
       </label>
       <label>Viagem materializada
-        <select value={tripId} onChange={(event) => { changed(); setTripId(event.target.value); }} required>
+        <select value={tripId} disabled={busy} onChange={(event) => { changed(); setTripId(event.target.value); }} required>
           {trips.length === 0 && <option value="">Sem viagens materializadas nesta data</option>}
           {trips.map((trip) => <option value={trip.tripId} key={trip.tripId}>{lisbonTime(trip.departureAt)} — {trip.finalDestination}</option>)}
         </select>
       </label>
       <label>Identificador do bilhete
-        <input value={ticketId} onChange={(event) => { changed(); setTicketId(event.target.value); }} placeholder="UUID do bilhete" required />
+        <input value={ticketId} disabled={busy} onChange={(event) => { changed(); setTicketId(event.target.value); }} placeholder="UUID do bilhete" required />
       </label>
       <label>Identificador do validador
-        <input value={validatorId} onChange={(event) => { changed(); setValidatorId(event.target.value); }} maxLength={64} required />
+        <input value={validatorId} disabled={busy} onChange={(event) => { changed(); setValidatorId(event.target.value); }} maxLength={64} required />
       </label>
       <button className="primary-button" type="submit" disabled={busy || !tripId || !ticketId.trim() || !validatorId.trim()}>
         {busy ? 'A validar…' : 'Validar bilhete'}
