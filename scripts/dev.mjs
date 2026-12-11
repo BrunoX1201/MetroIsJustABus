@@ -19,6 +19,7 @@ const notificationsDatabaseUrl =
 const workspaceEnv = {
   'backend/core-api': {
     DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core',
+    RABBITMQ_URL: process.env.RABBITMQ_URL ?? 'amqp://metro:metro_dev@127.0.0.1:5672',
   },
   'backend/notification-service': {
     DATABASE_URL: notificationsDatabaseUrl,

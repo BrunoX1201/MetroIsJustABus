@@ -155,8 +155,8 @@ Fontes: [revisão do PR #46](https://github.com/BrunoX1201/MetroIsJustABus/pull/
 | #41, agregado recorrente | Design §4 e AC-21 distinguem o horário de `affected.tripIds` do efeito em cada ocorrência. | Aplicado. David aceitou as assinaturas no Step 5. |
 | R-08, trace e filtragem | REQ-NET-10, AC-19 e NET-21/19 seguem o contrato OBS e o ADR-0011 integrado em #55. Correlacionam cabeçalho, logs JSON e Problem Details. | Fronteira confirmada pelo Gonçalo. Entrega futura da instrumentação. |
 | R-08, métricas e falhas | AC-09 e NET-15/16 tratam isoladamente paragem de notificações e RabbitMQ. NET-16 liga métricas, latência e diagnóstico a OBS-06/08. #58 entrega testes pendentes. | Divisão documentada, prova integrada futura. |
-| R-10, fundação e autenticação | NET-02/03 reutilizam #42–#44. NET-09 depende de ACC-04 e segue ADR-0012. A asserção de três tabelas no teste TP ainda precisa de alinhamento antes de NET-07. | Corrigido na spec. Dependências de implementação. |
-| OQ-8, revisão global | R-06 e decisões de integração remanescentes estão explicitadas nesta secção. | Aprovação PL6 pendente. |
+| R-10, fundação e autenticação | NET-02/03 reutilizam #42–#44. NET-09 depende de ACC-04, entregue no #59. O teste TP restringe a contagem a tabelas `ticket*`. | Atualizado à main consultada. |
+| OQ-8, revisão global | Parecer de Gonçalo registado. | Aprovação posterior de Bruno registada na secção 7. |
 
 ### Estado dos findings e decisões para revisão
 
@@ -165,18 +165,39 @@ Fontes: [revisão do PR #46](https://github.com/BrunoX1201/MetroIsJustABus/pull/
 | R-01, R-02, FD-04/07/08 | DD-13, oito assinaturas e forma HTTP do detalhe confirmadas. | David e Miguel acordam a salvaguarda de vigência proposta e, mais tarde, as listas Should. |
 | R-03/04 e DD-02 | Divisão confirmada e grafo separa o plano base da integração. | Revisão global NET-01. |
 | R-05 e FD-05 | Mapeamento de 400/404/500/503, prefixo, Retry-After e igualdade de IDs verificáveis. | A prova do trace em AC-19 segue a integração OBS e o formato comum ADR-0012. |
-| R-06 e FD-02/DD-04 | DV-11 mantém-se. Em 29/03/2026, `01:50` inexistente gera `01:50Z`, antes de se ler a passagem seguinte `02:10` local, que gera `01:10Z`. | Equipa decide OQ-11. Aceitar os instantes na ordem de posição preserva as duas conversões mas afeta ordenação e análise de efeitos. Impedir a publicação afetada exige tratar seed e planos existentes. Ajustar conversão exige rever DV-11. Recomenda-se avaliar a rejeição explícita com diagnóstico e tratamento do serviço do dia. Nenhuma destas opções altera nesta PL6 as horas ou a ordem das paragens. |
+| R-06 e FD-02/DD-04 | DV-11 permanece vigente. Bruno propõe manter ordem por posição e aceitar a inversão conhecida no subcaso de março. | OQ-11 mantém-se aberta na ausência de confirmação posterior. |
 | R-07 e FD-01/03/06 | Catálogo, limites, retenção e prova de repetição e concorrência preservados. | Gonçalo coordena a futura prova do ambiente de entrega. |
 | R-08 e DD-07 | ADR-0011/0012 integrados e tarefas locais e de stack explícitas. | Infraestrutura OBS e ACC aplicável e revisão NET-01. |
 | R-09 e DD-03 | Preservadas unicidade de origem e ambas as ordens da corrida. | Miguel e João confirmam com David os critérios do duplo corte; AC-20 integrado. |
 | R-10 e DD-01/05/06 | Fundação integrada reutilizada. Validação e autoria de tarefas especificadas. | Bruno e Gonçalo coordenam ciclo de vida do pool, configuração dev/CI e compatibilidade da asserção de migração TP. |
 | VAL, OQ-12 | [João confirmou no #45](https://github.com/BrunoX1201/MetroIsJustABus/pull/45#issuecomment-7597183205) a seleção pela consulta pública e a verificação de `trips.id` com o cliente NET na transação Core em curso. A resolução interna continua no AC-22 local. | David e João definem a assinatura exata. VAL-03 depende de NET-07, VAL-04 das fixtures concretas e VAL-11 de NET-09/11. Coordenação integrada NET-22. |
-| OQ-8 | Pareceres de Miguel e Gonçalo incorporados. | Designar revisor, confirmar FD/DD, requisitos, tarefas e OpenAPI antes da implementação. |
+| OQ-8 | Aprovada pelo Bruno no PR #46. | Fechada em TASK-NET-01, secção 7. |
 
 ### Confirmação humana NET/DIS — Step 5
 
 David Gregório, responsável NET, confirmou a DD-13 e as oito assinaturas de DIS §4.3. A decisão inclui `findTrips()` sem `stopIds`, `occurrences()` com `stopIds` do plano aplicável, `routesInInterval()` e `tripsServingStop()` como gerador de candidatos sujeitos ao filtro DD-13. Confirmou a divisão de responsabilidades e a mesma representação da vista efetiva nos dois detalhes HTTP, em acordo com Miguel. FD-08 regista a decisão e NET-10/11/14/20 seguem as assinaturas aceites.
 
-A salvaguarda de vigência em intervalos longos/abertos continua em OQ-9 como subcaso de integração. Efeitos nas listas continuam Should. A aprovação independente da PL6 continua em OQ-8.
+A salvaguarda de vigência em intervalos longos/abertos continua em OQ-9 como subcaso de integração. Efeitos nas listas continuam Should. O estado final de OQ-8 consta da secção de aprovação abaixo.
 
 A sequência de integração da equipa é #45 → #46, com atualização da branch antes do merge final, CI verde, aprovação independente do autor do último push e merge commit. Concluir um merge de cada vez.
+
+## 7. TASK-NET-01 — Aprovação humana da PL6
+
+**OQ-8 fechada.** Bruno Sampaio foi o revisor humano e aprovou formalmente o PR #46 sobre `56ad4b2`. Confirmou FD-01 a FD-08, DD-01 a DD-07, o OpenAPI, as oito interfaces NET/DIS e DD-13 DIS. Confirmou também a reutilização da fundação TP-03 (#42), ADR-0012 para `createRouter()`, `publicRoute()` e `sendProblem` com prefixo `/api`, e a dependência NET-09 → ACC-04. O PR #46 foi integrado na main. [Revisão original](https://github.com/BrunoX1201/MetroIsJustABus/pull/46#pullrequestreview-6287409548)
+
+| Follow-up | Estado |
+|---|---|
+| Descrições OpenAPI de erros NET | Traduzidas para inglês. Schemas, interfaces, exemplos e códigos de domínio preservados. |
+| Validação OpenAPI | Verificação documental em `validation.md`. A aprovação PL6 não certifica a implementação ou os AC. |
+| OQ-11/R-06 | Bruno propôs seguir DV-11 literalmente: avançar uma hora nas horas locais inexistentes e manter a ordem por posição. No cenário de 29/03/2026 ficam `01:50Z` e `01:10Z` nas posições originais. A main e a discussão do #46 consultadas não registam decisão posterior. A proposta continua pendente e só condiciona o subcaso de inversão. |
+
+### Dependências verificadas na main `6b4350f`
+
+| PR | Estado e efeito |
+|---|---|
+| #46 | Integrado. PL6 NET e OpenAPI. A implementação do domínio NET continua pendente. |
+| #59, #60, #63 | Integrados. ACC-04, Problem Details, contas, auditoria, `audit.record` e autenticação real do Core. |
+| #62 | Integrado. ADR-0009, ADR-0013 e ADR-0007 aceites. |
+| #68, #69 | Integrados. Biblioteca de eventos e serviço de notificações disponíveis na main. A prova de isolamento e a integração com DIS seguem as suas tarefas. |
+| #70, #72 | Integrados. Migrações separadas em contentores/deployments e frontend com autenticação e bilhética real. |
+| #64, #67 | Abertos. OBS-04 (trace/logs) e OBS-06 (métricas/readiness) continuam dependências das verificações integradas. |
