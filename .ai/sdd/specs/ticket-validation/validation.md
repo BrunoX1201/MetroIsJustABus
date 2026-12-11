@@ -116,3 +116,8 @@ Os artefactos do PL6 (`requirements.md`, `design.md`, `review.md` e os esquemas 
 ### TASK-VAL-08 — falha e recuperação NFR-2 (PR #117)
 
 Ativadas, sem alterar as asserções, as provas AC-10 (uma tentativa; `503` com `Retry-After` até 3,5 s e recuperação sem reinício) e AC-11 (commit no Core seguido de perda de resposta e repetição idempotente). O teste imprime o tempo observado do AC-10 na saída do `node:test`. **Após o merge desta preparação, é obrigatório recolher o run do CI com PostgreSQL real, o número de testes passados e o valor observado em ms.** Sem essa saída, não se afirma conclusão da demonstração NFR-2 em ambiente real.
+
+### Evidência de CI adicional — VAL-08 e VAL-09 (11/12/2026)
+
+- **VAL-08 / AC-10:** no [`source-checks` run 48885453477](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48885453477), execução do teste HTTP do `validation-service` com PostgreSQL de CI e *double* HTTP do Core: `VAL-08 AC-10 observed 503 latency: 3011.1 ms`, dentro do limite **≤ 3500 ms**. O teste confirmou `Retry-After`, uma só tentativa e recuperação sem reinício. **AC-11** no mesmo run passou (`200 Idempotency-Replayed` após perda de resposta do Core). Esta prova não é uma medição da VM de produção.
+- **VAL-09 / AC-18:** [`source-checks` run 48886438907](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48886438907) concluído com sucesso após ativar o contrato HTTP público, com schemas OpenAPI/Ajv2020 e base de dados de teste. A prova de ambiente de produção permanece distinta.
