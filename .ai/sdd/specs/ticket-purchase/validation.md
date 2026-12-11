@@ -6,7 +6,7 @@
 ## Âmbito e rastreabilidade
 
 Cenário(s) completo(s) selecionado(s): o alvo mínimo de `tasks.md`, **AC-02, AC-03 e AC-06** com PostgreSQL real. A API emite um bilhete, mostra-o na carteira e devolve o mesmo resultado no retry; dois pedidos simultâneos com a mesma chave emitem um só bilhete.
-Tarefas concluídas: TASK-TP-01 a TASK-TP-09 e TASK-TP-16 (PR #66 com merge); TASK-TP-10, TP-11, TP-12 e TP-15 na sessão `S-20261211-23` (por integrar). Trabalho por fazer: TASK-TP-13 (outra sessão) e TASK-TP-14 (frontend, depende da ACC-13).
+Tarefas concluídas: TASK-TP-01 a TASK-TP-09 e TASK-TP-16 (PR #66 com merge); TASK-TP-13 (PR #70); TASK-TP-10, TP-11, TP-12 e TP-15 (PR #71); TASK-TP-14 (frontend, PR #72). Sem tarefas por fazer.
 
 | Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
 |---|---|---|---|---|
@@ -240,6 +240,22 @@ Worktree `claude/tests-evidence-17921d`, em `origin/main` `91724f0` (merge do PR
 
 - **#70, `migrate.test.ts`:** o teste fixava `ids.length === 2`, e a próxima migração do Core (por exemplo, a TASK-DIS-05) partia-o sem haver erro. A asserção passa a comparar com o número de ficheiros em `MIGRATIONS_DIR`, e mantém-se a verificação de que nenhuma migração foi aplicada duas vezes. Mudança de teste sugerida pelo revisor e aprovada pelo Bruno (princípio 20). Não reforça nem enfraquece o que se verifica hoje: com 2 ficheiros, o valor esperado continua a ser 2.
 - **#71, AC-12:** uma porta fechada é recusada logo (`ECONNREFUSED`, 47 ms), por isso o teste não passa pelo *timeout* de ligação de 2 s. **Limitação:** o caso de uma base que não responde (pacotes perdidos) não tem teste. O AC-12 não o pede.
+### TASK-TP-14 — vista "Bilhetes" com a API (sessão `S-20261211-22`, a partir de `main` `91724f0`)
+
+Ficheiros: `frontend/src/tickets/{ticketsApi.ts,TicketsView.tsx}`; o `ticketOptions` de `demoData.ts` e a carteira local saíram de `App.tsx`. Depende da TASK-ACC-13 (mesma sessão). Catálogo público de `/api/v1/ticket-types`; compra em `POST /api/v1/ticket-purchases` com `Idempotency-Key` de 32 caracteres hexadecimais de `crypto.getRandomValues` (cumpre o padrão da FD-08; `crypto.randomUUID` não existe fora de contextos seguros, como HTTP num IP); carteira de `/api/v1/me/tickets?limit=20` com "Mostrar mais" pelo `nextCursor`.
+
+Regra da intenção de compra (REQ-TP-11): a chave é criada no primeiro clique em "Comprar" de um tipo e guardada enquanto o resultado for desconhecido (falha de rede ou `5xx`); o botão passa a "Tentar de novo ↻" e repete com a mesma chave. Um `201` (novo ou com `Idempotency-Replayed: true`) ou uma recusa `4xx` fecham a intenção; comprar outro tipo começa uma intenção nova.
+
+- **Testes primeiro:** `src/tickets/ticketsApi.test.ts`, 8 casos (FD-08, REQ-TP-11, AC-03, AC-09, AC-12). Vermelho com `ticketsApi.ts` em *stub* (`key: ''`, `purchase` → `retry`): `npx tsx --test --test-reporter=spec "src/**/*.test.ts"` em `frontend/` → `tests 15, pass 6, fail 9` (com os testes da ACC-13); nesta parte, 6 `AssertionError` (padrão da chave, reutilização, chave nova para outro tipo, cabeçalhos e corpo, repetição, `422`); os 2 casos de `retry` já passavam contra o *stub*.
+  Verde: o mesmo comando → `tests 15, pass 15, fail 0`.
+- **Demonstração no browser** (mesmo ambiente da ACC-13: `core-api` em 3101, Vite em 5174, PostgreSQL local migrado):
+  1. Com a conta `acc13-demo@example.test`, a vista Bilhetes mostra os 3 tipos da base (2,00 €, 5,50 €, 30,00 €) e a carteira vazia.
+  2. Resposta perdida simulada: um *wrapper* de `fetch` instalado pelas ferramentas do browser deixa o primeiro `POST /api/v1/ticket-purchases` chegar ao `core-api` e lança `TypeError` à página. Comprar "Viagem simples" → "Não foi possível confirmar a compra. Tenta de novo: o pedido repetido não cria um segundo bilhete." e o botão "Tentar de novo ↻".
+  3. Tentar de novo → "A compra de "Viagem simples" já estava registada. Não foi cobrada de novo."; o *wrapper* registou `bd20140c72d984f8b2cebcd4a8090f0c 201 replayed=null` e `bd20140c72d984f8b2cebcd4a8090f0c 201 replayed=true` (a mesma chave).
+  4. Carteira: um bilhete "Viagem simples", 2,00 €, "Por usar", 0/1 viagens. Na base: `accounts` ⨝ `tickets` → 1 bilhete e 1 linha em `ticket_purchases` para esta conta.
+  5. Depois do `401` e de entrar de novo (ACC-13), a carteira continua com o mesmo bilhete.
+- **Raiz:** ver a TASK-ACC-13 em `accounts-access/validation.md` (lint, typecheck, build e test com código 0; testes de integração do backend *skipped*, sem base de teste).
+- **Não corrido:** o teste E2E com Playwright (continua *Planned*); o fluxo em contentores (Nginx) e no deploy; a compra por uma conta `staff` (`403`, mensagem "Só as contas de passageiro podem comprar bilhetes.", só testada por leitura do código).
 
 ## Uso de IA e decisões humanas
 
@@ -249,6 +265,7 @@ Worktree `claude/tests-evidence-17921d`, em `origin/main` `91724f0` (merge do PR
 - TASK-TP-16, TP-08 e TP-09 (sessão `S-20261210-49`): instrução do Bruno, dada noutra sessão, para fazer as três por esta ordem, com testes primeiro e sem commit. Escolhas do agente a confirmar na revisão: `ticket-not-found` para um `ticketId` que não é UUID; a correção do teste AC-18 (descrita acima); o teste novo da paginação; a linha de log da compra.
 - TASK-TP-13 (sessão `S-20261211-21`): instrução do Bruno, dada noutra sessão, para seguir o padrão do `notification-service` e o ADR-0010, com o pedido do *smoke* a falhar antes da correção, sem commit. Escolhas do agente a confirmar na revisão: migrar também o `notification-service` em produção (o ADR pede um migrador por base); passar `up` à CLI no `dev.mjs` em vez de mudar o *script* `migrate`.
 - TASK-TP-10, TP-11, TP-12 e TP-15 (sessão `S-20261211-23`): instrução do Bruno, dada noutra sessão, para fechar os testes e a evidência por esta ordem, com testes primeiro, sem commit e sem mexer em `compose.yaml`, no *pipeline*, em `scripts/` nem em `frontend/`. Escolhas do agente a confirmar na revisão: a porta fechada em vez de parar o contentor (AC-12); repor a versão e o preço no fim do AC-11 dentro do próprio teste, em vez de mudar o `reset()`; as contraprovas por código partido, porque os testes passaram à primeira.
+- TASK-TP-14 (sessão `S-20261211-22`): instrução do Bruno, dada noutra sessão, para fazer a ACC-13 e depois a TP-14, com testes primeiro e sem commit. Escolhas do agente a confirmar na revisão: a intenção de compra fica só em memória (recarregar a página depois de uma resposta perdida gera uma chave nova; guardá-la em `sessionStorage` seria o passo seguinte); a carteira mostra 20 bilhetes de cada vez; o texto do rótulo do tipo é o `code` em maiúsculas (`SINGLE`, `DAY`, `MONTHLY`), em vez dos rótulos da demonstração.
 - Alterações aos artefactos do PL6: nenhuma.
 
 ## Limitações e reflexão
