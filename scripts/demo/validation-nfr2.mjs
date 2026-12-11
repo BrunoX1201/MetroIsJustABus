@@ -13,8 +13,6 @@ const base = (process.env.VAL_DEMO_BASE_URL ?? 'http://127.0.0.1:8080').replace(
 const parsed = new URL(base);
 assert.ok(['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname), 'VAL-12 only supports a LOCAL container stack');
 assert.equal(parsed.protocol, 'http:', 'VAL-12 only supports local HTTP');
-const core = base + '/api';
-const validation = base + '/api/validation';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const key = () => 'val-demo-' + randomUUID();
 
