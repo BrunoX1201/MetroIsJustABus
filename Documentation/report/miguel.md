@@ -143,14 +143,14 @@ Conferido a 11/12 às 07:20 UTC: `origin/main` em `6b4350f` (merge do PR #72). P
 | Contrato OpenAPI de DIS (TASK-DIS-02) e vista efetiva (TASK-DIS-08) | Incluídos no PR #76 (sem PR próprio) | PR #76; branches `docs/disruptions-openapi`, `feat/disruptions-effective-view` |
 | Tabelas, registo, *outbox* e *relay* de DIS (TASK-DIS-05..07, 09..11) | PR aberto, aprovado pelo Bruno (08:14 UTC); R-21..R-24 aprovados por mim (R-21 e R-24(a) a rever pelo David) | PR #76 (`520cbde`) |
 | Testes AC-27..34, 36, 37 e TASK-DIS-12..19 | Por fazer (em curso noutra sessão a 11/12) | — |
-| Páginas web de notificações (TASK-NOT-12) | PR aberto, aprovado pelo Bruno (08:14 UTC); sem verificação no browser | PR #78 (depende do #75) |
+| Páginas web de notificações (TASK-NOT-12) | PR aberto, aprovado pelo Bruno; sem verificação no browser | PR #78 (depende do #75) |
 | Teste de sistema de NFR-1 (TASK-NOT-13, `scripts/e2e/`) | Não existe | — |
 | Contentores de *worker* e passagem entre cores (ADR-0014) | Por integrar | PR #65 (aberto) |
 | Fecho de OQ-1, OQ-3 e TASK-DIS-03; salvaguarda de vigência (DD-14) | PR aberto, aprovado pelo Bruno; DD-14 a rever pelo David | PR #77 |
 
 Estado dos PRs atualizado às 08:34 UTC (o resto da tabela é das 07:20).
 
-**Limite da demonstração:** sem o módulo de rede em `main`, qualquer registo de perturbação dá `422` (R-21 de DIS), e em produção o *relay* e o consumidor estão desligados (`WORKERS: "off"`) até ao PR #65. Sem `GET /v1/lines` e `/v1/stops` em `main`, a página de alertas também não consegue subscrever linhas. O fluxo perturbação → evento → notificação só se demonstra em dev ou localmente, com dados de teste.
+**Limite da demonstração:** o `core-api` arranca sem leitor de rede (`createApp({ pool })` usa sempre o `networkNotAvailable`), por isso qualquer registo de perturbação dá `422` em todos os ambientes em execução, incluindo dev e `npm run dev` (R-21 de DIS), e em produção o *relay* e o consumidor estão desligados (`WORKERS: "off"`) até ao PR #65. Sem `GET /v1/lines` e `/v1/stops` em `main`, a página de alertas também não consegue subscrever linhas. O fluxo perturbação → evento → notificação só se demonstra nos testes de aceitação (rede em memória, PostgreSQL e RabbitMQ reais), até o módulo de rede implementar o `NetworkReader`.
 
 ---
 
