@@ -485,6 +485,41 @@ A asserção em `network-materialization.test.ts:132` falhou antes do import din
 
 **NET-17 concluída em Red.** AC-16/17/18/22 local permanecem por comprovar em NET-18. OQ-11 e OQ-12 continuam abertas.
 
+## TASK-NET-18 — Materialização Green
+
+David autorizou retomar a tarefa após a aprovação formal do ADR-0015 por Bruno e a integração do PR #92 em `d143d8b`. A execução Red anterior (`124f1d8`, D17) registou 12 asserções falhadas pela ausência do módulo e um caso ignorado por OQ-11. A prova Green correu primeiro com a suite original e a ativação Red. Depois, apenas a seleção dos casos por ambiente foi alterada para seguir a convenção PostgreSQL do Core.
+
+O serviço `network-materialization.ts` fornece `resolvePlan`, `readPersistedPlan` e `requireConcreteOccurrence`. A revisão concreta corrente prevalece por par horário/data ou UUID concreto. Na ausência de ocorrência, a seleção usa a variante semanal e a publicação de maior `effective_from` até à data de serviço. A janela inclusiva usa a data civil de Lisboa calculada uma vez por resolução. As previsões fora da janela são calculadas em memória, com IDs concretos nulos e passagens por posição.
+
+O repositório usa `withTransaction` e fixa `READ COMMITTED` na transação local antes de qualquer consulta dessa transação. `lockNetworkSchedule` usa `pg_advisory_xact_lock(integer, integer)`, com namespace `0x4E455401` e os primeiros quatro bytes do SHA-256 do UUID canónico como `int32` com sinal em big-endian. A releitura é uma instrução separada, com snapshot posterior à aquisição. Se for preciso criar, seleciona a publicação, grava a ocorrência UUID v7, a revisão 1 corrente ligada à versão exata e todas as passagens pelo mesmo cliente. A transação só devolve o resultado após commit. O tratamento de conflito restringe-se ao par `(schedule_id, service_date)` e relê a ocorrência confirmada. O namespace `0x4E455402` fica reservado para STF.
+
+| Caso | Critério | Resultado Green |
+|---|---|---|
+| A1 | AC-16 | Passou nos dois limites inclusivos com revisões e passagens completas. |
+| A2 | AC-16 | Passou para a variante de domingo fora de D0/D1. |
+| B1 | AC-16 | A repetição devolveu o UUID original e manteve o estado. |
+| B2 | AC-16 | Duas sessões de trabalho independentes devolveram o mesmo UUID. O observador confirmou o bloqueio e que a escrita em curso não era visível. Ficaram uma viagem, uma revisão e 15 passagens. |
+| C | AC-16 | O trigger avançou a sequência após uma inserção efetiva e lançou o erro esperado. O observador confirmou o rollback das três tabelas. A nova tentativa persistiu o plano completo. |
+| D1 | AC-17 | Dia útil e sábado fora da janela devolveram previsões completas, sem tentativas de escrita. |
+| D2 | AC-17 | O horário conhecido antes da vigência devolveu ausência de plano, sem escritas. |
+| E | AC-17 | As duas chaves devolveram o UUID, a versão e as passagens persistidas, sem revisão adicional. |
+| F1 | AC-18 | O serviço de sexta manteve a data de serviço e as passagens civis de sábado. |
+| F2 | AC-18 | Passou para pares persistidos, previstos e elegíveis, com os controlos de não escrita e sem duplicados. |
+| G1 | AC-22 local | Uma segunda ligação confirmou o UUID e a ocorrência completa, sem consulta HTTP prévia. |
+| G2 | AC-17/22 local | O sábado com plano aplicável fora da janela devolveu `materialization-window-exceeded`, sem tentativas de escrita. |
+| H | OQ-11 | Ignorado explicitamente até confirmação formal. |
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-materialization.test.ts` com `NET_MATERIALIZATION_RED=1` | Exit 0. 12 sucessos, 1 ignorado por OQ-11, zero falhas ou todos. |
+| `npx.cmd tsx --test` com `CI=true`, sem ativação Red, sobre `backend/core-api/src/modules/network/network-calendar.test.ts` e, em `backend/core-api/test/integration/`, `network-materialization.test.ts`, `network-storage.test.ts`, `seed-network.integration.test.ts`, `network-catalog.test.ts` e `network-catalog-ordering.test.ts` | Exit 0. 53 sucessos: 12 materialização, 26 calendário/persistência/seed, 12 catálogo HTTP e 3 ordenação. Um ignorado por OQ-11, zero falhas ou todos. |
+| Suite de materialização em modo local sem `TEST_DATABASE_URL` e sem `CI` | Exit 0. 13 ignorados, incluindo o caso de OQ-11. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check` | Exit 0 em cada comando. |
+| `npm.cmd test` | Exit 1. 350 casos, 306 sucessos, 42 ignorados (41 dependentes de RabbitMQ e um OQ-11), 1 todo VAL/OBS e 1 falha AC-39 no Windows. |
+| `node.exe <tsx-cli> --conditions=development --test --test-name-pattern SIGTERM backend/core-api/src/index.test.ts` numa cópia descartável da main `d143d8b` | Exit 1. AC-39 reproduziu o mesmo resultado `null !== 0`, anterior à NET-18. |
+
+As provas com BD usaram clusters PostgreSQL 17.2 descartáveis em loopback, eliminados no fim. A execução com `CI=true` foi local. As provas da materialização são locais ao Core. A preservação das posições é exercida nos percursos testados e a prova específica da inversão de março permanece pendente. Os dois ordenamentos da corrida publicação/materialização e a coordenação de identidades importadas pertencem a STF/NET-22. Os fluxos HTTP, a integração VAL na transação do consumidor e a vista efetiva DIS continuam nas respetivas tarefas. OQ-9, OQ-11 e OQ-12 continuam abertas.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
@@ -494,3 +529,5 @@ A sessão `S-20261211-D18` regista a ordenação do catálogo aprovada no seguim
 A sessão `S-20261211-D13` regista a preparação e a aprovação humana da matriz da NET-17.
 
 A sessão `S-20261211-D17` regista a execução Red da NET-17 após integração da NET-07.
+
+A sessão `S-20261211-D19` regista a implementação Green e as provas locais da NET-18.

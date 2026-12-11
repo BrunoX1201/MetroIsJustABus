@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import pg from 'pg';
 import { createTestDatabase, type TestDatabase } from '../support/database.js';
 
-const enabled = process.env.NET_MATERIALIZATION_RED === '1';
-const options = { skip: enabled ? false : 'NET materialization Red requires NET_MATERIALIZATION_RED=1 and NET-07' } as const;
+const connectionString = process.env.TEST_DATABASE_URL;
+const options = { skip: !connectionString && !process.env.CI ? 'Set TEST_DATABASE_URL to run PostgreSQL integration tests' : false } as const;
 const fixedUuid = (suffix: number) => `01900000-0000-7000-8000-${String(suffix).padStart(12, '0')}`;
 const uuidV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const concreteTables = ['trips', 'trip_versions', 'trip_stop_times'] as const;
@@ -235,9 +235,8 @@ function materializationTest(
   testOptions: { skip: string | false } = options,
 ) {
   test(name, { ...testOptions, timeout: 45_000 }, async () => {
-    const url = process.env.TEST_DATABASE_URL;
-    if (!url) throw new Error('NET materialization Red requires TEST_DATABASE_URL for disposable PostgreSQL');
-    const db = await createTestDatabase(url, 'network_materialization');
+    if (!connectionString) throw new Error('TEST_DATABASE_URL is required in CI');
+    const db = await createTestDatabase(connectionString, 'network_materialization');
     try {
       const { rows } = await db.pool.query<{ present: boolean }>(`
         SELECT count(*) = 8 AS present FROM information_schema.tables
