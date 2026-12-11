@@ -4,9 +4,12 @@
  * the test controls (R-13), so the relay keeps the same AMQP URL.
  */
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertTopology, connect, createEvent, EVENTS_EXCHANGE, type EventEnvelope } from '@metro/shared/events';
 import type { Channel, ChannelModel } from 'amqplib';
+import { createApp } from '../../src/app.js';
 import { withTransaction } from '../../src/infra/db.js';
 import { outbox } from '../../src/modules/outbox/outbox.repository.js';
 import { startOutboxRelay, type OutboxRelay } from '../../src/modules/outbox/outbox.relay.js';
@@ -138,4 +141,37 @@ test('should accept a registration while RabbitMQ is down and publish it when it
     assert.ok(received.some((e) => e.eventId === eventId), 'the event was not published after RabbitMQ came back');
     assert.ok(await publishedAt(eventId), 'published_at is not set');
   }, 30_000);
+});
+
+/** GET `path` on a `createApp` built with `workers` (undefined = WORKERS=off), listening on port 0. */
+async function getStatus(workers: OutboxRelay | undefined, path: string): Promise<{ status: number; body: unknown }> {
+  const server = createApp({ pool: h.db.pool, workers }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const { port } = server.address() as AddressInfo;
+    const response = await fetch(`http://127.0.0.1:${port}${path}`);
+    const json = response.headers.get('content-type')?.includes('json');
+    return { status: response.status, body: json ? await response.json() : await response.text() };
+  } finally {
+    server.close();
+  }
+}
+
+test('should answer /worker-health 503 until the relay has a channel and a clean cycle, then 200 (AC-38)', { skip }, async () => {
+  proxy.pause(); // RabbitMQ unreachable while the relay starts
+  const started = relay(proxy.url(amqpUrl!));
+  await pause(300);
+
+  assert.deepEqual(await getStatus(started, '/worker-health'), { status: 503, body: { status: 'not_ready' } });
+  assert.equal(started.isReady(), false);
+  assert.equal((await getStatus(started, '/health')).status, 200);
+
+  proxy.resume();
+  await eventually(async () => assert.equal((await getStatus(started, '/worker-health')).status, 200), 10_000);
+  assert.equal(started.isReady(), true);
+});
+
+test('should answer /worker-health 503 with WORKERS=off while /health answers 200 (AC-38)', { skip }, async () => {
+  assert.deepEqual(await getStatus(undefined, '/worker-health'), { status: 503, body: { status: 'workers_off' } });
+  assert.equal((await getStatus(undefined, '/health')).status, 200);
 });
