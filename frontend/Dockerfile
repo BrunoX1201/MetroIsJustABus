@@ -14,7 +14,7 @@ ARG VITE_COMMIT_SHA=dev
 RUN VITE_COMMIT_SHA="$VITE_COMMIT_SHA" npm run build --workspace frontend
 
 FROM nginx:stable-alpine
-ENV CORE_API_UPSTREAM=core-api:3001 NOTIFICATIONS_UPSTREAM=notification-service:3003
+ENV CORE_API_UPSTREAM=core-api:3001 NOTIFICATIONS_UPSTREAM=notification-service:3003 VALIDATION_UPSTREAM=validation-service:3002
 COPY frontend/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 80

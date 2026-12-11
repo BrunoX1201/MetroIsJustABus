@@ -56,9 +56,11 @@ services:
       CORE_NETWORK_SEED: ${CORE_NETWORK_SEED:-on}
       # Outbox relay (disruptions DD-07); WORKERS defaults to on here (ADR-0014).
       RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
-      # No default (principle 17): copy .env.example to .env, or export them (TASK-ACC-05).
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
-      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+      # Compose must not reject unset dev secrets during interpolation (P-1).
+      # Backend startup checks still require strong distinct secrets (principle 17).
+      # npm run dev generates ephemeral secrets; direct container mode requires explicit values.
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:
@@ -80,21 +82,20 @@ services:
       dockerfile: backend/Dockerfile
       args:
         SERVICE: validation-service
-    # Development stack only: the migrations run before the service starts. Production runs them as
-    # a separate deployment step and never on startup (ADR-0010).
-    command: ["sh", "-c", "node backend/validation-service/dist/migrate-cli.js && exec node backend/validation-service/dist/index.js"]
     environment:
       PORT: 3002
       DATABASE_URL: postgres://metro_validation:metro_validation_dev@postgres:5432/metro_validation
       CORE_API_URL: http://core-api:3001
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
-      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
+      CORE_TIMEOUT_MS: 3000
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}
+      MIGRATE_ON_START: 'true'
     ports:
       - "127.0.0.1:3002:3002"
     depends_on:
-      postgres:
-        condition: service_healthy
       core-api:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
@@ -117,7 +118,7 @@ services:
       PORT: 3003
       DATABASE_URL: postgres://metro_notifications:metro_notifications_dev@postgres:5432/metro_notifications
       RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
     ports:
       - "127.0.0.1:3003:3003"
     depends_on:
@@ -141,6 +142,8 @@ services:
       - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:8080:80"
     depends_on:
       core-api:
+        condition: service_healthy
+      validation-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
