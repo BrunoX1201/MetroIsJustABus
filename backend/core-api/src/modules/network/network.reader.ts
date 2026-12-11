@@ -2,7 +2,7 @@
 // tables of migration 1797000000002_network.sql. Read-only: forecasts are computed, never materialized
 // (network-model.md). Written for R-21 on 2026-12-11; to be reviewed by David (owner of `network`).
 import type { Db, NetworkReader, Occurrence, ScheduleLabel } from '../disruptions/network.js';
-import { getDayVariant, resolvePassageTime } from './network-calendar.js';
+import { addCivilDays, getDayVariant, getLisbonCivilDate, resolvePassageTime } from './network-calendar.js';
 
 interface VersionRow {
   schedule_id: string;
@@ -21,11 +21,6 @@ interface PlanRow {
   stop_ids: string[];
   departure_at: Date;
 }
-
-const lisbonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' });
-/** Civil date in Lisbon (`YYYY-MM-DD`) of an instant. */
-const lisbonDate = (instant: Date) => lisbonDay.format(instant);
-const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /** Published versions of the schedules, oldest vigency first, with their ordered route. */
 async function publishedVersions(db: Db, scheduleIds: readonly string[]): Promise<Map<string, VersionRow[]>> {
@@ -77,7 +72,7 @@ export const networkReader: NetworkReader = {
   },
 
   async findTrips(db, scheduleIds) {
-    const today = lisbonDate(new Date());
+    const today = getLisbonCivilDate(new Date());
     return [...(await publishedVersions(db, scheduleIds)).values()].map((versions) => {
       // Labels of the version in force today; a schedule published only for the future uses its first version.
       const v = versions.filter((row) => row.effective_from <= today).at(-1) ?? versions[0];
@@ -126,11 +121,11 @@ export const networkReader: NetworkReader = {
     const versions = await publishedVersions(db, scheduleIds);
     const maxOffset = Math.max(0, ...[...versions.values()].flat().map((v) => v.first_offset));
     // A service date d departs on d + offset (Lisbon), so earlier dates can still depart inside [from, to).
-    const first = addDays(lisbonDate(from), -maxOffset);
-    const last = lisbonDate(to);
+    const first = addCivilDays(getLisbonCivilDate(from), -maxOffset);
+    const last = getLisbonCivilDate(to);
     const plans = await persistedPlans(db, scheduleIds, first, last);
     const result: Occurrence[] = [];
-    for (let serviceDate = first; serviceDate <= last; serviceDate = addDays(serviceDate, 1)) {
+    for (let serviceDate = first; serviceDate <= last; serviceDate = addCivilDays(serviceDate, 1)) {
       for (const scheduleId of scheduleIds) {
         const plan = plans.get(`${scheduleId}|${serviceDate}`);
         const version = plan ? undefined : versionOn(versions.get(scheduleId) ?? [], serviceDate);
@@ -147,8 +142,8 @@ export const networkReader: NetworkReader = {
 
   async routesInInterval(db, scheduleIds, from, to) {
     // Service dates of [from, to): the Lisbon civil dates the interval touches (DD-14).
-    const first = lisbonDate(from);
-    const last = to ? lisbonDate(new Date(to.getTime() - 1)) : null;
+    const first = getLisbonCivilDate(from);
+    const last = to ? getLisbonCivilDate(new Date(to.getTime() - 1)) : null;
     const versions = await publishedVersions(db, scheduleIds);
     const plans = await persistedPlans(db, scheduleIds, first, last);
     const routes = new Map<string, { scheduleId: string; stopIds: string[] }>();
@@ -159,9 +154,9 @@ export const networkReader: NetworkReader = {
       list.forEach((v, i) => {
         // Vigency segment of the version inside the interval; a version applies to a date of its variant without a persisted plan.
         const next = list[i + 1]?.effective_from;
-        const segmentEnd = [next && addDays(next, -1), last].filter((d): d is string => !!d).sort()[0] ?? null;
+        const segmentEnd = [next && addCivilDays(next, -1), last].filter((d): d is string => !!d).sort()[0] ?? null;
         // Terminates without an end: persisted plans are finite and every variant recurs weekly.
-        for (let date = v.effective_from > first ? v.effective_from : first; segmentEnd === null || date <= segmentEnd; date = addDays(date, 1)) {
+        for (let date = v.effective_from > first ? v.effective_from : first; segmentEnd === null || date <= segmentEnd; date = addCivilDays(date, 1)) {
           if (getDayVariant(date) === v.day_variant && !plans.has(`${scheduleId}|${date}`)) {
             add(scheduleId, v.stop_ids);
             break;
