@@ -138,18 +138,20 @@ Alvo mínimo: a parte de consulta do teste "Consulta da operação" da 9.1, ou s
 
 | Ponto de partida | Pronto quando |
 |---|---|
-| Plataforma do Core: `config.ts`, pool `pg` com timeouts, `withTransaction`, `node-pg-migrate`, `http/problem.ts` (DomainError → Problem Details), `MIGRATE_ON_START`. | Teste de integração: migração corre numa BD vazia; um erro de domínio devolve Problem Details. |
+| Plataforma do Core: reutilizar TP-03 e o arranque/fecho do pool, `withTransaction`, Problem Details partilhado (ADR-0012) e migrações one-shot (#70). NET-02/03 tratam apenas lacunas NET verificadas. | Teste de integração: migração corre numa BD vazia; um erro de domínio devolve Problem Details. |
 | Modelo de rede + **seed** (contrato do Dia 0) e esqueleto da web: router, `frontend/src/api.ts`, página inicial a usar a API. | `GET /api/v1/lines` devolve as 5 linhas do seed. |
 | FR-1: `GET /v1/lines`, `GET /v1/lines/{id}` (paragens por ordem), `GET /v1/stops/{id}`; páginas Linhas e Linha. | Teste: a ordem das paragens é a do seed. |
 | FR-2/FR-3: horários por dia (`weekday`/`saturday`/`sunday`, D-Q10) e viagens com horas por paragem: `GET /v1/lines/{id}/trips?date=`, `GET /v1/trips/{id}`. Fuso `Europe/Lisbon` → UTC. | Teste: sábado e terça devolvem variantes diferentes; horas ordenadas. |
 
 ### `staff-management` — David · FR-5, FR-9 (gestão), FR-22 (consulta), FR-23 · Should
 
+**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/staff-management/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. David continua dono da funcionalidade. Bruno indicou Miguel como revisor formal da PL6 consolidada. A implementação aguarda revisão humana e contratos.
+
 Alvo mínimo: o pessoal altera uma viagem; a versão anterior continua consultável; um passageiro recebe `403`.
 
 | Ponto de partida | Pronto quando |
 |---|---|
-| FR-5 (mínimo): pessoal cria/edita viagens e horas sem apagar histórico (versão nova). Página de pessoal simples. | Teste: editar uma viagem cria versão nova e a anterior continua consultável. |
+| FR-5 (cobertura parcial, Should): criar uma série e publicar revisões de horas sobre linhas, paragens, sentido e percurso existentes, preservando o histórico. Página de pessoal simples. Gestão administrativa de linhas e paragens fica fora deste mínimo. | Teste: editar uma série recorrente e publicar cria uma nova versão do horário e preserva as versões e passagens anteriores. |
 | FR-22: consulta do `audit_log` (`GET /v1/audit?entity=&entityId=`), só `staff`. | Teste: passageiro `403`; cada operação de pessoal aparece com autor e instante. |
 | FR-9 (gestão, Could): pessoal cria tipo, altera preço (nova versão), retira de venda; bilhetes emitidos não mudam (NFR-7). | Teste: AC-11 de `ticket-purchase` continua a passar depois de uma alteração feita pela API. |
 | FR-23 (extra, Could): vista de histórico de uma linha/viagem (versões + perturbações terminadas). | Teste: reconstruir o estado de uma viagem num instante passado. |
@@ -189,6 +191,8 @@ Alvo mínimo: o teste "Validação" da 9.1. Duas tentativas concorrentes para o 
 | Validador simulado na web (página "Validador": viagem, ID do bilhete, validar, "repetir mesma operação"). | Validar pela web muda o estado do bilhete na carteira. |
 
 ### `occupancy-usage` — João · FR-15, FR-16, FR-17 · Should
+
+**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/occupancy-usage/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. João mantém a decisão da capacidade e da representação; a implementação aguarda revisão humana e VAL/NET.
 
 Alvo mínimo: retry de validação não incrementa a ocupação; o pessoal vê os números e o passageiro vê o nível (D-Q03).
 

@@ -204,9 +204,9 @@ Repetição com a mesma chave: mesmo código e corpo da resposta original, com `
 | `422` | `disruption-invalid-interval` | `endsAt ≤ startsAt` (incluindo depois de um `PATCH`); no registo, `endsAt ≤ agora` (FD-04) |
 | `503` | `service-unavailable` + `Retry-After` | BD indisponível |
 
-### 4.3. Interface interna com `network-consultation` (a combinar, OQ-3)
+### 4.3. Interface interna com `network-consultation` (OQ-3, fechada)
 
-Proposta, para combinar com o David e fixar no ADR-0006 ou neste ficheiro. O David concorda com a estrutura (PR #41, 2026-12-10); a semântica das versões do percurso é a da DD-13. `db` é o cliente da transação em curso ou o *pool*.
+Aceite pelo David: as oito leituras abaixo e a DD-13 (FD-08 de `network-consultation`, PR #46, 2026-12-10). `db` é o cliente da transação em curso ou o *pool*.
 
 ```ts
 // exportado por modules/network (David) — leitura apenas
@@ -236,7 +236,7 @@ disruptionsService.effectiveFor(db, plans: { scheduleId, tripId: uuid | null, li
 //                   notServedStopIds: uuid[], applied: { id, type, version }[] }
 ```
 
-A `routesInInterval` é a única função nova em relação à proposta que o David viu no PR #41; entra na TASK-DIS-03. O `stopIds` saiu de `findTrips`, porque o percurso depende da data de serviço (DD-13).
+A `routesInInterval` foi a única função nova em relação à proposta do PR #41; o David aceitou-a no PR #46 (TASK-DIS-03). Só devolve horários com plano aplicável a pelo menos uma data de serviço de `[from, to)` (DD-14). O `stopIds` saiu de `findTrips`, porque o percurso depende da data de serviço (DD-13).
 
 Até a função real existir, o David usa uma versão que devolve sempre `{status:'scheduled', delayMinutes:null, notServedStopIds:[], applied:[]}` (FD-09). As horas previstas (planeada + atraso) calcula-as o endpoint da viagem a partir de `delayMinutes`.
 
@@ -281,8 +281,8 @@ sequenceDiagram
 
 Segue a tabela do contrato (`backend/contracts/events/README.md`). Para uma linha L com intervalo efetivo `[a, b)`:
 
-- sem fim (`b` infinito) ou `b − a ≥ 8 dias`: `tripIds` = todas as viagens de L (todos os tipos de dia aparecem num intervalo assim);
-- senão: `networkService.occurrences(viagens de L, a, b)` e ficam as viagens com pelo menos uma ocorrência.
+- com fim e `b − a < 8 dias`: `networkService.occurrences(viagens de L, a, b)` e ficam as viagens com pelo menos uma ocorrência;
+- sem fim (`b` infinito) ou `b − a ≥ 8 dias`: ficam as viagens de L com plano aplicável a pelo menos uma data de serviço de `[a, b)`, verificado pelos segmentos de vigência e planos persistidos (`routesInInterval`), sem enumerar nem materializar ocorrências (DD-14). Vale nos quatro tipos.
 
 O encerramento de uma paragem S parte dos candidatos de `tripsServingStop(S)`, com o mesmo critério. O cálculo corre dentro da transação, com o plano desse momento.
 
@@ -332,8 +332,9 @@ Sem ligação ao RabbitMQ, o *relay* tenta religar com *backoff* exponencial lim
 | DD-11 | Histórico das versões pelo `audit_log`: o estado novo (`after`) é o corpo `Disruption` completo da resposta (R-08); os alvos são substituídos na alteração (justificação face às convenções em §3, R-09). | Tabela `disruption_versions`; *soft deletion* dos alvos (`removed_at`) | DV-10 já grava o estado novo; evita duplicar. Cumpre REQ-DIS-13 (AC-24). |
 | DD-12 | Testes de integração com PostgreSQL e RabbitMQ reais (`TEST_DATABASE_URL`, `TEST_AMQP_URL`, PR #17). | Testcontainers; *mocks* | Igual a `ticket-purchase` DD-06; o CI já os fornece. |
 | DD-13 | **Percurso de uma ocorrência (R-18).** "Uma ocorrência serve a paragem S" avalia-se sempre no percurso do plano aplicável a essa ocorrência, pela regra do `network-model.md`: o plano persistido vigente do par `(scheduleId, serviceDate)`; sem ele, a versão publicada com maior `effective_from` ≤ `serviceDate`. A **expansão** (§5.2) usa esse percurso com as versões publicadas no instante da operação: por ocorrência num intervalo curto, pela união dos percursos aplicáveis a alguma data do intervalo num intervalo aberto ou ≥ 8 dias. A **vista efetiva** (§5.4) usa o percurso que o endpoint da viagem mostra para a ocorrência, na leitura. No instante da operação, as duas dão o mesmo resultado para a mesma ocorrência (AC-37). **Publicação posterior:** o evento é um retrato do instante em que é gravado (contrato do evento) e não é recalculado; a vista efetiva passa a seguir o plano novo, como a página da viagem. Uma publicação de horário não gera eventos de perturbação (DV-09); o evento seguinte da perturbação (`updated`, `ended`) já usa o plano novo. | Usar sempre a versão em vigor no instante da operação (`findTrips`); recalcular o `affected` quando há uma publicação | A primeira dá resultados diferentes na consulta e no evento quando uma versão futura muda o percurso dentro do intervalo (o caso do R-18). A segunda cria eventos sem operação do pessoal, fora da DV-09 e do contrato. |
+| DD-14 | **Salvaguarda de vigência (NET OQ-9, assumida a 2026-12-11, a rever por David).** Num intervalo sem fim ou ≥ 8 dias, um horário só entra na expansão (§5.2) se tiver plano aplicável a pelo menos uma data de serviço do intervalo, verificado pelos segmentos de vigência e planos persistidos, sem enumerar nem materializar. Vale nos quatro tipos. | Atalho "todas as viagens de L" | O atalho punha no evento horários sem nenhuma partida no intervalo (por exemplo, já sem versão em vigor), contra a regra "pelo menos uma ocorrência no intervalo efetivo" do contrato do evento. Regra de 11/12: seguir a recomendação e documentá-la para o David rever. |
 
-Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (§4.3: estrutura aceite pelo David; falta aprovar as assinaturas, com a `routesInInterval` e a DD-13), OQ-4 (só falta o ADR-0009; 0003, 0005 e 0006 aceites), OQ-5 (resolvida: aceite como *Should*; falta a representação HTTP), OQ-6 (resolvida: contrato do evento com a regra do desvio, §5.2).
+Questões em aberto que afetam o desenho: OQ-2 (resolvida: contrato do evento em `main` desde o PR #18), OQ-3 (resolvida: assinaturas de §4.3 e DD-13 aceites pelo David, NET FD-08, PR #46), OQ-4 (só falta o ADR-0009; 0003, 0005 e 0006 aceites), OQ-5 (resolvida: aceite como *Should*; representação HTTP assumida a 11/12, a rever por David), OQ-6 (resolvida: contrato do evento com a regra do desvio, §5.2).
 
 ## 7. Falhas, segurança e consistência
 
