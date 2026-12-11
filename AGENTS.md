@@ -32,7 +32,7 @@ Node 24 (`.nvmrc`), npm workspaces, Docker Compose para PostgreSQL e RabbitMQ.
 
 ```bash
 npm ci
-npm run dev          # sobe PostgreSQL + RabbitMQ (compose), espera pela saúde e arranca as 4 apps; Ctrl+C pára tudo (volumes ficam)
+npm run dev          # sobe PostgreSQL + RabbitMQ (compose), espera pela saúde, migra, instala o seed da rede e arranca as 4 apps; Ctrl+C pára tudo (volumes ficam)
 npm run lint         # ESLint (config única na raiz: eslint.config.mjs)
 npm run typecheck
 npm test             # testes de todas as workspaces (node:test via tsx, não Vitest)

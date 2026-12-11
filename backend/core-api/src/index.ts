@@ -4,6 +4,7 @@ import { createLogger } from '@metro/shared/observability';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig, loadWorkersConfig, type Config, type WorkersConfig } from './config.js';
 import { createPool } from './infra/db.js';
+import { networkReader } from './modules/network/network.reader.js';
 import { startOutboxRelay } from './modules/outbox/outbox.relay.js';
 
 let config: Config;
@@ -28,7 +29,7 @@ const pool = createPool({ connectionString: config.databaseUrl });
 // The outbox relay runs only where WORKERS=on (ADR-0014; disruptions DD-07).
 const relay = workers.enabled ? startOutboxRelay({ pool, amqpUrl: workers.amqpUrl, pollMs: workers.outboxPollMs }) : undefined;
 
-const server = createApp({ pool, workers: relay }).listen(config.port, config.host, () => {
+const server = createApp({ pool, network: networkReader, workers: relay }).listen(config.port, config.host, () => {
   logger.info('Core API listening');
 });
 

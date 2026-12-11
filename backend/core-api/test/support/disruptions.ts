@@ -14,7 +14,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { createTestAccount } from './accounts.js';
 import { signTestToken } from './auth.js';
 import { createTestDatabase, type TestDatabase } from './database.js';
-import { fakeNetwork, resetNetwork } from './network.js';
+import { fakeNetwork, insertFakeNetworkRows, resetNetwork } from './network.js';
 
 process.env.AUTH_JWT_SECRET ??= randomBytes(32).toString('hex');
 configureAuth({ jwtSecret: process.env.AUTH_JWT_SECRET });
@@ -66,6 +66,7 @@ export const DEFAULT_NOW = new Date(`${D}T07:30:00Z`);
 export async function startHarness(prefix: string): Promise<Harness> {
   assert.ok(connectionString, 'TEST_DATABASE_URL is required in CI');
   const db = await createTestDatabase(connectionString, prefix);
+  await insertFakeNetworkRows(db.pool);
   const clock = { now: DEFAULT_NOW };
   const { createApp } = await import('../../src/app.js');
   const server: Server = createApp({ pool: db.pool, network: fakeNetwork, now: () => clock.now }).listen(0, '127.0.0.1');

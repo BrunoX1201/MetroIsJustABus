@@ -136,6 +136,10 @@ try {
     if (migrated !== 0) throw new Error(`As migrações de ${workspace} terminaram com código ${migrated}`);
   }
 
+  // Development only: installs the Metrobus network once (idempotent), so POST /v1/disruptions finds real targets.
+  const seeded = await runOnce('backend/core-api', 'seed-network');
+  if (seeded !== 0) throw new Error(`O seed da rede terminou com código ${seeded}`);
+
   if (!shutdownTask) {
     for (const workspace of workspaces) {
       const child = spawn('npm', ['run', 'dev', '--workspace', workspace], {

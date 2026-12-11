@@ -102,6 +102,9 @@ jobs:
       - name: Check every service and the frontend proxy
         run: node scripts/smoke.mjs
       - name: Verify the available end-to-end flows in ephemeral containers
+        env:
+          # This job owns the stack: scenarios may stop services and create a staff account (NFR-1).
+          E2E_COMPOSE: 'on'
         run: |
           for scenario in scripts/e2e/*.mjs; do node "$scenario"; done
       - name: Stop the temporary stack
