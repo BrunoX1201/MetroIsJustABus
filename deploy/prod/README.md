@@ -51,6 +51,15 @@ contentores da cor inativa é visível como `up=0`, mas não é sinalizada como
 indisponibilidade da cor ativa. Os workers não têm endpoint de métricas e
 continuam sob o healthcheck do ADR-0014.
 
+A descoberta de monitorização é **best-effort** porque a monitorização é
+opcional: se a escrita do `file_sd` falhar (permissões, disco cheio), os
+scripts avisam no stderr, mas **não interrompem** o deploy nem o rollback.
+O ficheiro pode assim apresentar temporariamente um rótulo `active`
+desatualizado. Nesse caso, usar `/srv/metro/state/active-color` como
+fonte de verdade, corrigir a causa e voltar a executar manualmente o comando
+`node scripts/monitoring-targets.mjs` mostrado abaixo; confirmar no
+Prometheus a cor ativa antes de usar os dashboards como evidência.
+
 **Ativação manual, só depois de validar a RAM e o acesso SSH:**
 
 1. Na VM, garantir que a conta do runner tem acesso a
