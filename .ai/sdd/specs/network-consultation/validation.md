@@ -122,6 +122,27 @@ Para `npm.cmd test`, foi usado PostgreSQL 17.2 descartável. Foi inicializado co
 
 NET-10/11 mantêm as provas HTTP e PostgreSQL, incluindo as viagens U1 e a passagem de madrugada. NET-17/18 mantêm a prova de materialização por data de serviço e a combinação de passagens persistidas e projetadas. A inversão temporal integrada de OQ-11 e a execução desta suite em Linux ficam por verificar.
 
+## TASK-NET-08 — Catálogo Red
+
+David Gregório aprovou os 12 casos, a projeção da fixture reduzida e a ativação temporária `NET_CATALOG_RED=1`. A execução foi preparada na branch `test/net-catalog` a partir de `35864f6` (merge do PR #81). A NET-07 não estava integrada nesta base. **Os testes estão escritos. A prova Red permanece pendente.**
+
+| Casos em `test/integration/network-catalog.test.ts` | Rastreabilidade | Asserções preparadas |
+|---|---|---|
+| 4 pedidos públicos de catálogo | AC-01, REQ-NET-01/02 | `200` nos quatro pedidos sem token, U1/U2/U3, percursos completos de U2 e igualdade entre a entrada de Loja de Cidadão na listagem e o detalhe. A ordem é verificada nas paragens de cada percurso. |
+| 6 pedidos de detalhe com ID inválido | NET-08, REQ-NET-06 / FD-05 | `400 invalid-id` para UUID malformado, versão 4 e variante RFC inválida, em linhas e paragens. |
+| 2 pedidos de recursos inexistentes | AC-13, REQ-NET-06 / FD-05 | `404 line-not-found` e `404 stop-not-found` com UUIDs v7 RFC ausentes. |
+
+As respostas de erro verificam `application/problem+json`, o URI de domínio exato, `title`, `status` e o `instance` público com prefixo `/api`. A fixture em SQL de teste projeta 3 linhas, 22 paragens, 6 percursos e 74 posições de catálogo com o mapa do contrato. O modo ativo aplica as migrações reais em esquema isolado, verifica a precondição de catálogo, insere e verifica a fixture e arranca o Core para os pedidos HTTP. A preparação e a limpeza são exclusivas do teste.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. Todas as workspaces. |
+| `npx.cmd tsx --conditions=development --test backend/core-api/test/integration/network-catalog.test.ts`, com `CI=true` e sem `NET_CATALOG_RED` nem `TEST_DATABASE_URL` | Exit 0. 12 casos ignorados com o motivo explícito de ativação e dependência NET-07, zero falhas, zero casos executados. O ramo de preparação da BD ficou inativo. |
+| `git diff --check` | Exit 0. |
+
+Após integração da NET-07, executar `npx tsx --test backend/core-api/test/integration/network-catalog.test.ts` com `NET_CATALOG_RED=1` e `TEST_DATABASE_URL` a apontar apenas para PostgreSQL descartável. Registar o Red apenas depois da preparação bem-sucedida da fixture e de falhas de status, conteúdo ou código de domínio. O modo ativo, a preparação PostgreSQL e os pedidos HTTP ficaram por executar nesta sessão. A NET-09 deve remover a ativação temporária. AC-01 e AC-13 continuam por comprovar.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red) e `S-20261211-D06` (calendário Green). A aprovação humana original da PL6 está ligada em [review.md](review.md).
