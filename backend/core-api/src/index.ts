@@ -23,13 +23,21 @@ configureAuth(auth);
 configureProblem({ publicPathPrefix: '/api' }); // the prefix Nginx and Vite strip (DD-06)
 
 const pool = createPool({ connectionString: config.databaseUrl });
-const server = createApp({ pool }).listen(config.port, config.host, () => {
-  console.log(`core-api listening on http://${config.host}:${config.port} (@metro/shared ${sharedVersion})`);
-});
 
 // The outbox relay runs only where WORKERS=on (ADR-0014; disruptions DD-07).
 const relay = workers.enabled ? startOutboxRelay({ pool, amqpUrl: workers.amqpUrl, pollMs: workers.outboxPollMs }) : undefined;
 
-const stop = () => server.close(() => void (relay?.stop() ?? Promise.resolve()).finally(() => pool.end()));
+const server = createApp({ pool, workers: relay }).listen(config.port, config.host, () => {
+  console.log(`core-api listening on http://${config.host}:${config.port} (@metro/shared ${sharedVersion})`);
+});
+
+// Drain (DD-15): the relay stops at once, not after the HTTP connections close; forced exit before docker stop -t 30.
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
+  setTimeout(() => process.exit(1), 25_000).unref();
+  void Promise.allSettled([new Promise((resolve) => server.close(resolve)), relay?.stop()]).finally(() => pool.end());
+};
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

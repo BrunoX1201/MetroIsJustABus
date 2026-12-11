@@ -97,6 +97,19 @@ Diretório de trabalho: *worktree* `C:\Users\Miguel\dev\metro\dis-persist`, bran
 
 **Correção de um teste (princípio 20), aprovada pelo Miguel a 2026-12-11 (sessão `S-20261211-M07`).** No AC-06, os rótulos de dois casos (`f=now` e `f<now`) entravam na `Idempotency-Key` (`dis-ac06-rule-f=now`), e `=`/`<` não são válidos pela FD-07: o pedido dava `400` antes de chegar à regra do intervalo. O AC-06 pede uma chave nova e válida em cada caso; mudaram só os rótulos (`f-now`, `f-past`). As asserções e os dados não mudaram. O teste foi escrito nesta sessão e ainda não tinha revisão humana.
 
+### TASK-DIS-20 — `/worker-health` e drenagem do *relay* (sessão `S-20261211-M16`, 2026-12-11)
+
+**Decisões (Miguel, 2026-12-11, sessão `S-20261211-M16`):** aceites as 5 propostas: "pronto" no *relay* = canal aberto e último ciclo sem erro; no consumidor = registado na fila; `WORKERS=off` → `503`; no fecho, a espera de nova tentativa termina logo com *nack* e *requeue*; bloqueio no Nginx como o `/ready` (fica para depois do #67, que mexe nas mesmas linhas de `frontend/nginx.conf`, fora deste chat). O limite de saída forçada ficou em 25 s, abaixo dos 30 s do `docker stop -t 30` (#65), para o código de saída ser do processo.
+
+Ambiente: `TEST_DATABASE_URL=postgres://postgres:…@127.0.0.1:55432/postgres TEST_AMQP_URL=amqp://metro:…@127.0.0.1:5672` (compose local, projeto `metro-m16`), Node 26 local.
+
+- **Vermelho (antes do código):** `npx tsx --conditions=development --test --test-name-pattern "AC-38" test/integration/outbox.relay.test.ts` → 2 fail por `AssertionError` (`/worker-health` respondia `404`, esperado `503 {status:"not_ready"}` / `{status:"workers_off"}`).
+- **AC-39 não ficou vermelho:** em `main` o processo já saía com código `0` logo após o `SIGTERM` com o *relay* em espera de religação (verificado à mão: `exit=0 after 0s`). O teste fica como regressão. A mudança do `index.ts` (parar o *relay* em paralelo com o fecho do servidor, sem esperar pelas ligações HTTP, e a saída forçada aos 25 s) **não tem teste que a prove**; o caso dos 25 s não se testa sem um processo pendurado.
+- Primeira versão do teste de AC-39 com `PORT=0` (a configuração recusa) — defeito do teste, corrigido para `39502` antes de correr contra o código novo.
+- **Verde:** `npm test --workspace backend/core-api` → 151 testes, 146 pass, 0 fail, 5 `todo` (OBS-04/06). `npm run lint`, `npm run typecheck`, `npm run build` com código 0.
+- **Manual:** `index.ts` com `WORKERS=on` e RabbitMQ real: `/worker-health` → `503 not_ready` com a base inacessível **e** com uma base sem migrações (o ciclo falha por falta de `outbox_events`); `SIGTERM` → `exit=0`. O `200` com a base migrada está provado só pelo teste AC-38.
+- **Não verificado:** o *healthcheck* do `core-worker` do #65 num ensaio real com as duas cores; o bloqueio no Nginx.
+
 ## Uso de IA e decisões humanas
 
 - Ferramenta/modelo: Claude Code, Claude Opus 5.5, sessão de agente `S-20261210-30` (subagente lançado pela sessão principal). Instrução representativa: "implementar a TASK-DIS-08: função pura `computeEffectiveView` e cálculo do estado (FD-06), com testes unitários dos casos de AC-13..AC-19, AC-34 e AC-37 que a função decide, testes primeiro; não inventar regras".
