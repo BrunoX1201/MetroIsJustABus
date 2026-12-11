@@ -122,6 +122,48 @@ Para `npm.cmd test`, foi usado PostgreSQL 17.2 descartável. Foi inicializado co
 
 NET-10/11 mantêm as provas HTTP e PostgreSQL, incluindo as viagens U1 e a passagem de madrugada. NET-17/18 mantêm a prova de materialização por data de serviço e a combinação de passagens persistidas e projetadas. A inversão temporal integrada de OQ-11 e a execução desta suite em Linux ficam por verificar.
 
+## TASK-NET-06 — Persistência e seed Red
+
+David Gregório aprovou os cenários A–I, a interface interna `installNetworkSeed(pool, { sourceDirectory, now })`, os auxiliares e o uso de triggers, sequência e advisory locks no ambiente descartável. A branch `test/net-storage` partiu de `61d479b` (NET-05 Green) e `53b7aa7` (NET-04 Red). Antes da execução, o PR #81 continuava aberto. A `main` remota estava 14 commits à frente da base local `7cbd7ec`, sem alterações reportadas nas migrações ou no contrato NET na comparação consultada. A execução usou a branch atual e as suas migrações.
+
+### Originais e rastreabilidade
+
+Os quatro originais foram lidos localmente na etapa de análise. Os SHA-256 conferem com as entradas do ZIP. Os 1 025 horários, as 16 162 passagens, as 39 paragens, as 5 linhas e os 18 percursos com 412 entradas coincidem com o contrato. Foram verificados os destinos, as associações pelo nome exato, as posições, os horários estendidos, as duas partidas S1 das 07:30:00, as referências do subconjunto de CI e a ausência de colisões na aplicação do mapa de UUIDs. Os testes usam `backend/core-api/seed/metrobus/` como caminho relativo por omissão. O acesso aos ficheiros locais pode ser configurado explicitamente em Red por `NET_STORAGE_SOURCE_DIRECTORY`. A integração dos originais no repositório pertence à NET-07.
+
+| Cenário em `test/integration/network-storage.test.ts` | Rastreabilidade | Asserções funcionais escritas para a NET-07 |
+|---|---|---|
+| A · Esquema e índices | AC-07/15/20 (suporte) | Colunas e defaults, PKs, unicidades, FKs com `NO ACTION`, índices e predicados. |
+| A · Controlos positivos e negativos | AC-07/20 (local) | FKs compostas, `23503`, `23505`, `23502`, `23514`, rascunhos, revisões históricas e defaults. |
+| B · Histórico local | REQ-NET-07 / AC-07 | Identidade estável, duas revisões, horários exatos, passagens anteriores preservadas, uma revisão corrente. |
+| C · Instalação operacional | REQ-NET-09 / AC-15 | Conjunto completo dos originais, UUIDs, vigência, precisão, destinos e zero ocorrências concretas. |
+| D · Partidas simultâneas | REQ-NET-09 / AC-15 | Dois IDs fixos e percursos completos de 25 e 32 passagens. |
+| E · Fixture D0/D1 | REQ-NET-09 / AC-15 | Subconjunto U1/U2/U3, 12 viagens e 148 passagens concretas, UUIDs e instantes de referência. |
+| F · Repetição compatível | REQ-NET-09 / AC-15 | Vigência original, alterações legítimas preservadas e nenhuma tentativa de escrita. Triggers ao nível da instrução e sequência de teste registam tentativas mesmo se a exceção for capturada. |
+| G · Instalação incompatível | REQ-NET-09 / AC-15 | Colisão de identidade e alteração de passagem inicial rejeitadas, sem diferenças no estado. A correção de cada incompatibilidade permite instalar ou verificar o conjunto. |
+| G · Rollback após escrita | REQ-NET-09 / AC-15 | Trigger `AFTER INSERT` marca a escrita numa sequência e lança a falha. Uma ligação independente observa o estado inicial restaurado. |
+| H · Concorrência | REQ-NET-09 / AC-15 | Sessões independentes, bloqueios observados no PostgreSQL, invisibilidade do estado não confirmado e um conjunto final íntegro. |
+| I · Retenção histórica | REQ-NET-07 / AC-20 (local) | Eliminações e alterações de chaves referenciadas rejeitadas, sem cascata e sem perda de referências. |
+
+### Execução
+
+Windows PowerShell, Node `24.14.0`, PostgreSQL `17.2`. Fora da sandbox, inicializei um cluster descartável com `initdb.exe -D $netData -U metro_net_test --auth=trust --encoding=UTF8 --no-locale` e arranquei com `pg_ctl.exe -D $netData -l $netLog -o "-h 127.0.0.1 -p $netPort" -w start`. `TEST_DATABASE_URL` apontou à base `postgres` dessa instância em loopback, numa porta dinâmica. O auxiliar criou e removeu um esquema por teste. O servidor foi parado com `pg_ctl.exe -D $netData -m fast -w stop` e o diretório descartável foi removido.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-storage.test.ts` com `NET_STORAGE_RED=1` e `NET_STORAGE_SOURCE_DIRECTORY=C:/Users/david/metrobus-json-filtrados` | Exit 1. 11 testes, 11 `ERR_ASSERTION`, zero sucessos, zero ignorados e zero `todo`. |
+| Mesmo comando sem `NET_STORAGE_RED` e sem `NET_STORAGE_SOURCE_DIRECTORY` | Exit 0. 11 testes executados com as mesmas asserções pendentes, 11 `todo`, zero falhas contabilizadas, zero sucessos e zero ignorados. |
+| `npm.cmd run typecheck --workspace backend/core-api` | Exit 0 após corrigir a tipagem das fixtures e a utilização da API disponível no alvo TypeScript do projeto. Primeira tentativa: exit 2. |
+| `npx.cmd eslint backend/core-api/test/integration/network-storage.test.ts` | Exit 0. Primeira tentativa: exit 1 por duas variáveis de desestruturação não utilizadas, depois removidas. |
+| `git diff --check` | Exit 0. |
+
+Em todos os casos da matriz, as migrações da branch aplicaram com sucesso e a consulta a `information_schema.tables` devolveu `[]` para o conjunto NET. A asserção esperava `line_stops`, `lines`, `schedule_stop_times`, `schedule_versions`, `stops`, `trip_stop_times`, `trip_versions` e `trips`. A execução parou nessa primeira asserção. As asserções funcionais da matriz, incluindo a chamada ao seed e a leitura dos originais pelo teste, ficam por atingir na NET-07. Os resultados de typecheck e lint iniciais não contam como Red.
+
+### Coordenação e provas pendentes
+
+- **Miguel, DIS R-21.** As migrações DIS e outbox existentes continuam a aplicar. A migração aditiva com FKs para NET, incluindo a âncora na revisão 1, requer coordenação após NET-07 e verificação de dados existentes. A ligação do `NetworkReader` real fica para a integração; as fixtures DIS em memória continuam válidas para o seu âmbito.
+- **João, VAL/OCC.** VAL-03 requer o esquema NET-07 com `trips.id` estável e as identidades concretas fixas da fixture. As tabelas `ticket_validations` e `trip_occupancy` referenciam essa identidade. OCC-03 depende também da entrega de VAL.
+- **NET-16, NET-17/18, NET-22 e STF.** Continuam pendentes o catálogo por HTTP no ambiente de entrega, a materialização, o duplo corte temporal de revisão (OQ-13), a corrida entre publicação e materialização e a auditoria operacional. OQ-11 continua aberta. As provas de serviço e transação complementam as garantias declarativas de armazenamento.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red) e `S-20261211-D06` (calendário Green). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green) e `S-20261211-D07` (persistência e seed Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
