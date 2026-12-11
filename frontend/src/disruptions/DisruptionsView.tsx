@@ -74,7 +74,7 @@ export function DisruptionsView() {
   return <section className="section-block" aria-labelledby="disruptions-title">
     <div className="section-header"><div><span className="eyebrow">OPERAÇÃO</span><h2 id="disruptions-title">Perturbações</h2><p>Regista, altera e termina perturbações da rede. Os identificadores de linhas, paragens e horários são os do modelo de rede.</p></div></div>
 
-    <form className="panel" onSubmit={register} aria-label="Registar perturbação">
+    <form className="panel disruption-form" onSubmit={register} aria-label="Registar perturbação">
       <h3>Registar</h3>
       <label>Tipo <select {...field('type')}>{Object.entries(typeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       {form.type === 'closure'
@@ -103,7 +103,7 @@ export function DisruptionsView() {
           <button className="text-link" disabled={busy} onClick={() => setEditing({ id: d.id, endsAt: '', delayMinutes: String(d.effect.delayMinutes ?? ''), description: d.description ?? '' })}>Alterar</button>
           <button className="text-link" disabled={busy} onClick={() => void run({ kind: 'end', id: d.id, body: { expectedVersion: d.version } })}>Terminar</button>
         </div>}
-        {editing?.id === d.id && <form onSubmit={(e) => saveChange(e, d)} aria-label="Alterar perturbação">
+        {editing?.id === d.id && <form className="disruption-form" onSubmit={(e) => saveChange(e, d)} aria-label="Alterar perturbação">
           {d.type === 'delay' && <label>Atraso (minutos) <input type="number" min={1} max={600} value={editing.delayMinutes} onChange={(e) => setEditing({ ...editing, delayMinutes: e.target.value })} /></label>}
           <label>Novo fim previsto <input type="datetime-local" value={editing.endsAt} onChange={(e) => setEditing({ ...editing, endsAt: e.target.value })} /></label>
           <label>Descrição <input value={editing.description} maxLength={500} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></label>
