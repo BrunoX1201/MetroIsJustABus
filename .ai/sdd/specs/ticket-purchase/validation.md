@@ -1,12 +1,12 @@
 # Validação — Aquisição de bilhetes (`ticket-purchase`)
 
 **Requisitos do projeto cobertos:** FR-9 (catálogo para o passageiro), FR-10, FR-11; NFR-3 (compra), NFR-7 · **Data:** 2026-12-10 (PL7)
-**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI) com merge no PR #40. TASK-TP-03 (infraestrutura do `core-api`, PR #42), TASK-TP-04 (migração `001_ticketing.sql`, PR #43) e TASK-TP-05 (testes de aceitação, vermelho, PR #44) com merge a 10/12. TASK-TP-06 (autenticação com `@metro/shared/auth`) e TASK-TP-07 (catálogo) com merge no PR #61. TASK-TP-16 (`consumeForValidation`), TASK-TP-08 (compra idempotente) e TASK-TP-09 (carteira) implementadas a 10/12 (sessão `S-20261210-49`), à espera de revisão.
+**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI) com merge no PR #40. TASK-TP-03 (infraestrutura do `core-api`, PR #42), TASK-TP-04 (migração `001_ticketing.sql`, PR #43) e TASK-TP-05 (testes de aceitação, vermelho, PR #44) com merge a 10/12. TASK-TP-06 (autenticação com `@metro/shared/auth`) e TASK-TP-07 (catálogo) com merge no PR #61. TASK-TP-16 (`consumeForValidation`), TASK-TP-08 (compra idempotente) e TASK-TP-09 (carteira) implementadas a 10/12 (sessão `S-20261210-49`), com merge no PR #66. TASK-TP-10, TP-11 e TP-12 (testes do AC-06 em 20 execuções, do AC-12 e do AC-11) a 11/12 (sessão `S-20261211-23`).
 
 ## Âmbito e rastreabilidade
 
 Cenário(s) completo(s) selecionado(s): o alvo mínimo de `tasks.md`, **AC-02, AC-03 e AC-06** com PostgreSQL real. A API emite um bilhete, mostra-o na carteira e devolve o mesmo resultado no retry; dois pedidos simultâneos com a mesma chave emitem um só bilhete.
-Tarefas concluídas: TASK-TP-01 a TASK-TP-07. Em revisão: TASK-TP-16, TASK-TP-08 e TASK-TP-09. Trabalho por fazer: TASK-TP-10 a TASK-TP-15.
+Tarefas concluídas: TASK-TP-01 a TASK-TP-09 e TASK-TP-16 (PR #66 com merge); TASK-TP-10, TP-11, TP-12 e TP-15 na sessão `S-20261211-23` (por integrar). Trabalho por fazer: TASK-TP-13 (outra sessão) e TASK-TP-14 (frontend, depende da ACC-13).
 
 | Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
 |---|---|---|---|---|
@@ -32,8 +32,11 @@ Tarefas concluídas: TASK-TP-01 a TASK-TP-07. Em revisão: TASK-TP-16, TASK-TP-0
 | REQ-TP-13 / AC-17 (regras 1, 2, 3, 4 e 6) | TASK-TP-16 | `src/modules/tickets/tickets.service.ts` (`consumeForValidation`), `tickets.repository.ts` (`lockTicket`, `updateTicketLifecycle`) | `test/integration/tickets.consume.integration.test.ts`, `(AC-17)` | Pass (local, com PostgreSQL real) |
 | REQ-TP-13 / regras 5 e 7 (`tickets.md` §5) | TASK-TP-16 | idem | `test/integration/tickets.consume.integration.test.ts`, `(rules 5 and 7, …)` | Pass (local, com PostgreSQL real) |
 | REQ-TP-13 / AC-18 | TASK-TP-16 | idem (`SELECT … FOR UPDATE`) | `test/integration/tickets.consume.integration.test.ts`, `(AC-18)` | Pass, 20/20 seguidas (local, com PostgreSQL real) |
+| REQ-TP-06 / AC-06 (20 execuções) | TASK-TP-10 | idem (`INSERT … ON CONFLICT DO NOTHING` e nova procura da chave) | `(AC-06)`, num ciclo de 20 processos | Pass, 20/20 (local, com PostgreSQL real) |
+| REQ-TP-09 / AC-12 | TASK-TP-11 | `src/modules/tickets/tickets.routes.ts` (`isConnectionError` → `503` + `Retry-After: 5`), `src/app.ts` (`handleError`), `src/infra/db.ts` (ligação com prazo de 2 s) | `should answer 503 with Retry-After while the database is unreachable and then complete the purchase with K4 once (AC-12)` | Pass (local, com PostgreSQL real; pedido falhado em 47 ms) |
+| REQ-TP-03 / AC-11 | TASK-TP-12 | `tickets.repository.ts` (`insertPurchase`, `insertTicket`: cópia de `version` e `price_cents`) | `should keep version 1 and 200 cents on the bought ticket and charge 250 with version 2 after T_single changes (AC-11)` | Pass (local, com PostgreSQL real) |
 
-AC-11 (TASK-TP-12) e AC-12 (TASK-TP-11) ainda não têm teste.
+Todos os AC da spec (AC-01 a AC-18) têm teste. O FR-18 com tokens do login real (AC-11 de `accounts-access`) está em `accounts.wallet.acceptance.test.ts` (TASK-ACC-12).
 
 ## Evidência de execução
 
@@ -208,6 +211,35 @@ Na `main`, o `core-api` não corria migrações fora dos testes: no contentor, o
 **Smoke em contentores:** `127.0.0.1:8080` e `127.0.0.1:55432` estavam ocupadas (a segunda pelo PostgreSQL partilhado, projeto `metroisjustabus`, que continuou a correr). Correu-se com o projeto `-p tp13smoke`, `FRONTEND_BIND_ADDRESS=127.0.0.2`, segredos gerados com `openssl rand -hex 32` e um *override* fora do repositório que não publica a porta do PostgreSQL: `build` → exit 0; `up -d --no-build --wait` → exit 0 (log do `core-api`: `core-api migrate: done`); `SMOKE_BASE_URL=http://127.0.0.2:8080 node scripts/smoke.mjs` → exit 0, com `ticket-types OK`. Repetição: `restart core-api` migra outra vez sem efeitos (`pgmigrations`: 2 linhas, 2 nomes distintos). A forma usada em produção, `docker compose run --rm --no-deps core-api node backend/core-api/dist/migrate.js` (e a do `notification-service`), → `migrate: done` nos dois. `down --volumes` só deste projeto. `bash -n scripts/deploy-production.sh` → OK; `bash scripts/test-rollback-production.sh` → OK.
 
 **Não corrido:** CI (sem *push*); `deploy-development` e `deploy-production` reais. O `compose run` com o `deploy/prod/app.compose.yaml` (que tem `container_name`) não foi experimentado; só com o `compose.yaml`. As verificações do ADR-0010 (migrador concorrente, falha forçada de migração com o *proxy* na cor antiga) ficam por fazer.
+### TASK-TP-10, TP-11 e TP-12 (sessão `S-20261211-23`, a partir de `main` `91724f0`)
+
+Worktree `claude/tests-evidence-17921d`, em `origin/main` `91724f0` (merge do PR #69; `git fetch` + `git merge --ff-only origin/main` → "Already up to date"). Pré-requisitos: PostgreSQL do compose já a correr (`metroisjustabus-postgres-1`, `127.0.0.1:55432`); `TEST_DATABASE_URL=postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core`; Windows 11, Git Bash. Os comandos correram na raiz da *worktree*.
+
+**Só testes, nenhum código de produção mudou.** O código destes AC já existia (TP-08, TP-09 e o gestor de erros da ACC-09), por isso os testes novos **passaram à primeira**. Para mostrar que conseguem falhar por asserção, partiu-se o código de propósito (nunca o teste), correu-se, e repôs-se com `git checkout -- backend/core-api/src` (o `git status` final só mostra os ficheiros de teste).
+
+**TASK-TP-10 — AC-06 em 20 execuções.** Teste sem alterações.
+- Comando (Git Bash): `pass=0; fail=0; for i in $(seq 1 20); do out=$(npx tsx --conditions=development --test --test-name-pattern "AC-06" backend/core-api/test/integration/ticket-purchase.acceptance.test.ts 2>&1); if [ $? -eq 0 ] && grep -q "ℹ pass 1" <<<"$out" && grep -q "ℹ fail 0" <<<"$out"; then pass=$((pass+1)); else fail=$((fail+1)); fi; done; echo "pass=$pass fail=$fail"`
+  Resultado: `pass=20 fail=0`. Cada execução é um processo novo, com o seu esquema `tp05_*`.
+- **Defeito do agente, corrigido:** a primeira versão do ciclo procurava `^# pass 1` (formato TAP), mas o `node --test` num terminal usa o *reporter* `spec` (`ℹ pass 1`), e contou 20 falhas. Os 20 *logs* dessa execução tinham todos `ℹ pass 1`; repetiu-se o ciclo com a verificação certa (resultado acima).
+
+**TASK-TP-11 — AC-12.** Teste novo `should answer 503 with Retry-After while the database is unreachable and then complete the purchase with K4 once (AC-12)`. A base "em baixo" é a mesma app com um *pool* para uma porta fechada (`127.0.0.1:1`), como o AC-22 de `accounts-access`; "depois de a base recuperar" é a app do teste, com o *pool* do esquema. Sem `sleep`: a recusa da ligação é imediata. O teste mede a duração do pedido falhado com `performance.now()` e exige menos de 5 s; verifica `503` em Problem Details, `Retry-After` ≥ 1, depois `201` sem `Idempotency-Replayed` e exatamente 1 bilhete de `P1`. O mapa `pendingUntil` ganhou `AC-11` e `AC-12` sem `todo`; o comentário do início do ficheiro passou a dizer que cobre AC-01 a AC-16; `call()` aceita um `url` opcional. Nenhuma asserção existente mudou.
+- Comando: `npx tsx --conditions=development --test --test-name-pattern "AC-1[12]\b" backend/core-api/test/integration/ticket-purchase.acceptance.test.ts`
+  Resultado: `tests 2, pass 2, fail 0`; o AC-12 demorou 47 ms no total.
+- Contraprova: o `503` é dado em dois sítios (`unavailableOrThrow` em `tickets.routes.ts` e `handleError` em `app.ts`). Partindo só o primeiro, o teste continuou verde, porque o segundo apanha o erro. Partindo os dois (`if (true || !isConnectionError(error)) throw error;` e `if (false && isConnectionError(error))`): `fail 1`, `AssertionError [ERR_ASSERTION]: database unreachable: expected 503, got 500`. Código reposto.
+- O critério "parar o contentor" de `tasks.md` não se usou: o PostgreSQL do compose é partilhado com outras sessões; a porta fechada é a primeira alternativa que a tarefa aceita.
+
+**TASK-TP-12 — AC-11.** Teste novo `should keep version 1 and 200 cents on the bought ticket and charge 250 with version 2 after T_single changes (AC-11)`: compra com `K1`, `UPDATE ticket_types SET version = 2, price_cents = 250` (o AC diz que a mudança é feita na base), detalhe do bilhete com `ticketTypeVersion = 1` e `pricePaidCents = 200`, e compra nova com `K2` com versão 2 e 250 cêntimos. No fim repõe a versão 1 e os 200 cêntimos, porque o `reset()` só repõe `on_sale` e os outros testes esperam o *seed*.
+- Resultado: no comando acima, pass.
+- Contraprova: com `insertTicket` a gravar a versão fixa `1` em vez de `type.version` (`tickets.repository.ts`, linha 142): `fail 1`, `AssertionError … actual: 1, expected: 2`. Código reposto.
+
+**Verificações (raiz, com `TEST_DATABASE_URL`).** A primeira execução falhou por **ambiente**: o `node_modules` desta *worktree* era anterior aos PR #68/#69 (`typecheck` e `build` com `TS2307: Cannot find module 'amqplib'`; `npm test` com `ERR_MODULE_NOT_FOUND` de `amqplib` e `ajv`). Depois de `npm ci`: `npm run lint` → exit 0; `npm run typecheck` → exit 0; `npm run build` → exit 0; `npm test` → exit 0 (`@metro/shared` 26 testes, 19 pass, 7 *skipped*; `core-api` 87 testes, 82 pass, 0 fail, 5 todo de `observability`; `validation-service` 2 pass e 4 todo; `notification-service` 57 testes, 27 pass, 26 *skipped*, 4 todo). Os *skipped* do `@metro/shared` e do `notification-service` precisam de `TEST_AMQP_URL` (RabbitMQ), que esta sessão não definiu; são de outras funcionalidades.
+
+**Não corrido:** CI (não houve *push*); smoke em contentores (não mudou código de produção).
+
+### Notas da revisão do Miguel aos PRs #70 e #71 (sessão de coordenação `S-20261210-44`)
+
+- **#70, `migrate.test.ts`:** o teste fixava `ids.length === 2`, e a próxima migração do Core (por exemplo, a TASK-DIS-05) partia-o sem haver erro. A asserção passa a comparar com o número de ficheiros em `MIGRATIONS_DIR`, e mantém-se a verificação de que nenhuma migração foi aplicada duas vezes. Mudança de teste sugerida pelo revisor e aprovada pelo Bruno (princípio 20). Não reforça nem enfraquece o que se verifica hoje: com 2 ficheiros, o valor esperado continua a ser 2.
+- **#71, AC-12:** uma porta fechada é recusada logo (`ECONNREFUSED`, 47 ms), por isso o teste não passa pelo *timeout* de ligação de 2 s. **Limitação:** o caso de uma base que não responde (pacotes perdidos) não tem teste. O AC-12 não o pede.
 
 ## Uso de IA e decisões humanas
 
@@ -216,6 +248,7 @@ Na `main`, o `core-api` não corria migrações fora dos testes: no contentor, o
 - TASK-TP-06 e TP-07 (sessão `S-20261210-47`): instrução do Bruno, dada noutra sessão, para fazer a TP-06 com os seguimentos de `accounts-access` e depois a TP-07, e para não chamar `configureAuth`/`configureProblem` no `index.ts` se isso colidisse com a TASK-ACC-05. Colidia, por isso ficou de fora (ver acima). O atalho `501` na rota de compra é uma escolha do agente, a confirmar na revisão.
 - TASK-TP-16, TP-08 e TP-09 (sessão `S-20261210-49`): instrução do Bruno, dada noutra sessão, para fazer as três por esta ordem, com testes primeiro e sem commit. Escolhas do agente a confirmar na revisão: `ticket-not-found` para um `ticketId` que não é UUID; a correção do teste AC-18 (descrita acima); o teste novo da paginação; a linha de log da compra.
 - TASK-TP-13 (sessão `S-20261211-21`): instrução do Bruno, dada noutra sessão, para seguir o padrão do `notification-service` e o ADR-0010, com o pedido do *smoke* a falhar antes da correção, sem commit. Escolhas do agente a confirmar na revisão: migrar também o `notification-service` em produção (o ADR pede um migrador por base); passar `up` à CLI no `dev.mjs` em vez de mudar o *script* `migrate`.
+- TASK-TP-10, TP-11, TP-12 e TP-15 (sessão `S-20261211-23`): instrução do Bruno, dada noutra sessão, para fechar os testes e a evidência por esta ordem, com testes primeiro, sem commit e sem mexer em `compose.yaml`, no *pipeline*, em `scripts/` nem em `frontend/`. Escolhas do agente a confirmar na revisão: a porta fechada em vez de parar o contentor (AC-12); repor a versão e o preço no fim do AC-11 dentro do próprio teste, em vez de mudar o `reset()`; as contraprovas por código partido, porque os testes passaram à primeira.
 - Alterações aos artefactos do PL6: nenhuma.
 
 ## Limitações e reflexão
@@ -223,3 +256,5 @@ Na `main`, o `core-api` não corria migrações fora dos testes: no contentor, o
 - O lint valida a estrutura e os exemplos contra os esquemas, mas não diz se o contrato está certo face ao `requirements.md`: isso é a revisão humana do PR.
 - ~~**TASK-TP-06 em espera (decisão do Bruno, 2026-12-10):** não avança até existir a spec de `accounts-access` com o *middleware* partilhado (`requireRole` em `@metro/shared/auth`), que o Bruno vai escrever primeiro.~~ Desbloqueada com o PR #59 e feita na sessão `S-20261210-47`. O `tasks.md` desta spec ainda fala em `requirePassenger`; a mudança está registada nos "Seguimentos" de `accounts-access/tasks.md`.
 - Bloqueios encontrados (fora de TASK-TP-02): a TASK-TP-06 (`requirePassenger` no `core-api`) contradiz o `conventions.md` e o `auth-token.md` §3, que exigem o *middleware* partilhado `@metro/shared/auth` (de `accounts-access`); a TASK-TP-08 precisa do ADR-0009 (idempotência) e do ADR-0007 (pagamento simulado), ainda "por escrever" em `Documentation/adr/README.md`.
+- Os testes da TP-10 a TP-12 foram escritos depois do código que verificam; a fase vermelha da TP-05 já os previa como "pendentes", mas o AC-11 e o AC-12 não estavam no ficheiro. Por isso, a prova de que detetam regressões é a contraprova com o código partido, e não um vermelho antes da implementação. O AC-12 cobre a base inacessível desde o início do pedido; uma ligação que cai a meio da transação não é testada.
+- Reflexão (PL7): os AC com dados concretos (`K4`, 200 → 250 cêntimos, versão 1 → 2) e o "como" das tarefas (porta fechada, sem `sleep`, prazo de 5 s) deram os testes quase escritos. Foi preciso julgamento para perceber que o `503` está em dois sítios, o que obrigou a partir os dois para a contraprova do AC-12.

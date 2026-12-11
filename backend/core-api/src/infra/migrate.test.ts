@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { after, test } from 'node:test';
 import pg from 'pg';
-import { runMigrations } from './migrate.js';
+import { MIGRATIONS_DIR, runMigrations } from './migrate.js';
 
 // TASK-TP-13: the migrator the containers run (ADR-0010), on an empty schema dropped at the end.
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -40,7 +41,8 @@ test('should create the core tables once when the migrator runs twice', { skip }
     const applied = await client.query<{ name: string }>(`SELECT name FROM ${schema}.pgmigrations`);
     const ids = applied.rows.map((row) => row.name);
     assert.equal(new Set(ids).size, ids.length, 'a migration was applied twice');
-    assert.equal(ids.length, 2);
+    // Every file in the folder, so a new migration does not break this test (review of PR #70).
+    assert.equal(ids.length, readdirSync(MIGRATIONS_DIR).length);
   } finally {
     await client.end();
   }
