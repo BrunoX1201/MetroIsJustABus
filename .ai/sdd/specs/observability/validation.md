@@ -59,3 +59,23 @@ done
 ```
 
 Os nomes seguem `deploy/prod/app.compose.yaml`; o comando acima é um roteiro, não um resultado de teste.
+
+
+## TASK-OBS-07 — preparação da monitorização (11/12/2026)
+
+A branch `feat/obs07-monitoring-stack-20261211` acrescenta:
+- Descoberta `file_sd` com as seis instâncias HTTP das duas cores, rótulos
+  de serviço/cor/atividade e substituição atómica do ficheiro;
+- Serviços Prometheus (scrape de 15 segundos) e Grafana num perfil Compose
+  opcional, sem exposição externa, com dashboard e datasource versionados;
+- Atualização do ficheiro de descoberta depois da promoção e do rollback;
+- Testes `node --test scripts/monitoring-targets.test.mjs` no CI,
+  documentando os casos azul/verde, cor inválida e escrita completa.
+
+**Estado da verificação:** os testes foram definidos na branch e adicionados
+ao job `source-checks`; a execução do CI e a validação do Compose serão
+registadas após o resultado real da PR. Não houve acesso à VM de produção,
+ativação de Prometheus/Grafana, observação de alvos ou rollback real nesta
+sessão. Por isso **AC-07 e AC-09 não estão concluídos**; OBS-08 e OBS-09
+continuam pendentes de evidência funcional e de ambiente.
+
