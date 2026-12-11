@@ -96,6 +96,4 @@ entre `X-Trace-Id` e a mensagem de conclusão, bem como a ausência
 de dados pessoais.
 
 O teste foi escrito antes da alteração em `tickets.routes.ts`.
-As execuções do CI (incluindo eventual falha inicial por asserção
-e a execução final) devem ser registadas após serem consultadas; não
-foi feita observação de logs da VM nesta sessão.
+**Prova Red real:** [CI 48828873173](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48828873173), sobre `0349d180`, executou `npm test` com a nova asserção **antes** do logger de resultado; falhou por `AssertionError: The business result must be correlated to the HTTP response trace`, tal como esperado. **Prova Green real:** [CI 48828915908](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48828915908), sobre `e9e288eb`, concluiu `source-checks` com sucesso, incluindo `npm test`, `lint`, `typecheck` e `build`. A revisão da PR deve confirmar também `container-smoke`. Não foi feita observação de logs da VM nesta sessão.
