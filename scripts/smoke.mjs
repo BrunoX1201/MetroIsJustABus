@@ -19,6 +19,25 @@ if (process.env.SMOKE_CHECK_VALIDATION !== 'off') {
 }
 const endpoints = process.env.SMOKE_BASE_URL ? proxyEndpoints : [...directEndpoints, ...proxyEndpoints];
 
+// OBS-08/AC-06: actual backend readiness is different from liveness.
+// Check direct container-network ports only in the ephemeral/local full-stack smoke.
+if (!process.env.SMOKE_BASE_URL) {
+  for (const [healthUrl, service] of directEndpoints) {
+    const readyUrl = healthUrl.replace('/health', '/ready');
+    const response = await fetch(readyUrl, { signal: AbortSignal.timeout(5000) });
+    if (response.status !== 200) throw new Error(`${service} readiness returned HTTP ${response.status}`);
+    const data = await response.json();
+    if (data.status !== 'ready' || data.service !== service) {
+      throw new Error(`${service} readiness reported ${JSON.stringify(data)}`);
+    }
+    const trace = response.headers.get('x-trace-id') ?? '';
+    if (!/^(?!0{32}$)[0-9a-f]{32}$/.test(trace)) {
+      throw new Error(`${service} readiness did not return a valid trace ID`);
+    }
+    console.log(`${service}: ${readyUrl} ready, trace observed`);
+  }
+}
+
 for (const [url, service] of endpoints) {
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(`${url} returned HTTP ${response.status}`);
@@ -34,7 +53,7 @@ for (const [url, service] of endpoints) {
 // The previous deployment image may not block these paths. During rollback,
 // SMOKE_CHECK_VALIDATION=off skips only the new proxy/internal-route assertions.
 if (process.env.SMOKE_CHECK_VALIDATION !== 'off') {
-  for (const path of ['/api/v1/internal', '/api/v1/internal/', '/api/v1/internal/validations', '/api/v1/INTERNAL/validations']) {
+  for (const path of ['/api/v1/internal', '/api/v1/internal/', '/api/v1/internal/validations', '/api/v1/INTERNAL/validations', '/api/v1/internal/validations?test=1']) {
     const url = `${frontendBaseUrl}${path}`;
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (response.status !== 404) throw new Error(`${url} exposed a private Core route with HTTP ${response.status}`);
@@ -43,7 +62,7 @@ if (process.env.SMOKE_CHECK_VALIDATION !== 'off') {
 }
 
 if (process.env.SMOKE_CHECK_MONITORING !== 'off') {
-  for (const path of ['/api/metrics', '/api/ready/', '/api/notifications/METRICS', '/api/notifications/ready/', '/api/validation/metrics', '/api/validation/ready/', '/api/worker-health', '/api/notifications/WORKER-HEALTH/']) {
+  for (const path of ['/api/metrics', '/api/ready/', '/api/notifications/METRICS', '/api/notifications/ready/', '/api/validation/metrics', '/api/validation/metrics?query=1', '/api/validation/METRICS/', '/api/validation/ready/', '/api/validation/READY?test=1', '/api/worker-health', '/api/notifications/WORKER-HEALTH/']) {
     const url = `${frontendBaseUrl}${path}`;
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (response.status !== 404) throw new Error(`${url} exposed monitoring with HTTP ${response.status}`);
