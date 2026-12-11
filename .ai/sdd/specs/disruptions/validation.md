@@ -1,6 +1,6 @@
 # Validação — Perturbações da operação (`disruptions`)
 
-**Requisitos do projeto cobertos:** FR-4, FR-6, FR-7, FR-8 · **Data:** 2026-12-10 (PL7)
+**Requisitos do projeto cobertos:** FR-4, FR-6, FR-7, FR-8 · **Data:** 2026-12-11 (PL7)
 **Estado:** em curso. Feitas e à espera de revisão: TASK-DIS-02 (contrato), 04 (eventos), 05 (migrações), 06 (testes de aceitação AC-01..AC-24, AC-27..AC-34, AC-36, AC-37), 07 (*outbox* e *relay*), 08 (vista efetiva), 09, 10 e 11 (registo, alteração, fim, consultas e `effectiveFor()`), 13 (contrato dos eventos) e 14 (página web do pessoal). As 09/10/11 estão na branch `feat/disruptions-persistence` (sessão `S-20261211-M03`) e o resto na `feat/disruptions-tail` (sessão `S-20261211-M09`). TASK-DIS-12 feita pelo #110 e TASK-DIS-15 pelo #106 + #110; o AC-26 da TASK-DIS-16 passou no browser (sessão `S-20261211-M26`). Continua bloqueada pela rede: TASK-DIS-19. Não se faz, por decisão do Miguel: TASK-DIS-18 (*Could*; o AC-18 mantém-se). Por fazer: TASK-DIS-03 (fecho formal com o David) e a revisão humana dos testes.
 
 ## Âmbito e rastreabilidade

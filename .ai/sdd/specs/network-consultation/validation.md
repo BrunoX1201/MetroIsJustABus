@@ -770,16 +770,7 @@ As suites Core usaram PostgreSQL 17.2 descartável em loopback, base `net20_disp
 
 ## DIS AC-26 no browser (sessão `S-20261211-M26`)
 
-| Passo | Resultado observado |
-|---|---|
-| Ambiente | Worktree em `origin/main` `701236f` (merge do #110). PostgreSQL 17 descartável na porta 55433 (`init.sql`, migrações, `seed-network`), core-api com `npm run dev --workspace backend/core-api` (`WORKERS=off`, RabbitMQ inexistente), Vite em `127.0.0.1:5173`. As portas 55432/5672 eram de outra *worktree* (`metro-m16`) e não foram tocadas. |
-| Viagem | U3 S-P de 2026-12-11, partida `23:01:00Z` (`trips.id` `01a266d7-0e41-7494-b7dd-8d89f78cb53f`, `scheduleId` `01900000-0000-7000-8000-000000010819`), 8 paragens, República (desc) → Coimbra B. |
-| Registo | Conta `staff` criada com `create-staff` (`tsx`), login `POST /api/v1/auth/login` → 200. `POST /api/v1/disruptions` com `Idempotency-Key`, `type: delay`, `tripIds: [scheduleId]`, `startsAt` 20:41:48Z, `delayMinutes: 10` → `201`, `status: active`, `version: 1`. `GET /api/v1/trips/{id}` → `effectiveView.status: delayed`, `delayMinutes: 10`. |
-| Browser, sem sessão (botões "Entrar"/"Registar" visíveis) | `#/viagens/{trips.id}` e `#/horarios/{scheduleId}/2026-12-11`: "Atrasada 10 min"; as 8 paragens mostram a hora planeada e "Prevista" = planeada + 10 (23:01 → 23:11 … 23:10 → 23:20). |
-| Fim antes de dep(T1,D) | `POST /api/v1/disruptions/{id}/end` com `expectedVersion: 1` às 20:42:04Z → `200`, `status: ended`, `version: 2`. `GET /api/v1/trips/{id}` → `scheduled`, `delayMinutes: null`. |
-| Browser depois do fim | As duas páginas recarregadas mostram "Conforme o plano" e só as horas planeadas; nenhum "Prevista". |
-
-**AC-26: passa** (verificação manual no browser, 2026-12-11, `701236f`). Observação fora do AC: o painel "Avisos de serviço" só carrega quando a aplicação arranca (`App.tsx`), por isso depois do fim continuou a mostrar "Atraso · 10 min · Em curso" até a página ser recarregada de facto (`location.reload()`); depois disso desapareceu (`GET /api/v1/disruptions` → lista vazia). Não verificado: o AC-25 pela página "Perturbações" do pessoal (DIS-14), o *script* `scripts/e2e/disruptions.mjs` e o ambiente de dev publicado.
+Verificação manual no browser do DIS AC-26 sobre `main` `701236f` (depois do #110): **passa**. Pedidos, respostas e o que a página mostrou antes e depois do fim do atraso estão em [`disruptions/validation.md`](../disruptions/validation.md#sessão-s-20261211-m26-2026-12-11-dis-1215-fechadas-e-ac-26-no-browser), sessão `S-20261211-M26`.
 
 ## Uso de IA
 
