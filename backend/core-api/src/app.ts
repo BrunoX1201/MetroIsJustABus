@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createRouter, publicRoute } from '@metro/shared/auth';
 import { sendProblem } from '@metro/shared/problem';
+import { createLogger, requestTrace } from '@metro/shared/observability';
 import type pg from 'pg';
 import { isConnectionError } from './infra/db.js';
 import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.routes.js';
@@ -11,6 +12,7 @@ import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 function baseApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  app.use(requestTrace('core-api'));
   const router = createRouter();
   router.get('/health', publicRoute(), (_request, response) => {
     response.json({ status: 'ok', service: 'core-api' });
@@ -18,6 +20,8 @@ function baseApp(): express.Express {
   app.use(router);
   return app;
 }
+
+const logger = createLogger('core-api');
 
 /** Only `/health`: for tests that need no database. */
 export const app = baseApp();
@@ -39,7 +43,7 @@ function handleError(error: unknown, request: Request, response: Response, next:
   if (response.headersSent) return next(error);
   const { type, code } = error as { type?: unknown; code?: unknown };
   if (typeof type === 'string' && type.startsWith('entity.')) {
-    console.error(`core-api: invalid request body (${type})`);
+    logger.warn('Invalid request body', { code: type });
     return sendInvalidBody(request, response); // AC-03, AC-20
   }
   if (isConnectionError(error)) {
@@ -51,7 +55,7 @@ function handleError(error: unknown, request: Request, response: Response, next:
       detail: 'The service is temporarily unavailable. Try again later.',
     });
   }
-  console.error(`core-api: unexpected error (${typeof code === 'string' ? code : error instanceof Error ? error.name : 'unknown'})`);
+  logger.error('Unexpected request error', { code: typeof code === 'string' ? code : error instanceof Error ? error.name : 'unknown' });
   sendProblem(request, response, {
     type: 'about:blank',
     title: 'Internal Server Error',
