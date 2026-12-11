@@ -1,12 +1,12 @@
 # Validação — Aquisição de bilhetes (`ticket-purchase`)
 
 **Requisitos do projeto cobertos:** FR-9 (catálogo para o passageiro), FR-10, FR-11; NFR-3 (compra), NFR-7 · **Data:** 2026-12-10 (PL7)
-**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI) com merge no PR #40. TASK-TP-03 (infraestrutura do `core-api`, PR #42), TASK-TP-04 (migração `001_ticketing.sql`, PR #43) e TASK-TP-05 (testes de aceitação, vermelho, PR #44) com merge a 10/12. TASK-TP-06 (autenticação com `@metro/shared/auth`) e TASK-TP-07 (catálogo) implementadas a 10/12 (sessão `S-20261210-47`), à espera de revisão.
+**Estado:** em curso. TASK-TP-01 concluída a 7/12; TASK-TP-02 (contrato OpenAPI) com merge no PR #40. TASK-TP-03 (infraestrutura do `core-api`, PR #42), TASK-TP-04 (migração `001_ticketing.sql`, PR #43) e TASK-TP-05 (testes de aceitação, vermelho, PR #44) com merge a 10/12. TASK-TP-06 (autenticação com `@metro/shared/auth`) e TASK-TP-07 (catálogo) com merge no PR #61. TASK-TP-16 (`consumeForValidation`), TASK-TP-08 (compra idempotente) e TASK-TP-09 (carteira) implementadas a 10/12 (sessão `S-20261210-49`), à espera de revisão.
 
 ## Âmbito e rastreabilidade
 
 Cenário(s) completo(s) selecionado(s): o alvo mínimo de `tasks.md`, **AC-02, AC-03 e AC-06** com PostgreSQL real. A API emite um bilhete, mostra-o na carteira e devolve o mesmo resultado no retry; dois pedidos simultâneos com a mesma chave emitem um só bilhete.
-Tarefas concluídas: TASK-TP-01 a TASK-TP-05. Em revisão: TASK-TP-06 e TASK-TP-07. Trabalho por fazer: TASK-TP-08 a TASK-TP-16.
+Tarefas concluídas: TASK-TP-01 a TASK-TP-07. Em revisão: TASK-TP-16, TASK-TP-08 e TASK-TP-09. Trabalho por fazer: TASK-TP-10 a TASK-TP-15.
 
 | Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
 |---|---|---|---|---|
@@ -15,21 +15,25 @@ Tarefas concluídas: TASK-TP-01 a TASK-TP-05. Em revisão: TASK-TP-06 e TASK-TP-
 | REQ-TP-01, 03, 04, 10, 12; FD-03, FD-05, FD-09 / esquema e *seed* | TASK-TP-04 | `backend/core-api/migrations/001_ticketing.sql` | `test/integration/ticketing.migration.test.ts` (8 testes) | Pass (local, com PostgreSQL real) |
 | REQ-TP-01 / AC-01 | TASK-TP-07 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-01)` | Pass (local, com PostgreSQL real) |
 | REQ-TP-09 / `503` do catálogo (design §6) | TASK-TP-07 | `src/modules/tickets/tickets.routes.ts` | `src/modules/tickets/tickets.routes.test.ts` | Pass (local) |
-| REQ-TP-02, 03, 07, 10 / AC-02 | TASK-TP-08, TP-09 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-02)` | Fail (vermelho; `todo` até TASK-TP-09) |
-| REQ-TP-04 / AC-03 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-03)` | Fail (vermelho; `todo` até TASK-TP-08) |
-| REQ-TP-05 / AC-04 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-04)` | Fail (vermelho; `todo` até TASK-TP-08) |
-| REQ-TP-02, FD-05 / AC-05 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-05)` | Fail (vermelho; `todo` até TASK-TP-08) |
-| REQ-TP-06 / AC-06 | TASK-TP-08, TP-10 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-06)` | Fail (vermelho; `todo` até TASK-TP-08) |
-| REQ-TP-04, 08 / AC-07 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-07)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-02, 03, 07, 10 / AC-02 | TASK-TP-08, TP-09 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-02)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-04 / AC-03 | TASK-TP-08 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-03)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-05 / AC-04 | TASK-TP-08 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-04)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-02, FD-05 / AC-05 | TASK-TP-08 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-05)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-06 / AC-06 | TASK-TP-08, TP-10 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-06)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-04, 08 / AC-07 | TASK-TP-08 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-07)` | Pass (local, com PostgreSQL real) |
 | REQ-TP-08 / AC-08 | TASK-TP-06 | `src/modules/tickets/tickets.routes.ts` (`requireRole('passenger')` de `@metro/shared/auth`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-08)` | Pass (local, com PostgreSQL real) |
-| REQ-TP-08 / AC-09 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-09)` | Fail (vermelho; `todo` até TASK-TP-08) |
-| REQ-TP-07 / AC-10 | TASK-TP-09 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-10)` | Fail (vermelho; `todo` até TASK-TP-09) |
-| REQ-TP-04, FD-05 / AC-13 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-13)` | Fail (vermelho; `todo` até TASK-TP-08) |
-| REQ-TP-04 / AC-14 | TASK-TP-08 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-14)` | Fail (vermelho; `todo` até TASK-TP-08) |
+| REQ-TP-08 / AC-09 | TASK-TP-08 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-09)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-07 / AC-10 | TASK-TP-09 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-10)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-04, FD-05 / AC-13 | TASK-TP-08 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-13)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-04 / AC-14 | TASK-TP-08 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-14)` | Pass (local, com PostgreSQL real) |
 | REQ-TP-08 / AC-15 | TASK-TP-06 | `src/modules/tickets/tickets.routes.ts` (`requireRole('passenger')`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-15)` | Pass (local, com PostgreSQL real) |
-| REQ-TP-12 / AC-16 | TASK-TP-09 | — | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-16)` | Fail (vermelho; `todo` até TASK-TP-09) |
+| REQ-TP-12 / AC-16 | TASK-TP-09 | `src/modules/tickets/` (`tickets.routes.ts`, `tickets.service.ts`, `tickets.repository.ts`, `tickets.schemas.ts`) | `test/integration/ticket-purchase.acceptance.test.ts`, `(AC-16)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-07 / paginação da carteira (25 → 20 + `nextCursor`, depois 5 + `null`; `400` em `limit`/`cursor` inválidos) | TASK-TP-09 | `src/modules/tickets/` | `test/integration/ticket-purchase.acceptance.test.ts`, `(TASK-TP-09)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-13 / AC-17 (regras 1, 2, 3, 4 e 6) | TASK-TP-16 | `src/modules/tickets/tickets.service.ts` (`consumeForValidation`), `tickets.repository.ts` (`lockTicket`, `updateTicketLifecycle`) | `test/integration/tickets.consume.integration.test.ts`, `(AC-17)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-13 / regras 5 e 7 (`tickets.md` §5) | TASK-TP-16 | idem | `test/integration/tickets.consume.integration.test.ts`, `(rules 5 and 7, …)` | Pass (local, com PostgreSQL real) |
+| REQ-TP-13 / AC-18 | TASK-TP-16 | idem (`SELECT … FOR UPDATE`) | `test/integration/tickets.consume.integration.test.ts`, `(AC-18)` | Pass, 20/20 seguidas (local, com PostgreSQL real) |
 
-AC-11 (TASK-TP-12) e AC-12 (TASK-TP-11) ainda não têm teste. AC-17 e AC-18 são da TASK-TP-16.
+AC-11 (TASK-TP-12) e AC-12 (TASK-TP-11) ainda não têm teste.
 
 ## Evidência de execução
 
@@ -139,11 +143,58 @@ Worktree `claude/tp-auth-catalog-dd0cb4`, criada de `origin/main` depois do merg
 - Verificações da raiz, com `TEST_DATABASE_URL` definido: `npm run lint` → exit 0; `npm run typecheck` → exit 0; `npm test` → exit 0 (`@metro/shared` 12 pass; `core-api` 46 testes, 30 pass, 16 todo, 0 fail; `notification-service` e `validation-service` 2 pass e 4 todo cada); `npm run build` → exit 0.
 - Não corrido: o *smoke* em contentores (`container-smoke`). No contentor ainda não há migrações (TASK-TP-13), por isso o `GET /v1/ticket-types` aí falharia com `500`; o *smoke* só verifica o `/health`.
 
+### TASK-TP-16, TASK-TP-08 e TASK-TP-09 (sessão `S-20261210-49`, a partir de `main` `4630850`)
+
+Worktree `claude/tp-purchase-8da35b`, criada de `origin/main` `4630850` depois do merge dos PR #59 a #63 (confirmado com `git fetch`: `HEAD` = `origin/main`). Pré-requisitos: PostgreSQL do compose já a correr (`127.0.0.1:55432`, *healthy*); `TEST_DATABASE_URL=postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core`; `npm ci`. As tarefas foram feitas por esta ordem, uma de cada vez, cada uma com vermelho antes do código.
+
+**TASK-TP-16 — `consumeForValidation`** (contrato `backend/contracts/tickets.md` §3). A assinatura é a do contrato: `ticketsService.consumeForValidation(tx: Tx, ticketId: string, at: Date): Promise<ConsumeResult>`, exportada de `src/modules/tickets/tickets.service.ts` (objeto `ticketsService`; o tipo `ConsumeResult` também é exportado). O repositório lê a linha com `SELECT … FOR UPDATE` (`lockTicket`) e grava com `updateTicketLifecycle`; as regras 1 a 7 estão no serviço, pela ordem do contrato. A função não faz `COMMIT` nem `ROLLBACK` e deixa passar os erros da base de dados.
+
+- Testes primeiro: `test/integration/tickets.consume.integration.test.ts`, com 3 testes (AC-17; regras 5 e 7, que o contrato §5 pede e o AC-17 não cobre; AC-18). *Stub* com a assinatura do contrato, que devolvia sempre `ticket-not-found`.
+- Vermelho: `npx tsx --conditions=development --test test/integration/tickets.consume.integration.test.ts` (em `backend/core-api`) → exit 1; 3 testes, **3 fail, todos `AssertionError`** (por exemplo, AC-18: `actual [ 'ticket-not-found', 'ticket-not-found' ]`, `expected [ 'accepted', 'ticket-exhausted' ]`).
+- Verde: o mesmo comando → exit 0, 3/3 pass.
+- **Correção do teste AC-18, antes de o dar por concluído (teste novo desta sessão, nenhuma asserção mudou):** como contraprova, tirou-se o `FOR UPDATE` do repositório e o AC-18 **continuou a passar** (5/5): sem coordenação, as duas transações corriam uma depois da outra e o teste não provava nada. O teste passou a forçar a sobreposição: a transação A consome o bilhete e só faz `COMMIT` quando a B está à espera de um *lock* (consulta a `pg_stat_activity`, sem `sleep` fixo, com prazo de 5 s). Com isto, **sem `FOR UPDATE` falha 5/5** (`actual [ 'accepted', 'accepted' ]`) e **com `FOR UPDATE` passa 20/20 seguidas** (`--test-name-pattern "AC-18"`, num ciclo de 20 processos). O `FOR UPDATE` foi reposto e verificado.
+- Decisão do agente a confirmar: um `ticketId` que não é UUID devolve `ticket-not-found` (regra 1) sem ir à base de dados, porque o *cast* para `uuid` daria erro `22P02` e abortaria a transação de quem chama.
+
+**TASK-TP-08 — compra idempotente** (design §4, ADR-0009). Substitui o `501`. `tickets.schemas.ts` (zod): `Idempotency-Key` de 8 a 128 `[A-Za-z0-9_-]` (FD-08) e corpo `strictObject({ ticketTypeId: uuid })`. `purchaseTicket` no serviço: *hash* SHA-256 do JSON canónico do corpo validado (`{"ticketTypeId":"…"}`); (1) procura `(passenger_id, idempotency_key)` antes das regras de negócio — mesmo *hash* → `201` com o `response_body` guardado e `Idempotency-Replayed: true`; outro *hash* → `409 idempotency-key-reused`; (2) senão, numa transação: tipo `WHERE id AND on_sale FOR SHARE` (sem tipo → `422 ticket-type-not-available`, *rollback*), `INSERT ticket_purchases … ON CONFLICT (passenger_id, idempotency_key) DO NOTHING`, e, se inseriu, `INSERT tickets` (cópia das condições, `issued`) e `UPDATE ticket_purchases SET response_body`. Se o `INSERT` não inseriu (pedido concorrente confirmou primeiro), volta a (1) uma vez. IDs UUID v7 (`uuid.v7`); `passengerId` só de `req.auth.accountId`; falha de ligação → `503` + `Retry-After: 5`. Log de uma linha com os IDs da aquisição e do bilhete, sem token nem dados pessoais (REQ-TP-10).
+
+- Testes primeiro: o `todo` de AC-03, 04, 05, 06, 07, 09, 13 e 14 saiu do mapa `pendingUntil` (regra da TP-05), sem mudar asserções. O AC-02 ficou em `todo` até à TP-09 (precisa da carteira).
+- Vermelho: `npx tsx --conditions=development --test test/integration/ticket-purchase.acceptance.test.ts` → exit 1; 14 testes, 3 pass (AC-01, 08, 15), **8 fail, todos `AssertionError`** (a rota respondia `501`: "missing key: expected 400, got 501", "unknown type: expected 422, got 501", `201` esperado), 3 todo.
+- Verde: o mesmo comando → exit 0; 14 testes, **11 pass, 0 fail, 3 todo** (AC-02, 10, 16).
+- AC-06 (condição da TP-10, corrida aqui só como verificação): 20/20 seguidas. Para saber se o ramo de conflito é mesmo exercitado, pôs-se temporariamente um `console.log` nesse ramo: apareceu em 4 de 5 execuções do AC-06. O `console.log` foi retirado. A TP-10 continua por fechar formalmente.
+- **O SQL da transação precisa de revisão humana** (condição de conclusão da TP-08): `tickets.repository.ts`, funções `findPurchaseByKey`, `lockTicketTypeOnSale`, `insertPurchase`, `insertTicket` e `setPurchaseResponse`.
+
+**TASK-TP-09 — carteira.** `GET /v1/me/tickets` (cursor opaco em base64url de `{"p": purchasedAt, "i": id}`, o formato do exemplo do OpenAPI; `limit` 1 a 100, por omissão 20; `400` se `limit` ou `cursor` forem inválidos) e `GET /v1/me/tickets/{ticketId}` (`400` se não for UUID; `404` se não existir ou for de outra conta, DD-02). As duas consultas calculam o estado efetivo em SQL (`CASE WHEN status = 'active' AND expires_at <= $now THEN 'expired'`), com a hora do Core, sem escrever (FD-09).
+
+- Testes primeiro: o `todo` de AC-02, AC-10 e AC-16 saiu do mapa, sem mudar asserções. Acrescentou-se **um teste novo** (não é um AC; é a condição de conclusão da TP-09 em `tasks.md`): 25 compras → página de 20 com `nextCursor`, depois 5 com `null`, sem repetidos, por ordem `purchased_at DESC, id DESC`; e `400` para `limit=0`, `limit=101`, `limit=abc` e `cursor=not-a-cursor`.
+- Vermelho: o mesmo comando → exit 1; 15 testes, 11 pass, **4 fail, todos `AssertionError` `404 !== 200`** (AC-02, AC-10, AC-16 e o da paginação).
+- Verde: o mesmo comando → exit 0; **15 testes, 15 pass, 0 fail, 0 todo**.
+- Atalho registado no código (`shortcut:`): o cursor guarda milissegundos; serve porque `purchased_at` é sempre escrito a partir de um `Date` de JS.
+
+**Verificações finais (raiz, com `TEST_DATABASE_URL`):** `npm run lint` → exit 0; `npm run typecheck` → exit 0; `npm run build` → exit 0; `npm test` → exit 0 (`@metro/shared` 15 pass; `core-api` 81 testes, 76 pass, 0 fail, 5 todo, todos de `observability` TASK-OBS-04/06; `notification-service` e `validation-service` 2 pass e 4 todo cada).
+
+**Smoke em contentores:** a porta `127.0.0.1:8080` estava ocupada por outro processo, e a `127.0.0.1:55432` pelo PostgreSQL partilhado (projeto Compose `metroisjustabus`). Correu-se com `FRONTEND_BIND_ADDRESS=127.0.0.2`, `AUTH_JWT_SECRET` e `SERVICE_TOKEN` gerados com `openssl rand -hex 32`, e um *override* fora do repositório que publica o PostgreSQL deste projeto em `55433`: `docker compose --profile container build` → exit 0; `up -d --no-build --wait` → exit 0; `SMOKE_BASE_URL=http://127.0.0.2:8080 node scripts/smoke.mjs` → exit 0 (frontend, `core-api` e `notification-service` OK); `down` → exit 0. O PostgreSQL partilhado continuou a correr. O *smoke* só verifica o `/health`; no contentor ainda não há migrações (TASK-TP-13).
+
+**Não corrido:** CI (não houve *push*); AC-11 e AC-12 (TP-12, TP-11). A confirmação do João de que a assinatura serve à VAL-04 (condição da TP-16) está por obter.
+
+### Revisão do PR #66 (Gonçalo e Miguel), na mesma sessão de coordenação `S-20261210-44`
+
+Pedidos da revisão, analisados antes de corrigir; os três confirmaram-se com um teste que falhava:
+- **Gonçalo (*changes requested*):** a primeira procura da chave acontece fora da transação. Se outro pedido confirmar a mesma chave depois dessa procura e o tipo sair de venda antes do `FOR SHARE`, o segundo pedido respondia `422` em vez de repetição (mesmo corpo) ou `409` (outro corpo), contra o AC-14 e o ADR-0009.
+- **Miguel (sem bloqueio):** o *hash* usava o `ticketTypeId` tal como chegava; a mesma chave com o UUID em maiúsculas dava `409` em vez de repetição.
+
+**Testes novos** em `ticket-purchase.acceptance.test.ts`, sem alterar asserções existentes: dois testes de concorrência, em que uma transação de teste segura o tipo com `FOR UPDATE`, espera (pela condição em `pg_stat_activity`, sem `sleep`) que o pedido B fique bloqueado no `FOR SHARE` depois da procura, e só então confirma a compra com `K1` e tira o tipo de venda; e um teste da repetição com o UUID em maiúsculas.
+- Vermelho: `TEST_DATABASE_URL=… npx tsx --test --test-name-pattern "PR #66" test/integration/ticket-purchase.acceptance.test.ts` → 3 fail por asserção (`422` em vez de `201`; `expected 409, got 422`; `409` em vez de `201`).
+- Correção em `purchaseTicket`: o `ticketTypeId` passa a minúsculas antes do *hash*; um `422` volta a consultar a chave e, se já estiver confirmada, devolve a repetição ou o `409`. Se o outro pedido ainda não confirmou, o `422` é o resultado de uma ordem em série com este pedido primeiro e não deixa rasto. Sem *locks* aplicacionais (design §4, ADR-0009).
+- Verde: o mesmo comando → 3 pass, 0 fail. Os testes `PR #66`, AC-06 e AC-14 passaram em **20 execuções seguidas sem falhas**.
+
+**Verificações (raiz, com `TEST_DATABASE_URL`):** `npm run lint`, `typecheck`, `build` → exit 0; `npm test` → exit 0 (`@metro/shared` 15 pass; `core-api` 84 testes, 79 pass, 0 fail, 5 todo de `observability`; `notification-service` e `validation-service` 2 pass e 4 todo cada). Smoke em contentores não corrido de novo (só mudou `tickets.service.ts` e testes).
+
 ## Uso de IA e decisões humanas
 
 - Ferramenta/modelo e instrução representativa: Claude Code (desktop) / Claude Opus 5.5, sessão `S-20261210-02`. Instrução: "diz-me qual é a próxima TASK-TP por fazer (respeitando as dependências) e o que bloqueia. Uma tarefa por PR, testes primeiro […], e regista os resultados reais no validation.md."
 - Revisão humana e decisões: o Bruno decidiu que, por regra, o agente pára antes do commit (como o prompt 5 do guia); na TASK-TP-02 pediu depois ao agente que fizesse o commit e abrisse o PR #40. Na TASK-TP-03 decidiu o desvio do `AUTH_JWT_SECRET` descrito acima (sessão `S-20261210-03`). TASK-TP-04: sessão `S-20261210-04`, sem decisões novas. TASK-TP-05 (sessão `S-20261210-05`): o Bruno aprovou os 14 testes e as três escolhas de infraestrutura antes da escrita; decidiu também continuar as tarefas com PRs empilhados. Antes de escrever, o agente não tinha lido o guia `2026-12-05-fluxo-spec-agente.md` nem o *steering*; o Bruno perguntou se o tinha feito e o agente leu-os, o que corrigiu o nome do branch (`feature/…`) e o fluxo de commit.
 - TASK-TP-06 e TP-07 (sessão `S-20261210-47`): instrução do Bruno, dada noutra sessão, para fazer a TP-06 com os seguimentos de `accounts-access` e depois a TP-07, e para não chamar `configureAuth`/`configureProblem` no `index.ts` se isso colidisse com a TASK-ACC-05. Colidia, por isso ficou de fora (ver acima). O atalho `501` na rota de compra é uma escolha do agente, a confirmar na revisão.
+- TASK-TP-16, TP-08 e TP-09 (sessão `S-20261210-49`): instrução do Bruno, dada noutra sessão, para fazer as três por esta ordem, com testes primeiro e sem commit. Escolhas do agente a confirmar na revisão: `ticket-not-found` para um `ticketId` que não é UUID; a correção do teste AC-18 (descrita acima); o teste novo da paginação; a linha de log da compra.
 - Alterações aos artefactos do PL6: nenhuma.
 
 ## Limitações e reflexão
