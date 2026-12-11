@@ -4,6 +4,13 @@ set -euo pipefail
 state_dir=/srv/metro/state
 edge_dir=/srv/metro/edge
 monitoring_targets=/srv/metro/monitoring/targets.json
+# Monitoring is opt-in. Failure to publish discovery must never leave rollback half-committed.
+update_monitoring_targets() {
+  local color=$1
+  if ! node scripts/monitoring-targets.mjs "$color" "$monitoring_targets"; then
+    printf 'Warning: monitoring targets not updated for %s.\n' "$color" >&2
+  fi
+}
 app_compose() {
   local color=$1 tag=$2
   shift 2
@@ -73,10 +80,10 @@ if ! SMOKE_BASE_URL=http://127.0.0.1 SMOKE_CHECK_MONITORING=off node scripts/smo
 fi
 
 printf '%s\n' "$previous_color" > "$state_dir/active-color"
-node scripts/monitoring-targets.mjs "$previous_color" "$monitoring_targets"
 printf '%s\n' "$previous_tag" > "$state_dir/active-tag"
 printf '%s\n' "${previous_tag#sha-}" > "$state_dir/installed-commit"
 rm "$state_dir/previous-color" "$state_dir/previous-tag"
 complete_worker_handoff
+update_monitoring_targets "$previous_color"
 printf '%s %s rollback color=%s\n' "$(date -u +%FT%TZ)" "$previous_tag" "$previous_color" >> "$state_dir/deployments.log"
 echo "Production image restored: $previous_tag ($previous_color)"
