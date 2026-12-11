@@ -105,6 +105,7 @@ services:
     environment:
       CORE_API_UPSTREAM: metro-${COLOR:?COLOR is required}-core-api:3001
       NOTIFICATIONS_UPSTREAM: metro-${COLOR:?COLOR is required}-notification-service:3003
+      VALIDATION_UPSTREAM: metro-${COLOR:?COLOR is required}-validation-service:3002
     depends_on:
       core-api: {condition: service_healthy}
       validation-service: {condition: service_healthy}

@@ -14,6 +14,9 @@ const proxyEndpoints = [
   [`${frontendBaseUrl}/api/health`, 'core-api'],
   [`${frontendBaseUrl}/api/notifications/health`, 'notification-service'],
 ];
+if (process.env.SMOKE_CHECK_VALIDATION !== 'off') {
+  proxyEndpoints.push([`${frontendBaseUrl}/api/validation/health`, 'validation-service']);
+}
 const endpoints = process.env.SMOKE_BASE_URL ? proxyEndpoints : [...directEndpoints, ...proxyEndpoints];
 
 for (const [url, service] of endpoints) {
@@ -26,6 +29,14 @@ for (const [url, service] of endpoints) {
   }
 
   console.log(`${service}: ${url} OK`);
+}
+
+// Reject internal operations at the public proxy, regardless of path case or trailing slash.
+for (const path of ['/api/v1/internal', '/api/v1/internal/', '/api/v1/internal/validations', '/api/v1/INTERNAL/validations']) {
+  const url = `${frontendBaseUrl}${path}`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (response.status !== 404) throw new Error(`${url} exposed a private Core route with HTTP ${response.status}`);
+  console.log(`internal route blocked: ${url}`);
 }
 
 if (process.env.SMOKE_CHECK_MONITORING !== 'off') {
