@@ -347,10 +347,42 @@ O relógio principal fica em `2026-12-09T00:30:00Z`. Os vetores de horas e posi�
 | `npx.cmd tsx --conditions=development --test backend/core-api/test/integration/network-materialization.test.ts` com `CI=true`, sem `NET_MATERIALIZATION_RED` e sem `TEST_DATABASE_URL` | Exit 0. 13 casos ignorados explicitamente: 12 pela ativação e pré-requisito NET-07 e um pela confirmação de OQ-11. Zero executados, zero falhas, sem preparação da BD. |
 | `git diff --check` e validação do CSV | Exit 0. Cabeçalho e 18 colunas preservados, IDs únicos e `effort_min` vazio para a nova sessão. |
 
-A branch `test/net-materialization` partiu de `35864f6`. A NET-07 não estava integrada nesta base. **A execução Red, a preparação PostgreSQL e todas as provas funcionais acima permanecem pendentes.** Após integração, executar a suite com `NET_MATERIALIZATION_RED=1` e `TEST_DATABASE_URL` exclusivamente descartável. Falhas de fixture, ligação ou importação não contam como Red. As provas HTTP de coleção, intervalo civil e deduplicação ficam em NET-10/11. As provas de publicação e de integração VAL ficam nas tarefas próprias, incluindo NET-22.
+A branch `test/net-materialization` partiu de `35864f6`. A NET-07 não estava integrada nessa base. A execução Red e a preparação PostgreSQL ficaram pendentes na sessão D13. As provas HTTP de coleção, intervalo civil e deduplicação ficam em NET-10/11. As provas de publicação e de integração VAL ficam nas tarefas próprias, incluindo NET-22.
+
+### Prova Red executada — S-20261211-D17
+
+David autorizou a prova com `1b0ddf7` integrado em `test/net-materialization` (HEAD `21471e6)). A suite coincide com `11e1dda`. Foi inicializado um cluster temporário PostgreSQL 17.2 em loopback. `psql` confirmou a BD nova `net17_disposable`, único destino de `TEST_DATABASE_URL`. Cada caso ativo aplicou as migrações num esquema próprio e confirmou as oito tabelas NET. Os dez casos de inverno verificaram três versões e 45 passagens. As identidades de inverno foram conferidas no SQL da fixture contra o mapa do contrato: `u1-DU-0-854` (401/501), `u1-Sab-0-512` (407/507) e `u1-Dom-0-124` (413/513), todos na primeira revisão. Os dois casos de julho usaram o seed NET-07 e verificaram no PostgreSQL as identidades lógicas e de versão (10001/20001, 10002/20002 e 10091/20091), variantes e vigência em `2026-07-09`. Todos os casos ativos confirmaram zero viagens, revisões e passagens concretas antes do carregamento do módulo.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-materialization.test.ts` com `NET_MATERIALIZATION_RED=1` e `TEST_DATABASE_URL` descartável | Exit 1. 13 casos, 12 falhas `ERR_ASSERTION`, 1 ignorado por OQ-11, zero sucessos, cancelamentos ou todo. |
+| Mesmo comando sem `NET_MATERIALIZATION_RED` e sem `TEST_DATABASE_URL` | Exit 0. 13 ignorados explicitamente, 12 pela ativação temporária e um por OQ-11. Zero executados, sem preparação da BD. |
+| `npm.cmd run lint`, `npm.cmd run typecheck` e `git diff --check` | Exit 0 em cada comando. |
+
+| Caso | Critério e comportamento preparado | Resultado Red |
+|---|---|---|
+| A1 | AC-16, materialização nos dois limites inclusivos | Falhou na asserção de existência do módulo. |
+| A2 | AC-16, plano de domingo fora de D0/D1 | Falhou na mesma asserção. |
+| B1 | AC-16, UUID concreto estável em repetição | Falhou na mesma asserção. |
+| B2 | AC-16, uma materialização sob concorrência | Falhou na mesma asserção. |
+| C | AC-16, rollback após escrita e nova tentativa | Falhou na mesma asserção. |
+| D1 | AC-17, previsões de dia útil e sábado fora da janela sem escritas | Falhou na mesma asserção. |
+| D2 | AC-17, ausência de plano antes da vigência | Falhou na mesma asserção. |
+| E | AC-17, preservação histórica e leitura pelas duas identidades | Falhou na mesma asserção. |
+| F1 | AC-18, horas estendidas de sexta com passagens civis de sábado | Falhou na mesma asserção. |
+| F2 | AC-18, pares persistidos, previstos e elegíveis sem duplicação | Falhou na mesma asserção. |
+| G1 | AC-22 local, UUID confirmado sem consulta HTTP anterior | Falhou na mesma asserção. |
+| G2 | AC-17/22 local, `materialization-window-exceeded` para sábado com plano aplicável | Falhou na mesma asserção. |
+| H | OQ-11, preservação das posições na inversão de março | Ignorado explicitamente até confirmação formal. |
+
+A asserção em `network-materialization.test.ts:132` falhou antes do import dinâmico nos 12 casos. A execução comprova a ausência de `network-materialization` após as precondições. As verificações de `createNetworkMaterialization`, `resolvePlan`, `readPersistedPlan`, `requireConcreteOccurrence` e as asserções de comportamento só serão atingidas no Green. Não houve falhas de infraestrutura, importação, migração, fixture ou timeout. O bloco `finally` removeu as variáveis temporárias, encerrou o servidor e eliminou o cluster.
+
+**NET-17 concluída em Red.** AC-16/17/18/22 local permanecem por comprovar em NET-18. OQ-11 e OQ-12 continuam abertas.
 
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81) e `S-20261211-D11` (cobertura permanente das horas no seed). A aprovação humana original da PL6 está ligada em [review.md](review.md).
 
 A sessão `S-20261211-D13` regista a preparação e a aprovação humana da matriz da NET-17.
+
+A sessão `S-20261211-D17` regista a execução Red da NET-17 após integração da NET-07.
