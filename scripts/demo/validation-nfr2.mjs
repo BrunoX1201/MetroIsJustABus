@@ -80,7 +80,7 @@ function coreScalar(sql) {
 function ticketSnapshot(ticketId) {
   const value = coreScalar('SELECT status || \'|\' || journeys_used FROM tickets WHERE id = ' + uuidLiteral(ticketId));
   const [status, count] = value.split('|');
-  assert.ok(status && /^\\d+$/.test(count ?? ''), 'ticket snapshot missing or malformed');
+  assert.ok(status && /^[0-9]+$/.test(count ?? ''), 'ticket snapshot missing or malformed');
   return { status, journeysUsed: Number(count) };
 }
 function acceptedOnTrip(tripId) {
@@ -150,7 +150,7 @@ try {
   const unavailable = await validate(staff, secondBody, secondKey);
   const elapsed = performance.now() - start;
   const problem = isStatus(unavailable, 503, 'core unavailable');
-  assert.match(unavailable.headers.get('Content-Type') ?? '', /^application\\/problem\\+json/);
+  assert.ok((unavailable.headers.get('Content-Type') ?? '').startsWith('application/problem+json'), 'expected Problem Details content type');
   assert.equal(problem?.status, 503, '503 must have a Problem Details status');
   assert.ok(elapsed <= 3500, 'NFR-2 response took ' + elapsed.toFixed(1) + ' ms (>3500 ms)');
   assert.ok(Number(unavailable.headers.get('Retry-After')) >= 1, '503 must include Retry-After');
