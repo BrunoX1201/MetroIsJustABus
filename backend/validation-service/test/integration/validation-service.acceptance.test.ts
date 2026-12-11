@@ -34,10 +34,6 @@ import {
   type ValidationServiceHarness,
 } from '../support/validations.js';
 
-function options(_ac: string) {
-  return { skip };
-}
-
 let h: ValidationServiceHarness;
 
 before(async () => {
@@ -67,7 +63,7 @@ function publicBody(overrides: {
   };
 }
 
-test('should authenticate staff, forward to core with SERVICE_TOKEN and record a completed attempt in metro_validation when validating K1 (AC-01)', options('AC-01'), async () => {
+test('should authenticate staff, forward to core with SERVICE_TOKEN and record a completed attempt in metro_validation when validating K1 (AC-01)', { skip }, async () => {
   const ticketId = uuidv7();
   const expected = buildAcceptedResult({ ticketId, tripId: TRIP_1, clientTime: CLIENT_T0 });
   h.core.setHandler((_req, res, captured) => {
@@ -113,7 +109,7 @@ test('should authenticate staff, forward to core with SERVICE_TOKEN and record a
   assert.equal(attempt.last_trace_id, traceId);
 });
 
-test('should forward idempotent replays including canonical variants and return Idempotency-Replayed while keeping completed status when repeating K1, K2 or a rejected key (AC-06)', options('AC-06'), async () => {
+test('should forward idempotent replays including canonical variants and return Idempotency-Replayed while keeping completed status when repeating K1, K2 or a rejected key (AC-06)', { skip }, async () => {
   const singleId = uuidv7();
   const dailyId = uuidv7();
   const missingId = uuidv7();
@@ -203,7 +199,7 @@ test('should forward idempotent replays including canonical variants and return 
   assert.deepEqual(rejReplay.body, rejFirst.body);
 });
 
-test('should return 409 idempotency-key-reused without regressing completed status and after a 404 attempt when K1 or K13 is reused with different data or operator (AC-07)', options('AC-07'), async () => {
+test('should return 409 idempotency-key-reused without regressing completed status and after a 404 attempt when K1 or K13 is reused with different data or operator (AC-07)', { skip }, async () => {
   const ticketId = uuidv7();
   const originalResult = buildAcceptedResult({ ticketId, tripId: TRIP_1 });
 
@@ -278,7 +274,7 @@ test('should return 409 idempotency-key-reused without regressing completed stat
   assert.equal(k13Attempt?.status, 'rejected_request');
 });
 
-test('should return 503 with Retry-After within 3.5s on a single attempt when core times out or is unavailable and accept the first request after recovery (AC-10)', options('AC-10'), async () => {
+test('should return 503 with Retry-After within 3.5s on a single attempt when core times out or is unavailable and accept the first request after recovery (AC-10)', { skip }, async () => {
   const ticketId = uuidv7();
   const activeTimers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -334,7 +330,7 @@ test('should return 503 with Retry-After within 3.5s on a single attempt when co
   }
 });
 
-test('should recover with 200 Idempotency-Replayed on retry with K12 after the core committed and the response was lost (AC-11)', options('AC-11'), async () => {
+test('should recover with 200 Idempotency-Replayed on retry with K12 after the core committed and the response was lost (AC-11)', { skip }, async () => {
   const ticketId = uuidv7();
   const committed = buildAcceptedResult({ ticketId, tripId: TRIP_1 });
   let committedInCore = false;
@@ -372,7 +368,7 @@ test('should recover with 200 Idempotency-Replayed on retry with K12 after the c
   assert.equal(attempt.last_outcome, 'accepted');
 });
 
-test('should reject unauthenticated, passenger, service-token and orphan-staff requests with 401 or 403 and record rejected_request on orphan staff (AC-14)', options('AC-14'), async () => {
+test('should reject unauthenticated, passenger, service-token and orphan-staff requests with 401 or 403 and record rejected_request on orphan staff (AC-14)', { skip }, async () => {
   const body = publicBody();
   const wrongSignature = await signTestToken({
     sub: h.staff1.accountId,
@@ -446,7 +442,7 @@ test('should reject unauthenticated, passenger, service-token and orphan-staff r
   assert.equal(attempt.last_http_status, 401);
 });
 
-test('should return 400 invalid-request without calling core when Idempotency-Key or body fields are missing, malformed or contain extra properties (AC-16)', options('AC-16'), async () => {
+test('should return 400 invalid-request without calling core when Idempotency-Key or body fields are missing, malformed or contain extra properties (AC-16)', { skip }, async () => {
   const valid = publicBody();
   const badCases: Array<[string, { key?: string; body: unknown }]> = [
     ['missing Idempotency-Key', { body: valid }],
@@ -470,7 +466,7 @@ test('should return 400 invalid-request without calling core when Idempotency-Ke
   assert.equal(await h.countAttempts(), 0, 'invalid requests must not create validation_attempts rows');
 });
 
-test('should propagate generic 500 Problem Details and record core_error without regressing completed attempts when core fails with 500 (AC-17)', options('AC-17'), async () => {
+test('should propagate generic 500 Problem Details and record core_error without regressing completed attempts when core fails with 500 (AC-17)', { skip }, async () => {
   const ticketId = uuidv7();
   h.core.setHandler((_req, res, captured) => {
     const traceId = String(captured.headers['x-trace-id'] ?? '');
@@ -535,7 +531,7 @@ test('should propagate generic 500 Problem Details and record core_error without
   assert.equal(completedAttempt?.attempt_count, 2);
 });
 
-test('should return 503 with Retry-After without calling core when metro_validation database is unavailable (AC-21)', options('AC-21'), async () => {
+test('should return 503 with Retry-After without calling core when metro_validation database is unavailable (AC-21)', { skip }, async () => {
   const { createApp } = await import('../../src/app.js');
   const deadPool = createPool({
     connectionString: 'postgres://metro_validation:metro_validation_dev@127.0.0.1:1/metro_validation',
@@ -564,7 +560,7 @@ test('should return 503 with Retry-After without calling core when metro_validat
   }
 });
 
-test('should replace external X-Trace-Id, propagate it to core, emit structured JSON logs without secrets and track attempt_count in metro_validation (AC-22)', options('AC-22'), async () => {
+test('should replace external X-Trace-Id, propagate it to core, emit structured JSON logs without secrets and track attempt_count in metro_validation (AC-22)', { skip }, async () => {
   const ticketId = uuidv7();
   const suppliedTrace = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   const expected = buildAcceptedResult({ ticketId, tripId: TRIP_1 });
