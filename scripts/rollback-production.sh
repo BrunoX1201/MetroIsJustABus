@@ -73,6 +73,7 @@ if ! SMOKE_BASE_URL=http://127.0.0.1 SMOKE_CHECK_MONITORING=off node scripts/smo
 fi
 
 printf '%s\n' "$previous_color" > "$state_dir/active-color"
+node scripts/monitoring-targets.mjs "$previous_color" "$monitoring_targets"
 printf '%s\n' "$previous_tag" > "$state_dir/active-tag"
 printf '%s\n' "${previous_tag#sha-}" > "$state_dir/installed-commit"
 rm "$state_dir/previous-color" "$state_dir/previous-tag"
