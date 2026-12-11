@@ -189,7 +189,7 @@ A sequência de integração da equipa é #45 → #46, com atualização da bran
 |---|---|
 | Descrições OpenAPI de erros NET | Traduzidas para inglês. Schemas, interfaces, exemplos e códigos de domínio preservados. |
 | Validação OpenAPI | Verificação documental em `validation.md`. A aprovação PL6 não certifica a implementação ou os AC. |
-| OQ-11/R-06 | Bruno propôs seguir DV-11 literalmente: avançar uma hora nas horas locais inexistentes e manter a ordem por posição. No cenário de 29/03/2026 ficam `01:50Z` e `01:10Z` nas posições originais. A main e a discussão do #46 consultadas não registam decisão posterior. A proposta continua pendente e só condiciona o subcaso de inversão. |
+| OQ-11/R-06 | Bruno propôs aplicar literalmente DV-11 e manter a ordem por posição. David Gregório, responsável NET, concordou, e Miguel confirmou a sua concordância na terceira revisão. **Acordo entre os três, a confirmar formalmente pela equipa.** A posição 1 (29/03/2026, `01:50` locais) corresponde a `01:50Z`; a posição 2 (`02:10` locais), a `01:10Z`. O teste unitário verifica a inversão entre os dois instantes. A persistência das posições fica para NET-17/18 e as provas de publicação aplicáveis. [Proposta de Bruno](https://github.com/BrunoX1201/MetroIsJustABus/pull/46#pullrequestreview-6287409548) · [Resposta de David](https://github.com/BrunoX1201/MetroIsJustABus/pull/81#issuecomment-7621671689) · [Terceira revisão de Miguel](https://github.com/BrunoX1201/MetroIsJustABus/pull/81#issuecomment-7621734728) |
 
 ### Dependências verificadas na main `6b4350f`
 
