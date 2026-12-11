@@ -40,9 +40,14 @@ services:
       dockerfile: backend/Dockerfile
       args:
         SERVICE: core-api
+    # Development stack only: the migrations run before the service starts. Production runs them as
+    # a separate deployment step and never on startup (ADR-0010).
+    command: ["sh", "-c", "node backend/core-api/dist/migrate.js && exec node backend/core-api/dist/index.js"]
     environment:
       PORT: 3001
       DATABASE_URL: postgres://metro_core:metro_core_dev@postgres:5432/metro_core
+      # Outbox relay (disruptions DD-07); WORKERS defaults to on here (ADR-0014).
+      RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
       # No default (principle 17): copy .env.example to .env, or export them (TASK-ACC-05).
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
@@ -88,11 +93,19 @@ services:
       dockerfile: backend/Dockerfile
       args:
         SERVICE: notification-service
+    # Development stack only: the migrations run before the service starts. Production runs them as
+    # a separate deployment step and never on startup (ADR-0010).
+    command: ["sh", "-c", "node backend/notification-service/dist/migrate.js && exec node backend/notification-service/dist/index.js"]
     environment:
       PORT: 3003
+      DATABASE_URL: postgres://metro_notifications:metro_notifications_dev@postgres:5432/metro_notifications
+      RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
     ports:
       - "127.0.0.1:3003:3003"
     depends_on:
+      postgres:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
     healthcheck:

@@ -28,6 +28,20 @@ for (const [url, service] of endpoints) {
   console.log(`${service}: ${url} OK`);
 }
 
+// Reads the database: fails when the core-api migrations did not run (TASK-TP-13).
+const ticketTypesUrl = `${frontendBaseUrl}/api/v1/ticket-types`;
+const ticketTypes = await fetch(ticketTypesUrl, { signal: AbortSignal.timeout(5000) });
+if (ticketTypes.status !== 200) throw new Error(`${ticketTypesUrl} returned HTTP ${ticketTypes.status}`);
+console.log(`core-api: ${ticketTypesUrl} OK`);
+
+// Disruptions: the public list reads the disruptions tables; registering needs a staff token.
+const disruptionsUrl = `${frontendBaseUrl}/api/v1/disruptions`;
+const disruptions = await fetch(disruptionsUrl, { signal: AbortSignal.timeout(5000) });
+if (disruptions.status !== 200 || !Array.isArray((await disruptions.json()).items)) throw new Error(`${disruptionsUrl} returned HTTP ${disruptions.status}`);
+const anonymousRegister = await fetch(disruptionsUrl, { method: 'POST', signal: AbortSignal.timeout(5000) });
+if (anonymousRegister.status !== 401) throw new Error(`POST ${disruptionsUrl} without a token returned HTTP ${anonymousRegister.status}, expected 401`);
+console.log(`core-api: ${disruptionsUrl} OK`);
+
 const frontend = await fetch(`${frontendBaseUrl}/`, {
   signal: AbortSignal.timeout(5000),
 });

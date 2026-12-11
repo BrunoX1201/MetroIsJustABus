@@ -1,6 +1,6 @@
 # Design preliminar — Consulta da rede (`network-consultation`)
 
-**Requisitos do projeto cobertos:** FR-1, FR-2, FR-3 · NFR-1, NFR-5, NFR-6 e NFR-8 transversais · **Estado:** preliminar (PL6, Parte 3) · 2026-12-09
+**Requisitos do projeto cobertos:** FR-1, FR-2, FR-3 · NFR-1, NFR-5, NFR-6 e NFR-8 transversais · **Estado:** desenho PL6 aprovado no PR #46; estado das dependências atualizado em 2026-12-11
 
 Deriva de [requirements.md](requirements.md) e do steering. O [PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20), integrado em `2a1a82d`, aprovou o [contrato de rede](../../../../backend/contracts/network-model.md) e o ADR-0006. A [confirmação do Miguel às 18h36](https://github.com/BrunoX1201/MetroIsJustABus/pull/20#issuecomment-7561805493) fecha a interface da vista efetiva. O PR #35 integra as etiquetas dos eventos e o PR #38 integra o desenho DIS. Os ADR-0001 e ADR-0004 foram integrados nos PRs #36 e #37. As DD e o OpenAPI seguem para revisão PL6.
 
@@ -22,13 +22,13 @@ Deriva de [requirements.md](requirements.md) e do steering. O [PR #20](https://g
 
 ## 2. Componentes e responsabilidades
 
-A main já entrega configuração do Core, acesso PostgreSQL, migração inicial de bilhética e fixtures de aceitação (#42–#44). `index.ts` carrega configuração e arranca o servidor. `createApp({ pool })` ainda é um stub. O ciclo de vida do pool partilhado, a construção da aplicação e o fecho do pool após o servidor estão por completar. NET-02/03 verificam essas entregas e propõem apenas o complemento que faltar, em coordenação com Bruno e Gonçalo. Vite e Nginx removem o prefixo público `/api`. A web atual usa dados de demonstração.
+A main entrega configuração do Core, acesso PostgreSQL, migração inicial de bilhética e fixtures (#42–#44). `index.ts` carrega configuração e autenticação, configura Problem Details, injeta um pool em `createApp` e fecha-o após o servidor. #59/#63 entregam autenticação partilhada e do Core. #72 entrega login e bilhética web. NET-02/03 partem desta fundação e verificam as lacunas NET em vez de duplicarem o arranque. Vite e Nginx removem o prefixo público `/api`.
 
 | Componente | Responsabilidade nesta funcionalidade | Alteração prevista |
 |---|---|---|
-| `backend/core-api/src/config.ts`, `index.ts` e `createApp` | Reutilizar `loadConfig` (porta, host e `DATABASE_URL`) e o arranque comum. Coordenar com Bruno e Gonçalo a injeção e o fecho do pool. O contrato de segredos e os marcadores de rota cabem a ACC. | Verificar e complementar apenas lacunas. |
-| `backend/core-api/src/infra/db.ts`, migrações e utilitários de teste | Reutilizar `createPool()`, `withTransaction()`, `isConnectionError()`, `node-pg-migrate` e a infraestrutura de esquemas isolados. Preservar `001_ticketing.sql` e coordenar a numeração NET. A execução condicionada no arranque dev/CI ainda exige acordo com Bruno e plataforma. | Fundação existente. NET acrescenta apenas as suas migrações e verificações. |
-| `@metro/shared/auth` e `@metro/shared/problem` | Usar `createRouter()` e `publicRoute()`, e mapear erros de domínio para `sendProblem`. Configurar `configureProblem({ publicPathPrefix: "/api" })` no arranque partilhado. | ADR-0012, TASK-ACC-04 e integração no Core. |
+| `backend/core-api/src/config.ts`, `index.ts` e `createApp` | Reutilizar `loadConfig` (porta, host e `DATABASE_URL`) e o arranque comum. Reutilizar a injeção em `createApp({ pool })` e o fecho após o servidor, já existentes. O contrato de segredos e os marcadores de rota cabem a ACC. | Verificar e complementar apenas lacunas. |
+| `backend/core-api/src/infra/db.ts`, migrações e utilitários de teste | Reutilizar `createPool()`, `withTransaction()`, `isConnectionError()`, `node-pg-migrate` e a infraestrutura de esquemas isolados. Preservar `001_ticketing.sql` e coordenar a numeração NET. Reutilizar o comando de migração do Core, executado separadamente em dev e deployment. | Fundação existente. NET acrescenta apenas as suas migrações e verificações. |
+| `@metro/shared/auth` e `@metro/shared/problem` | Usar `createRouter()` e `publicRoute()`, e mapear erros de domínio para `sendProblem`. Reutilizar `configureProblem({ publicPathPrefix: "/api" })`, já chamado no arranque partilhado. | ADR-0012, TASK-ACC-04 e integração no Core. |
 | `backend/core-api/src/modules/network/` | `routes` valida e mapeia HTTP. `service` seleciona planos, converte horas, resolve viagens e orquestra materialização. `repository` é o único ponto de acesso aos dados do módulo. | Novo |
 | `frontend/src/api.ts` e navegação de consulta | Abstrair chamadas a `/api/v1`, ligar a página inicial ao backend e apresentar lista, detalhe de linha e paragem, horários por data e detalhe de viagem. Reutilizar o layout atual e distinguir carregamento, vazio e erro. | Novo e alterado |
 | Outros módulos do Core e serviços independentes | Usar o serviço exportado do módulo ou as interfaces publicadas conforme a fronteira. O serviço de notificações fica fora do percurso de leitura. | Articulação nas respetivas specs |
@@ -160,7 +160,7 @@ sequenceDiagram
 | DD-06 | Testes no executor existente, com PostgreSQL real para persistência e concorrência. | Simular toda a BD ou introduzir novo executor. | Restrições e atomicidade precisam de verificação na BD. |
 | DD-07 | OpenAPI 3.1 antes das rotas e Problem Details centralizado. | Especificar a API após o código ou mapear erros em cada rota. | Reutiliza a fundação e protege os consumidores contra divergência de contrato. |
 
-**Por decidir:** ver OQ-8 a OQ-13 em requisitos. O acordo NET/DIS da FD-08 está registado em `review.md`. A aprovação da PL6 continua em OQ-8.
+**Questões residuais:** ver OQ-9 a OQ-13 em requisitos. O acordo NET/DIS da FD-08 e o fecho de OQ-8 estão em `review.md`.
 
 ## 7. Falhas, segurança e consistência
 
@@ -192,4 +192,4 @@ O [plano de tarefas](tasks.md) liga os comandos futuros aos cenários. Em PL7, r
 
 ## 9. Impacto em configuração, CI e deployment
 
-`DATABASE_URL` já é exigida por `loadConfig()`. `MIGRATE_ON_START` permanece proposta para dev/CI. `TEST_DATABASE_URL` e os utilitários de esquemas isolados de TP são reutilizados. O teste integrado de 001 ainda migra todo o diretório e exige exatamente as três tabelas de bilhética. Antes de introduzir a migração NET, Bruno deve rever a proposta de testar a presença das três tabelas ou isolar o teste da 001. Em produção o ADR-0010 exige passo de migração dedicado por base, bloqueio, backup verificado e compatibilidade entre cores. O rollback da aplicação conserva o schema e não executa down migrations automaticamente. Coordenar com a plataforma o carregamento operacional do seed. Vite/Nginx já suportam os caminhos públicos NET.
+`DATABASE_URL` já é exigida por `loadConfig()`. Dev usa a migração one-shot de `scripts/dev.mjs` e #70 integra migrações em contentores e deployments. Reutilizar o comando e os esquemas isolados de `TEST_DATABASE_URL`. O teste TP migra todo o diretório e compara exatamente as três tabelas de nome iniciado por `ticket`. As oito tabelas NET ficam fora desse filtro; a asserção não bloqueia a sua introdução. Verificar a migração conjunta na fase própria. Em produção ADR-0010 exige passo dedicado, bloqueio, backups verificados e compatibilidade entre cores; o rollback da aplicação conserva o schema. Coordenar numeração da migração NET e carregamento do seed com a plataforma.
