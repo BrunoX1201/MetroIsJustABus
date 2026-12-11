@@ -18,9 +18,20 @@ if [[ -f "$state_file" ]]; then
   previous_tag="$(<"$state_file")"
 fi
 
+# FD-07/DD-09: create-staff is the only way a staff account is born; it is idempotent.
+# shortcut: unset STAFF_EMAIL/STAFF_PASSWORD only warns so deploys work before the secrets exist; make it required once they do.
+create_staff() {
+  if [[ -z ${STAFF_EMAIL:-} || -z ${STAFF_PASSWORD:-} ]]; then
+    echo '::warning::STAFF_EMAIL/STAFF_PASSWORD not set; no staff account created.' >&2
+    return 0
+  fi
+  docker compose --profile container exec -T -e STAFF_EMAIL -e STAFF_PASSWORD core-api node backend/core-api/dist/scripts/create-staff.js
+}
+
 echo "Deploying $IMAGE_PREFIX at $IMAGE_TAG"
 if docker compose --profile container pull &&
    CORE_NETWORK_SEED=on docker compose --profile container up -d --no-build --wait &&
+   create_staff &&
    node scripts/smoke.mjs; then
   printf '%s\n' "$IMAGE_TAG" > "$state_file.tmp"
   mv "$state_file.tmp" "$state_file"
