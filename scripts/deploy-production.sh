@@ -17,6 +17,7 @@ state_dir=/srv/metro/state
 backup_dir=/srv/metro/backups
 edge_dir=/srv/metro/edge
 mkdir -p "$state_dir" "$backup_dir" "$edge_dir"
+monitoring_targets=/srv/metro/monitoring/targets.json
 infra=(docker compose -p metro-prod-infra -f deploy/prod/infra.compose.yaml)
 app_compose() {
   local color=$1 tag=$2
@@ -57,6 +58,7 @@ if [[ -s $state_dir/active-color ]]; then
 fi
 if [[ $active_color != blue && $active_color != green ]]; then echo 'Invalid active production color.' >&2; exit 1; fi
 if [[ -n $active_tag && ! $active_tag =~ ^sha-[0-9a-f]{40}$ ]]; then echo 'Invalid active production tag.' >&2; exit 1; fi
+node scripts/monitoring-targets.mjs "$active_color" "$monitoring_targets"
 if [[ $active_color == blue ]]; then target_color=green; else target_color=blue; fi
 prepare_worker_handoff "$active_color" "$target_color" "$active_tag"
 if [[ -n $active_tag && $active_tag == "$IMAGE_TAG" && ( $workers_enabled == off || $previous_workers_on == true ) ]]; then
