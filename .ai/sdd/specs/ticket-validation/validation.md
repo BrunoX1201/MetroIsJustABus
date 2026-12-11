@@ -113,6 +113,10 @@ Foi implementada a rota `POST /v1/validations` no `validation-service`, com aute
 
 Os artefactos do PL6 (`requirements.md`, `design.md`, `review.md` e os esquemas JSON derivados em `backend/contracts/openapi/schemas/ticket-validation/`) permitiram derivar cada asserção diretamente dos AC sem inventar regras; ainda assim, foi necessário julgamento humano para fechar a fronteira de isolamento do `validation-service`, a forma de passar `CORE_API_URL` sem tocar em `src/app.ts` e o formato exato esperado nos logs JSON de `AC-22` face ao `createLogger` atual de `@metro/shared/observability`.
 
+### TASK-VAL-08 — falha e recuperação NFR-2 (PR #117)
+
+Ativadas, sem alterar as asserções, as provas AC-10 (uma tentativa; `503` com `Retry-After` até 3,5 s e recuperação sem reinício) e AC-11 (commit no Core seguido de perda de resposta e repetição idempotente). O teste imprime o tempo observado do AC-10 na saída do `node:test`. **Após o merge desta preparação, é obrigatório recolher o run do CI com PostgreSQL real, o número de testes passados e o valor observado em ms.** Sem essa saída, não se afirma conclusão da demonstração NFR-2 em ambiente real.
+
 ### TASK-VAL-06 — concorrência repetida
 
 O script `scripts/test-val-concurrency.sh` executa `AC-08a`, `AC-08b` e `AC-09` em 20 processos de teste consecutivos contra PostgreSQL real, exigindo três sucessos e zero falhas em cada iteração. O job `source-checks` chama o script com o serviço PostgreSQL de CI depois da suite geral. No [run 48874149036](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48874149036), as **20/20 iterações** terminaram com os três AC aprovados (60 execuções de AC, zero falhas e nenhum deadlock observado); `source-checks` e `container-smoke` passaram. O `statement_timeout` transacional de 1500 ms estava ativo no código exercitado. O Docker local não estava disponível nesta sessão, pelo que não se afirma execução local com PostgreSQL.
@@ -131,4 +135,5 @@ O script `scripts/test-val-concurrency.sh` executa `AC-08a`, `AC-08b` e `AC-09` 
 `TASK-VAL-05` concluiu a decisão autoritativa transacional no `core-api` (`POST /v1/internal/validations`), passando os 22 testes de `ticket-validation` no `core-api` (`4` unitários, `16` aceitação e `2` contrato). Ficam ainda pendentes: a prova 20× de concorrência (`TASK-VAL-06`, para `AC-08a`, `AC-08b`, `AC-09`), a implementação e os testes do `validation-service` (`TASK-VAL-07`, `TASK-VAL-08`, `TASK-VAL-09`), as verificações Nginx/demo (`TASK-VAL-10`, `TASK-VAL-12`) e a página web `AC-19` (`TASK-VAL-11`). Na execução integral de `npm test --workspace backend/core-api` em Windows, `src/index.test.ts` continua a falhar por limitações conhecidas de ambiente (`SIGTERM` devolve `null` no Windows e timeouts de arranque de processo sob carga paralela).
 
 Os artefactos do PL6 (`requirements.md`, `design.md`, `review.md` e os esquemas JSON derivados em `backend/contracts/openapi/schemas/ticket-validation/`) permitiram derivar cada asserção diretamente dos AC sem inventar regras; ainda assim, foi necessário julgamento humano para fechar a fronteira de isolamento do `validation-service`, a forma de passar `CORE_API_URL` sem tocar em `src/app.ts` e o formato exato esperado nos logs JSON de `AC-22` face ao `createLogger` atual de `@metro/shared/observability`.
+
 
