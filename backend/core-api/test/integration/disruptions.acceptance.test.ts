@@ -176,8 +176,8 @@ test('should answer 422 for rule violations and 400 for malformed effects, accep
     ['c', { type: 'delay', stopIds: [S_IN], startsAt: base.startsAt, endsAt: base.endsAt, delayMinutes: 5 }, 'disruption-invalid-target'],
     ['d', { type: 'diversion', lineIds: [L1], notServedStopIds: [S_OUT], startsAt: base.startsAt, endsAt: base.endsAt }, 'disruption-invalid-target'],
     ['e', { type: 'closure', lineIds: [L1], startsAt: base.startsAt, endsAt: base.endsAt }, 'disruption-invalid-target'],
-    ['f=now', { ...base, startsAt: at(now - HOUR), endsAt: at(now) }, 'disruption-invalid-interval'],
-    ['f<now', { ...base, startsAt: at(now - HOUR), endsAt: at(now - MINUTE) }, 'disruption-invalid-interval'],
+    ['f-now', { ...base, startsAt: at(now - HOUR), endsAt: at(now) }, 'disruption-invalid-interval'],
+    ['f-past', { ...base, startsAt: at(now - HOUR), endsAt: at(now - MINUTE) }, 'disruption-invalid-interval'],
   ];
   for (const [label, body, type] of rules) {
     const response = await register(body, `dis-ac06-rule-${label}`);

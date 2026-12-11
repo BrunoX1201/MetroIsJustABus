@@ -4,7 +4,8 @@ import { sendProblem } from '@metro/shared/problem';
 import type pg from 'pg';
 import { isConnectionError } from './infra/db.js';
 import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.routes.js';
-import type { NetworkReader } from './modules/disruptions/network.js';
+import { disruptionsRouter } from './modules/disruptions/disruptions.routes.js';
+import { networkNotAvailable, type NetworkReader } from './modules/disruptions/network.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
 
 function baseApp(): express.Express {
@@ -64,6 +65,13 @@ export function createApp(dependencies: AppDependencies): express.Express {
   const app = baseApp();
   app.use(accountsRouter(dependencies.pool));
   app.use(ticketsRouter(dependencies.pool));
+  app.use(
+    disruptionsRouter({
+      pool: dependencies.pool,
+      network: dependencies.network ?? networkNotAvailable,
+      now: dependencies.now ?? (() => new Date()),
+    }),
+  );
   app.use(handleError);
   return app;
 }
