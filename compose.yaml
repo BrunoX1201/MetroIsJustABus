@@ -40,6 +40,9 @@ services:
       dockerfile: backend/Dockerfile
       args:
         SERVICE: core-api
+    # Development stack only: the migrations run before the service starts. Production runs them as
+    # a separate deployment step and never on startup (ADR-0010).
+    command: ["sh", "-c", "node backend/core-api/dist/migrate.js && exec node backend/core-api/dist/index.js"]
     environment:
       PORT: 3001
       DATABASE_URL: postgres://metro_core:metro_core_dev@postgres:5432/metro_core

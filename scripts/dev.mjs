@@ -26,10 +26,10 @@ const workspaceEnv = {
   },
 };
 
-/** Runs `npm run <script> --workspace <workspace>` once and resolves with its exit code. */
-function runOnce(workspace, script) {
+/** Runs `npm run <script> --workspace <workspace> [-- <args>]` once and resolves with its exit code. */
+function runOnce(workspace, script, args = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn('npm', ['run', script, '--workspace', workspace], {
+    const child = spawn('npm', ['run', script, '--workspace', workspace, ...(args.length ? ['--', ...args] : [])], {
       env: { ...process.env, ...workspaceEnv[workspace] },
       stdio: 'inherit',
       shell: process.platform === 'win32',
@@ -129,8 +129,11 @@ try {
   if (code !== 0) throw new Error(`Docker Compose terminou com código ${code}`);
 
   // Development only: production runs migrations as a separate deployment step (ADR-0010).
-  const migrated = await runOnce('backend/notification-service', 'migrate');
-  if (migrated !== 0) throw new Error(`As migrações do notification-service terminaram com código ${migrated}`);
+  // The core-api `migrate` script is the node-pg-migrate CLI (it also creates migrations), so it needs `up`.
+  for (const [workspace, args] of [['backend/core-api', ['up']], ['backend/notification-service', []]]) {
+    const migrated = await runOnce(workspace, 'migrate', args);
+    if (migrated !== 0) throw new Error(`As migrações de ${workspace} terminaram com código ${migrated}`);
+  }
 
   if (!shutdownTask) {
     for (const workspace of workspaces) {
