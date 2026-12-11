@@ -671,6 +671,55 @@ O mesmo pedido `GET /v1/stops/01900000-0000-7000-8000-000000000433/passages?date
 
 As cinco latências seguintes foram 374, 405, 372, 361 e 328 ms antes, e 137, 133, 131, 125 e 126 ms depois. São tempos locais observados. A comparação reproduz o cenário do Miguel com instrumentação e ambiente próprios, sem impor um objetivo de latência.
 
+## TASK-NET-12 — Frontend Red
+
+Sessão `S-20261211-M25`, branch `feat/net-web` a partir de `origin/main` `66a5016`. Os testes estão em `frontend/test/network-navigation.test.ts` e usam respostas simuladas com as formas de `core-api.yaml` (`Line`, `LineDetail`, `Stop`, `DatedPlan`, `DatedTripDetail`/`EffectiveView`). O módulo `frontend/src/network/networkApi.ts` só tem os tipos e funções vazias, para que a falha seja por asserção e não por importação.
+
+| Casos | Rastreabilidade | O que verificam |
+|---|---|---|
+| 2 (visitante, passageiro com sessão) | AC-08 | `GET /api/v1/lines` chega com o caminho certo; o estado é `ready` com os dados do Core; só o passageiro envia `Authorization`. |
+| Vazio | AC-08, AC-14 | `200 []` é o estado vazio, não um erro. |
+| Erro | REQ-NET-06 | `404` e `5xx`/falha de rede dão mensagens diferentes em PT-PT. |
+| Pesquisa | AC-08 | Por código/nome de linha e por nome de paragem servida, sem acentos nem maiúsculas. |
+| Detalhe da linha | AC-08, REQ-NET-01 | Percurso pela ordem de `stopIds` de cada sentido. |
+| Horas | AC-08, DV-11 | Hora e data civil em `Europe/Lisbon`, verão e inverno. |
+| Navegação | DD-05 | Cada página tem um endereço (`#/...`) que se recarrega para a mesma página. |
+| Identidades | AC-08, design §"web" | Viagem concreta por `GET /v1/trips/{id}`, previsão por `GET /v1/schedules/{scheduleId}/trips/{serviceDate}`. |
+| 3 (detalhe da viagem) | AC-08; DIS AC-26 | Sem perturbação só a hora planeada; com atraso a planeada e a prevista (`expectedAt`); desviada marca as paragens não servidas sem as retirar. |
+
+| Comando | Resultado observado |
+|---|---|
+| `npx tsx --test frontend/test/network-navigation.test.ts` (Node 22.20.0; o `.nvmrc` pede 24) | Exit 1. 12 testes, 12 falhas `AssertionError`, zero sucessos. |
+
+Miguel aprovou os testes na mesma sessão, antes da implementação.
+
+## TASK-NET-13 — Frontend Green
+
+Sessão `S-20261211-M25`. `frontend/src/network/networkApi.ts` (pedidos por `apiFetch`, estados, pesquisa, percurso, horas de Lisboa, rotas por *hash*, identidade da viagem) e `NetworkView.tsx` (lista e pesquisa, detalhe da linha com o percurso ordenado e as viagens do dia, detalhe da paragem com as passagens do dia, página da viagem por UUID ou por horário/data). `App.tsx` deixou de usar dados de exemplo: `frontend/src/demoData.ts` foi apagado, o painel "Próximas partidas" ilustrativo saiu, os números da página inicial vêm de `/api/v1/lines`, `/api/v1/stops` e `/api/v1/disruptions`, e os avisos de serviço vêm de `GET /api/v1/disruptions` (ativos e previstos). O `npm test` do frontend passa a incluir `test/**/*.test.ts`, e o `tsconfig` inclui `test/`.
+
+As viagens, as passagens e a página da viagem estão escritas contra o contrato, mas a `main` (`66a5016`) ainda não tem `GET /v1/lines/{id}/trips`, `/v1/stops/{id}/passages`, `/v1/trips/{id}` nem `/v1/schedules/{scheduleId}/trips/{serviceDate}` (TASK-NET-10/11, David). Um `404` sem JSON é tratado como rota indisponível: a página mostra "A informação da rede está indisponível…", sem dados inventados.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx tsx --test frontend/test/network-navigation.test.ts` | Exit 0. 12 sucessos, zero falhas. |
+| `npm run lint` | Exit 0. |
+| `npm run typecheck` | Exit 0, depois de `npm ci` (a primeira execução falhou com `Cannot find module 'prom-client'` porque o `node_modules` local era anterior à `main`). |
+| `npm run build` | Exit 0. |
+| `npm test` | Exit 0. Frontend 43/43; nas outras workspaces zero falhas, com os casos de PostgreSQL/RabbitMQ ignorados (sem `TEST_DATABASE_URL`) e 1 `todo` VAL/OBS. |
+| Browser (Vite `127.0.0.1:5173` → core-api local, PostgreSQL 17 descartável na porta 55433 com migrações e `seed-network`; não se usou `npm run dev` porque as portas 55432/5672 estavam ocupadas por outra *worktree*) | Lista com S1, S2, U1, U2, U3 do seed; pesquisa "republica" devolve S2, U2, U3 e as paragens República (asc/desc); U3 mostra Ida (Coimbra B → República (asc), 8 paragens) e Volta pela ordem; Coimbra B mostra as linhas S1, U1, U3; avisos vazios ("Não há avisos de serviço…"). Viagens do dia, passagens e `#/viagens/{id}` mostram o estado indisponível (rotas `404 text/html` no Core). |
+
+### Depois da integração da NET-10/11 (#104)
+
+`main` `60a223b` (merge do #104) juntada em `feat/net-web` sem alterações ao código da web; conflitos só por acréscimo no CSV e neste ficheiro, resolvidos mantendo as duas partes.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build`, `git diff --check` | Exit 0 em cada um. |
+| `npm test` | Exit 0. Frontend 43/43 (inclui os 12 da NET-12); nas outras workspaces zero falhas, com os casos de PostgreSQL/RabbitMQ ignorados e 1 `todo` VAL/OBS. |
+| Browser, mesmo ambiente (core-api reiniciado pelo `tsx watch` com o código do #104; seed já instalado) | **AC-08 reproduzido:** U3 em 2026-12-11 lista 149 viagens (a API devolve 149; primeira às 05:25, `departureAt` `05:25:00Z`, inverno); `#/viagens/{id}` concreto mostra as 8 paragens pela ordem com as horas planeadas e "Conforme o plano"; `#/horarios/{scheduleId}/2027-03-01` (fora da janela) mostra a previsão; Coimbra B em 2026-12-11 lista as passagens (a API devolve 311), incluindo serviços com partida no dia anterior; um UUID v7 inexistente em `#/viagens/` mostra "Não encontrámos o que procuras na rede." (`404 trip-not-found`). |
+
+**Por fazer:** DIS-12/15 e DIS AC-26: o detalhe da viagem devolve sempre `effectiveView.status = scheduled` (`network-plans.service.ts`), porque o `effectiveFor()` ainda não está ligado (NET-20). A apresentação do atraso e das paragens não servidas está coberta pelos testes da NET-12 com respostas simuladas, mas não foi verificada de ponta a ponta. Não verificado: `npm run dev` completo e serviço de notificações.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
