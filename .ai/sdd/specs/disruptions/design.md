@@ -365,8 +365,8 @@ Relógio: o serviço recebe um `Clock`; os testes de AC-18, AC-19 e AC-20 fixam 
 
 ## 9. Impacto em configuração, CI e deployment
 
-- Variáveis novas do `core-api`: `AMQP_URL` (obrigatória fora dos testes), `OUTBOX_RELAY_ENABLED` (por omissão `true`; os testes HTTP desligam-no e arrancam o *relay* à mão) e `OUTBOX_POLL_MS`.
-- `compose.yaml` e `scripts/dev.mjs`: `AMQP_URL=amqp://…@rabbitmq:5672` para o `core-api` (credenciais de dev já existentes; sem segredos novos).
+- Variáveis novas do `core-api`: `WORKERS=on|off` (ADR-0014; por omissão `on`; em produção os contentores HTTP têm `off`), `RABBITMQ_URL` (ou `AMQP_URL`; obrigatória com `WORKERS=on`) e `OUTBOX_POLL_MS` (por omissão 1000). Os testes HTTP não arrancam o *relay*; os do *relay* arrancam-no à mão (R-22). Substitui o `OUTBOX_RELAY_ENABLED` previsto antes do ADR-0014.
+- `compose.yaml` e `scripts/dev.mjs`: `RABBITMQ_URL=amqp://…@rabbitmq:5672` para o `core-api` (credenciais de dev já existentes; sem segredos novos).
 - CI: nada de novo além do PR #17 (`TEST_DATABASE_URL`, `TEST_AMQP_URL`).
 - Dependências: `amqplib` (e `@types/amqplib`) em `@metro/shared`; `ajv` como *devDependency* do `core-api`. O `@types/amqplib` entra na lista de dependências permitidas do `AGENTS.md` no PR desta spec, e a aprovação do PR é a autorização da equipa (como o `@types/pg` no PR #17; R-16). `uuid`, `zod`, `pg` e `node-pg-migrate` vêm da plataforma do Core.
 - Migrações: duas, com nome com *timestamp*, compatíveis com a versão anterior (só acrescentam tabelas).
