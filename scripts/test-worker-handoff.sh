@@ -45,12 +45,14 @@ case ${1:-} in
     [[ ${TEST_FAIL_SEED:-0} != 1 && $IMAGE_TAG == "$TEST_DEV_TARGET_TAG" ]] ;;
   scripts/smoke.mjs)
     [[ ${TEST_FAIL_PUBLIC_SMOKE:-0} != 1 ]] ;;
+  scripts/monitoring-targets.mjs)
+    [[ ${TEST_FAIL_MONITORING_COLOR:-none} != "${2:-}" ]] ;;
 esac
 STUB
 chmod +x "$test_root/bin/docker" "$test_root/bin/node"
 
 run_case() {
-  local name=$1 fail=$2 public_fail=$3 seed_fail=${4:-0} root="$test_root/$1" result
+  local name=$1 fail=$2 public_fail=$3 seed_fail=${4:-0} monitor_fail_color=${5:-none} root="$test_root/$1" result
   mkdir -p "$root/state" "$root/edge" "$root/backups" "$root/workers"
   printf 'blue\n' > "$root/state/active-color"
   printf 'sha-%040d\n' 0 > "$root/state/active-tag"
@@ -63,7 +65,7 @@ run_case() {
   sed "s#/srv/metro/#$root/#g" scripts/deploy-production.sh |
     awk '/^for database in metro_core metro_validation metro_notifications; do$/ { n++; if (n == 2) exit } { print }' > "$root/deploy.sh"
   export TEST_COMMAND_LOG="$root/commands.log" TEST_WORKER_STATE="$root/workers" TEST_FAIL_TARGET_WORKER="$fail" TEST_FAIL_PUBLIC_SMOKE="$public_fail"
-  export TEST_FAIL_SEED="$seed_fail" TEST_EDGE_CONFIG="$root/edge/active.conf"
+  export TEST_FAIL_SEED="$seed_fail" TEST_FAIL_MONITORING_COLOR="$monitor_fail_color" TEST_EDGE_CONFIG="$root/edge/active.conf"
   export IMAGE_PREFIX=ghcr.io/test IMAGE_TAG="sha-$(printf '%040d' 2)" GITHUB_SHA="$(printf '%040d' 2)"
   export POSTGRES_PASSWORD="$(printf '%064d' 0)" CORE_DB_PASSWORD="$(printf '%064d' 0)"
   export VALIDATION_DB_PASSWORD="$(printf '%064d' 0)" NOTIFICATIONS_DB_PASSWORD="$(printf '%064d' 0)"
@@ -97,6 +99,10 @@ run_case() {
   [[ $seed -lt $started ]]
   if [[ $fail == 0 && $public_fail == 0 ]]; then
     [[ $result == 0 && $(<"$root/state/active-color") == green ]]
+    [[ $(<"$root/state/active-tag") == "$IMAGE_TAG" ]]
+    [[ $(<"$root/state/installed-commit") == "$GITHUB_SHA" ]]
+    [[ $(<"$root/state/previous-color") == blue ]]
+    [[ $(<"$root/state/previous-tag") == "sha-$(printf '%040d' 0)" ]]
     [[ ! -e $root/workers/metro-blue-core-worker && ! -e $root/workers/metro-blue-notification-worker ]] || { echo 'Old workers remained active after promotion.' >&2; exit 1; }
     [[ -e $root/workers/metro-green-core-worker && -e $root/workers/metro-green-notification-worker ]] || { echo 'Target workers did not start.' >&2; exit 1; }
     local stopped workers_started promoted
@@ -129,12 +135,14 @@ assert_no_command() {
 }
 
 run_case success 0 0
+run_case monitoring_failed_before_switch 0 0 0 blue
+run_case monitoring_failed_after_switch 0 0 0 green
 run_case failed_start 1 0
 run_case failed_public_smoke 0 1
 run_case failed_seed 0 0 1
 
 run_rollback_case() {
-  local name=$1 fail=$2 public_fail=$3 root="$test_root/$1" result
+  local name=$1 fail=$2 public_fail=$3 monitor_fail_color=${4:-none} root="$test_root/$1" result
   mkdir -p "$root/state" "$root/edge" "$root/workers"
   printf 'blue\n' > "$root/state/active-color"
   printf 'sha-%040d\n' 0 > "$root/state/active-tag"
@@ -146,12 +154,15 @@ run_rollback_case() {
   printf 'set $active_frontend http://metro-blue-frontend:80;\n' > "$root/edge/active.conf"
   sed "s#/srv/metro/#$root/#g" scripts/rollback-production.sh > "$root/rollback.sh"
   export TEST_COMMAND_LOG="$root/commands.log" TEST_WORKER_STATE="$root/workers" TEST_FAIL_TARGET_WORKER="$fail" TEST_FAIL_PUBLIC_SMOKE="$public_fail"
-  export TEST_EDGE_CONFIG="$root/edge/active.conf"
+  export TEST_EDGE_CONFIG="$root/edge/active.conf" TEST_FAIL_MONITORING_COLOR="$monitor_fail_color"
   export EVENT_WORKERS_ENABLED=on
   if PATH="$test_root/bin:$PATH" bash "$root/rollback.sh"; then result=0; else result=$?; fi
   assert_no_command 'seed-network.js' "$root/commands.log"
   if [[ $fail == 0 && $public_fail == 0 ]]; then
     [[ $result == 0 && $(<"$root/state/active-color") == green ]]
+    [[ $(<"$root/state/active-tag") == "sha-$(printf '%040d' 1)" ]]
+    [[ $(<"$root/state/installed-commit") == "$(printf '%040d' 1)" ]]
+    [[ ! -e $root/state/previous-tag ]]
     [[ ! -e $root/workers/metro-blue-core-worker && -e $root/workers/metro-green-core-worker ]]
     [[ ! -e $root/state/previous-color ]]
     if grep -q 'docker compose .* stop' "$root/commands.log"; then
@@ -166,6 +177,7 @@ run_rollback_case() {
 }
 
 run_rollback_case rollback_success 0 0
+run_rollback_case rollback_monitoring_failure 0 0 green
 run_rollback_case rollback_failed_start 1 0
 run_rollback_case rollback_failed_public_smoke 0 1
 
