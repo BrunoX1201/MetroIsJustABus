@@ -72,9 +72,9 @@ Calculada pelo Core **dentro da transação** da operação, com o plano em vigo
 
 | Tipo e alvo | `lineIds` | `tripIds` | `stopIds` |
 |---|---|---|---|
-| `delay` ou `cancellation` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: todas as viagens de L) | Todas as paragens de L |
+| `delay` ou `cancellation` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: as viagens de L com plano aplicável a alguma data de serviço do intervalo) | Todas as paragens de L |
 | `delay` ou `cancellation` de uma viagem T | A linha de T | T | Todas as paragens de T |
-| `diversion` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: todas as viagens de L) **e que servem pelo menos uma paragem de `notServedStops`** | Só as paragens de `notServedStops` |
+| `diversion` de uma linha L | L | Viagens de L com pelo menos uma ocorrência no intervalo efetivo (sem `endsAt`: as viagens de L com plano aplicável a alguma data de serviço do intervalo) **e que servem pelo menos uma paragem de `notServedStops`** | Só as paragens de `notServedStops` |
 | `diversion` de uma viagem T | A linha de T | T | Só as paragens de `notServedStops` |
 | `closure` de uma paragem S | Linhas com viagens que servem S no intervalo efetivo | Essas viagens | S |
 

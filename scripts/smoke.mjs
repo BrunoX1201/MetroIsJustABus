@@ -29,13 +29,18 @@ for (const [url, service] of endpoints) {
 }
 
 if (process.env.SMOKE_CHECK_MONITORING !== 'off') {
-  for (const path of ['/api/metrics', '/api/ready/', '/api/notifications/METRICS', '/api/notifications/ready/', '/api/validation/metrics']) {
+  for (const path of ['/api/metrics', '/api/ready/', '/api/notifications/METRICS', '/api/notifications/ready/', '/api/validation/metrics', '/api/validation/ready/']) {
     const url = `${frontendBaseUrl}${path}`;
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (response.status !== 404) throw new Error(`${url} exposed monitoring with HTTP ${response.status}`);
     console.log(`monitoring blocked: ${url}`);
   }
 }
+// Reads the database: fails when the core-api migrations did not run (TASK-TP-13).
+const ticketTypesUrl = `${frontendBaseUrl}/api/v1/ticket-types`;
+const ticketTypes = await fetch(ticketTypesUrl, { signal: AbortSignal.timeout(5000) });
+if (ticketTypes.status !== 200) throw new Error(`${ticketTypesUrl} returned HTTP ${ticketTypes.status}`);
+console.log(`core-api: ${ticketTypesUrl} OK`);
 
 const frontend = await fetch(`${frontendBaseUrl}/`, {
   signal: AbortSignal.timeout(5000),

@@ -1,10 +1,11 @@
 import type { RequestHandler } from 'express';
-import { Counter, Histogram, Registry } from 'prom-client';
+import { collectDefaultMetrics, Counter, Histogram, Registry } from 'prom-client';
 import type { ServiceName } from './observability.js';
 
 /** One registry per process, with route templates only as labels. */
 export function createHttpMetrics(service: ServiceName): { middleware: RequestHandler; handler: RequestHandler } {
   const registry = new Registry();
+  collectDefaultMetrics({ register: registry });
   const labelNames = ['service', 'method', 'route', 'status_code'] as const;
   const requests = new Counter({
     name: 'http_requests_total',

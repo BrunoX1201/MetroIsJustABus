@@ -64,6 +64,7 @@ test('should expose normalized validation request metrics without raw identifier
   const metrics = await response.text();
   assert.match(metrics, /http_requests_total/);
   assert.match(metrics, /http_request_duration_seconds/);
+  assert.match(metrics, /process_cpu_user_seconds_total/);
   assert.match(metrics, /service="validation-service"/);
   assert.match(metrics, /route="\/health"/);
   assert.match(metrics, /route="unmatched"/);

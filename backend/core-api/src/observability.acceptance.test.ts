@@ -84,6 +84,7 @@ test('should expose normalized Core request metrics without raw identifiers (AC-
   const metrics = await response.text();
   assert.match(metrics, /http_requests_total/);
   assert.match(metrics, /http_request_duration_seconds/);
+  assert.match(metrics, /process_cpu_user_seconds_total/);
   assert.match(metrics, /service="core-api"/);
   assert.match(metrics, /route="\/health"/);
   assert.match(metrics, /route="unmatched"/);
