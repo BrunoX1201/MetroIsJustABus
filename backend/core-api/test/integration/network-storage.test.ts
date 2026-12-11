@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -536,6 +537,59 @@ storageTest('should install the complete operational network from the four origi
     { source_trip_id: 's1-DU-0-595', local_time: '00:25:00', day_offset: 1, name: 'Coimbra B' },
     { source_trip_id: 's1-DU-0-595', local_time: '01:29:28', day_offset: 1, name: 'Serpins' },
   ]);
+});
+
+const extendedTripId = 's1-DU-0-595';
+const extendedStopIndex = 31;
+
+async function withExtendedSourceTime(time: string, run: (directory: string) => Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), 'metro-net-source-'));
+  try {
+    for (const file of ['stops.json', 'trips-DU.json', 'trips-Sab.json', 'trips-Dom.json']) {
+      await copyFile(join(sourceDirectory, file), join(directory, file));
+    }
+
+    const weekdayFile = join(directory, 'trips-DU.json');
+    const trips = JSON.parse(await readFile(weekdayFile, 'utf8')) as SourceTrip[];
+    const trip = trips.find(({ id }) => id === extendedTripId);
+    assert.ok(trip, 'the source trip must exist');
+    const stop = trip.stops[extendedStopIndex];
+    assert.deepEqual(stop, { name: 'Serpins', time: '25:29:28' });
+    stop.time = time;
+    await writeFile(weekdayFile, JSON.stringify(trips), 'utf8');
+
+    await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+for (const time of ['ab', '1:2:3', '07:60:00', '07:30:60']) {
+  storageTest(`should reject malformed source time ${JSON.stringify(time)} before storing the network (AC-15)`, async ({ pool }) => {
+    await withExtendedSourceTime(time, async (directory) => {
+      await assert.rejects(installNetworkSeed(pool, { sourceDirectory: directory, now: () => firstInstall }), {
+        message: `Invalid Metrobus source: ${extendedTripId}.stops[${extendedStopIndex}].time ${JSON.stringify(time)}`,
+      });
+
+      const state = await readNetworkState(pool);
+      for (const [index, table] of tables.entries()) {
+        assert.deepEqual(state[index], [], `${table} after rejecting ${time}`);
+      }
+    });
+  });
+}
+
+storageTest('should persist the valid extended source time 26:29:28 (AC-15)', async ({ pool }) => {
+  await withExtendedSourceTime('26:29:28', async (directory) => {
+    await installNetworkSeed(pool, { sourceDirectory: directory, now: () => firstInstall });
+    const { rows } = await pool.query(`
+      SELECT p.local_time::text, p.day_offset
+      FROM schedule_stop_times p
+      JOIN schedule_versions sv ON sv.id = p.schedule_version_id
+      WHERE sv.source_trip_id = $1 AND sv.version = 1 AND p.position = $2`,
+      [extendedTripId, extendedStopIndex + 1]);
+    assert.deepEqual(rows, [{ local_time: '02:29:28', day_offset: 1 }]);
+  });
 });
 
 storageTest('should preserve both simultaneous S1 departures and their full paths (D, AC-15)', async ({ pool }) => {

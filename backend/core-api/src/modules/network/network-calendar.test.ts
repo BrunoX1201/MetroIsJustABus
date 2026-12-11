@@ -56,6 +56,15 @@ test('should advance the local hour when a passage falls in the March gap (AC-11
   assert.equal(lisbonTime.format(new Date(passage.plannedAt)), '02:20:15');
 });
 
+test('should convert consecutive March passages even when the second instant is earlier (OQ-11 / R-06)', () => {
+  const firstPosition = resolvePassageTime('2026-03-29', '01:50:00', 0);
+  const secondPosition = resolvePassageTime('2026-03-29', '02:10:00', 0);
+
+  assert.equal(firstPosition.plannedAt, '2026-03-29T01:50:00Z');
+  assert.equal(secondPosition.plannedAt, '2026-03-29T01:10:00Z');
+  assert.ok(Date.parse(secondPosition.plannedAt) < Date.parse(firstPosition.plannedAt));
+});
+
 test('should choose the first occurrence when a local passage time repeats in October (AC-12)', () => {
   assert.deepEqual(resolvePassageTime(...autumnOverlap.input), autumnOverlap.expected);
 });

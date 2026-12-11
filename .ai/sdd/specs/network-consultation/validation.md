@@ -264,6 +264,42 @@ Nos testes de armazenamento, `readNetworkState` passou a aguardar cada consulta 
 
 A primeira tentativa Green teve dois erros de preparação (`TS5112` do TypeScript 6 ao receber simultaneamente um ficheiro e encontrar o `tsconfig.json`) e 11 sucessos de armazenamento. A configuração temporária passou a estender o `tsconfig.json` do Core e a selecionar apenas o ponto de entrada. As asserções funcionais mantiveram-se. O PostgreSQL 17.2 foi iniciado em loopback, numa porta dinâmica, e desligado e removido após o ensaio. A execução foi verificada em Windows com Node 24.14.0.
 
+## Seguimento da terceira revisão do PR #81
+
+A validação das horas pertence à fronteira da NET-07. `readSchedule` exige o formato de horas estendidas com pelo menos dois algarismos e minutos e segundos entre 00 e 59, verifica o desvio e a ordem na origem, e só então chama `splitExtendedTime`. `installNetworkSeed` termina a leitura e a construção do conjunto antes de abrir a transação. O importador já consta de `111fbcc` na branch remota `test/net-storage`. [Terceira revisão de Miguel](https://github.com/BrunoX1201/MetroIsJustABus/pull/81#issuecomment-7621734728)
+
+Os testes permanentes do calendário e do armazenamento cobrem `24:00:20` e `25:29:28` com os originais. Uma verificação com cópias temporárias num PostgreSQL 17.2 descartável repetiu a rejeição de `ab`, `1:2:3`, `07:60:00` e `07:30:60`, verificou as oito tabelas NET vazias após as rejeições e confirmou a aceitação de `26:29:28` como `02:29:28` com desvio 1. Estas cinco entradas foram depois automatizadas na sessão `S-20261211-D11`, conforme o registo abaixo.
+
+Bruno, David e Miguel concordaram em manter a ordem por posição e aplicar DV-11 literalmente. A confirmação formal da equipa fica pendente. O novo teste unitário verifica as conversões na ordem de entrada, sem reordenar resultados: a posição 1 às `01:50` locais dá `2026-03-29T01:50:00Z`; a posição 2 às `02:10` locais dá `2026-03-29T01:10:00Z`, anterior ao primeiro instante. A prova de preservar as posições em armazenamento é de NET-17/18 e das provas de publicação aplicáveis. Os registos anteriores nesta validação descrevem o estado das suas respetivas sessões.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 21 passaram, zero falhas, zero ignorados e zero `todo`. Oito testes de calendário (sete existentes e um novo), 11 de armazenamento e dois do seed operacional. |
+| `node --import tsx --input-type=module` com o diagnóstico dos formatos e cópias temporárias | Exit 0. Quatro formatos rejeitados antes de escrever e `26:29:28` aceite. |
+| `npx.cmd eslint backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/src/modules/network/network-calendar.ts backend/core-api/src/modules/network/network-seed.ts` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0 em todas as workspaces após `npm.cmd ci --no-audit --no-fund` (exit 0), sem alterações ao lockfile. As tentativas iniciais de typecheck do Core e da raiz deram exit 2 por artefactos Shared desatualizados e pela dependência `prom-client` ainda ausente após o merge. |
+| `git diff --check` e validação do CSV | Exit 0. Foram preservados os registos anteriores, com 18 colunas, IDs únicos e `effort_min` vazio na nova sessão. |
+
+A suite NET e o diagnóstico usaram Node 24.14.0 em Windows e PostgreSQL descartável em loopback, com `TEST_DATABASE_URL` temporário. A instância foi parada e removida após a execução.
+
+### Cobertura permanente dos formatos de origem
+
+David Gregório aprovou automatizar os quatro casos inválidos e a aceitação de `26:29:28`. O teste em `backend/core-api/test/integration/network-storage.test.ts` usa um esquema descartável por caso e cópias temporárias dos quatro JSON originais. Em cada cópia altera só a passagem de Serpins de `s1-DU-0-595` e remove o diretório no fim. O código de produção e os originais foram preservados.
+
+| Entrada no JSON temporário | Resultado observado |
+|---|---|
+| `ab`, `1:2:3`, `07:60:00` e `07:30:60` | Todos rejeitados com a mensagem exata da validação de `s1-DU-0-595.stops[31].time`, incluindo o valor testado. As oito tabelas NET estavam vazias após cada rejeição. |
+| `26:29:28` | Instalação concluída e passagem de posição 32 persistida com `local_time = 02:29:28` e `day_offset = 1`. |
+
+| Comando | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 26 passaram, zero falhas, zero ignorados e zero `todo`. Oito de calendário, 16 de armazenamento e dois do seed operacional. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `git diff --check` e validação do CSV | Exit 0. CSV com 131 sessões, 18 colunas, IDs únicos, registos anteriores preservados e `effort_min` vazio na nova sessão. |
+
+A execução usou Node 24.14.0 em Windows e PostgreSQL 17.2 descartável via `TEST_DATABASE_URL` em loopback. A instância foi parada e removida após a execução. O estado da OQ-11 continua a ser acordo entre Bruno, David e Miguel, com confirmação formal da equipa pendente.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green) e `S-20261211-D09` (instalação operacional). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81) e `S-20261211-D11` (cobertura permanente das horas no seed). A aprovação humana original da PL6 está ligada em [review.md](review.md).
