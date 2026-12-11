@@ -19,7 +19,7 @@ export type PurchaseOutcome =
   | { kind: 'rejected'; status: number };
 
 // 32 hex chars from getRandomValues: also works outside a secure context, where crypto.randomUUID does not exist.
-const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+export const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 /** Keeps the pending intent for the same type (a retry); any other type starts a new intent. */
 export function intentFor(current: PurchaseIntent | null, ticketTypeId: string): PurchaseIntent {

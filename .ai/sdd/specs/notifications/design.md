@@ -121,7 +121,7 @@ Sem chaves estrangeiras para contas nem rede: essas tabelas estão noutras bases
   "nextCursor": null }
 ```
 
-Cursor opaco em base64url de `(created_at, id)`, `limit` 1–100 (20 por omissão), como em `ticket-purchase`. Subscrições sem paginação (um passageiro tem poucas).
+Cursor opaco em base64url de `(created_at, id)`, `limit` 1–100 (20 por omissão), como em `ticket-purchase`. Subscrições sem paginação (um passageiro tem poucas), da mais antiga para a mais recente (`created_at`, `id`; decisão do Miguel, 10/12).
 
 ## 5. Fluxo do consumidor
 
