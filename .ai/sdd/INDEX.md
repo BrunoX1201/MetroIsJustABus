@@ -42,7 +42,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | revisto | revisto | revisto | revisto (findings R-01..R-10 decididos pelo dono a 11/12 e aplicados; FD-01..06 e DD-01..06 por confirmar por Bruno em TASK-OCC-01) | — |
 | `staff-management` | consolidado (FR-5 parcial) | proposta PL6 | proposta PL6 | revisão formal de Miguel (11/12, PR #52): FD-01..03/05..07/09 e DD-01..05 confirmadas; FD-04 confirmada por Miguel, falta João; FD-08/DD-06 confirmadas em parte; R-11..R-14 por decidir pelo dono | PL7 pendente |
-| `observability` | revisto (PR #53) | revisto (PR #53) | ordem revista (PR #53) | revisão humana de Miguel (PR #53); R-07 a R-10 alinhados | OBS-03 integrado (PR #58); OBS-04 em revisão; OBS-05/06 pendentes |
+| `observability` | revisto (PR #53) | revisto (PR #53) | ordem revista (PR #53) | revisão humana de Miguel (PR #53); R-07 a R-10 alinhados | OBS-03 integrado (PR #58); OBS-04 e OBS-06 em revisão; OBS-05 condicionado aos fluxos reais |
 
 ## Trabalho anterior
 

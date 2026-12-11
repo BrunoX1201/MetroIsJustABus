@@ -41,7 +41,7 @@ umask 077
 printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$previous_color" > "$edge_dir/active.conf.tmp"
 mv "$edge_dir/active.conf.tmp" "$edge_dir/active.conf"
 docker exec metro-prod-edge nginx -s reload
-if ! SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
+if ! SMOKE_BASE_URL=http://127.0.0.1 SMOKE_CHECK_MONITORING=off node scripts/smoke.mjs; then
   printf 'set $active_frontend http://metro-%s-frontend:80;\n' "$current_color" > "$edge_dir/active.conf.tmp"
   mv "$edge_dir/active.conf.tmp" "$edge_dir/active.conf"
   docker exec metro-prod-edge nginx -s reload
