@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { v7 as uuidv7 } from 'uuid';
 import {
-  buildAcceptedResult, CLIENT_T0, skip, startValidationServiceHarness,
+  CLIENT_T0, skip, startValidationServiceHarness,
   TRACE_ID_PATTERN, TRIP_1, VALIDATOR, type ValidationServiceHarness,
 } from '../support/validations.js';
 
