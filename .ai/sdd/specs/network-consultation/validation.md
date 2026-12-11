@@ -325,7 +325,7 @@ O [CI do commit 6a1b27c](https://github.com/BrunoX1201/MetroIsJustABus/actions/r
 
 ## TASK-NET-08 — Catálogo Red
 
-David Gregório aprovou os 12 casos, a projeção da fixture reduzida e a ativação temporária `NET_CATALOG_RED=1`. A execução foi preparada na branch `test/net-catalog` a partir de `35864f6` (merge do PR #81). A NET-07 não estava integrada nesta base. **Os testes estão escritos. A prova Red permanece pendente.**
+David Gregório aprovou os 12 casos, a projeção da fixture reduzida e a ativação temporária `NET_CATALOG_RED=1` na sessão `S-20261211-D12`. Os testes foram preparados em `test/net-catalog` a partir de `35864f6` (merge do PR #81), antes da integração da NET-07.
 
 | Casos em `test/integration/network-catalog.test.ts` | Rastreabilidade | Asserções preparadas |
 |---|---|---|
@@ -342,8 +342,37 @@ As respostas de erro verificam `application/problem+json`, o URI de domínio exa
 | `npx.cmd tsx --conditions=development --test backend/core-api/test/integration/network-catalog.test.ts`, com `CI=true` e sem `NET_CATALOG_RED` nem `TEST_DATABASE_URL` | Exit 0. 12 casos ignorados com o motivo explícito de ativação e dependência NET-07, zero falhas, zero casos executados. O ramo de preparação da BD ficou inativo. |
 | `git diff --check` | Exit 0. |
 
-Após integração da NET-07, executar `npx tsx --test backend/core-api/test/integration/network-catalog.test.ts` com `NET_CATALOG_RED=1` e `TEST_DATABASE_URL` a apontar apenas para PostgreSQL descartável. Registar o Red apenas depois da preparação bem-sucedida da fixture e de falhas de status, conteúdo ou código de domínio. O modo ativo, a preparação PostgreSQL e os pedidos HTTP ficaram por executar nesta sessão. A NET-09 deve remover a ativação temporária. AC-01 e AC-13 continuam por comprovar.
+### Prova Red executada — S-20261211-D15
+
+David autorizou a execução após a integração de `186cb18` (PR #84), em `test/net-catalog`, HEAD `b9995f5`. Foi criado um cluster temporário PostgreSQL 17.2 com `initdb`, escuta exclusiva em `127.0.0.1` e porta livre. `TEST_DATABASE_URL` foi definido apenas no processo de execução para a BD nova `net08_disposable`, confirmada por `psql`. O helper aplicou todas as migrações num esquema isolado. O hook da suite completou as inserções e confirmou 3 linhas, 22 paragens, 6 percursos, 74 posições e a ausência dos UUIDs v7 de linha e paragem com sufixos 9901 e 9902. Os pedidos chegaram ao Core depois dessas verificações.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-catalog.test.ts` com `NET_CATALOG_RED=1` | Exit 1. 12 testes, 12 falhas `ERR_ASSERTION`, zero sucessos, ignorados, cancelados ou todo. |
+| Mesmo comando sem `NET_CATALOG_RED` e sem `TEST_DATABASE_URL` | Exit 0. 12 casos explicitamente ignorados, zero executados. O ramo de preparação da BD ficou inativo. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0 em todas as workspaces. |
+| `git diff --check` | Exit 0. |
+
+| Caso | Esperado | Observado |
+|---|---|---|
+| Listagem pública de linhas | `200`, U1/U2/U3 | `404` na listagem. |
+| Detalhe público de U2 | `200`, dois percursos completos | `404` no detalhe. |
+| Listagem pública de paragens | `200`, inclui Loja de Cidadão | `404` na listagem. |
+| Detalhe público de Loja de Cidadão | `200`, dados iguais aos da listagem | `404` no detalhe. |
+| Linha, UUID malformado | `400 invalid-id` | `404`. |
+| Linha, UUID v4 | `400 invalid-id` | `404`. |
+| Linha, bits v7 com variante RFC inválida | `400 invalid-id` | `404`. |
+| Paragem, UUID malformado | `400 invalid-id` | `404`. |
+| Paragem, UUID v4 | `400 invalid-id` | `404`. |
+| Paragem, bits v7 com variante RFC inválida | `400 invalid-id` | `404`. |
+| Linha ausente, UUID v7 | `404 application/problem+json`, `line-not-found` | `404 text/html`. A asserção do tipo de media falhou antes da asserção do código. |
+| Paragem ausente, UUID v7 | `404 application/problem+json`, `stop-not-found` | `404 text/html`. A asserção do tipo de media falhou antes da asserção do código. |
+
+O Core ainda não monta as rotas do catálogo. Dez casos falharam na asserção de status e dois na de tipo de media. As asserções posteriores de conteúdo, ordenação e códigos específicos ficam para o Green. A primeira tentativa no sandbox Windows terminou com exit 1 por falhas de ambiente no `initdb` e no arranque do `tsx`. A repetição com permissões de execução local produziu os resultados acima. A ativação e o URL de teste foram removidos em `finally`, e o cluster temporário foi encerrado e removido.
+
+**NET-08 concluída em Red.** AC-01 e AC-13 continuam por comprovar em Green. A NET-09 deve montar as rotas e remover a ativação temporária.
 
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81) e `S-20261211-D11` (cobertura permanente das horas no seed) e `S-20261211-D12` (preparação do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
