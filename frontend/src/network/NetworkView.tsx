@@ -26,7 +26,7 @@ export function useLoad<T>(path: string | null): Load<T> {
 }
 
 /** Catalogue: every line with its patterns, and stop names by id (lists are small: 5 lines, 39 stops). */
-function useCatalogue(): Load<{ lines: LineDetail[]; stops: Stop[]; names: Map<string, string> }> {
+export function useCatalogue(): Load<{ lines: LineDetail[]; stops: Stop[]; names: Map<string, string> }> {
   const [state, setState] = useState<Load<{ lines: LineDetail[]; stops: Stop[]; names: Map<string, string> }>>(LOADING);
   useEffect(() => {
     let live = true;

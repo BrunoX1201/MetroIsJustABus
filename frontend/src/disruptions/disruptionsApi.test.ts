@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { saveSession } from '../auth/apiFetch.ts';
 import { installSessionStorage, json, stubFetch } from '../testSupport.ts';
-import { intentFor, listDisruptions, send, shouldReload } from './disruptionsApi.ts';
+import { intentFor, listDisruptions, scheduleOptions, send, shouldReload } from './disruptionsApi.ts';
 
 const ID = '01938a52-7c00-7000-8000-0000000000d1';
 const L1 = '01938a52-7c00-7000-8000-0000000000a1';
@@ -68,4 +68,10 @@ test('should reload the list after a success or a version conflict, not after ot
   assert.equal(shouldReload({ kind: 'rejected', status: 409, problem: null }), true);
   assert.equal(shouldReload({ kind: 'rejected', status: 422, problem: null }), false);
   assert.equal(shouldReload({ kind: 'retry' }), false);
+});
+
+test('should list each recurring schedule once, by departure, with line code and Lisbon time', () => {
+  const plan = (scheduleId: string, departureAt: string) => ({ id: null, tripId: null, materialized: false as const, scheduleId, lineId: L1, serviceDate: '2026-12-14', departureAt, direction: 'P-S', finalDestination: 'Sul', stopTimes: [] });
+  const options = scheduleOptions([plan('s2', '2026-12-14T09:30:00Z'), plan('s1', '2026-12-14T08:15:00Z'), plan('s1', '2026-12-14T08:15:00Z')], new Map([[L1, '1']]));
+  assert.deepEqual(options, [{ id: 's1', label: '1 · 08:15 → Sul' }, { id: 's2', label: '1 · 09:30 → Sul' }]);
 });
