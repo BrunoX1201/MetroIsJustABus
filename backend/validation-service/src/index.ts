@@ -49,7 +49,8 @@ if (config.migrateOnStart) {
 }
 
 const pool = createPool({ connectionString: config.databaseUrl });
-const server = createApp({ pool }).listen(config.port, config.host, () => {
+const server = createApp({ pool, coreApiUrl: config.coreApiUrl,
+  coreTimeoutMs: config.coreTimeoutMs, serviceToken: config.auth.serviceToken }).listen(config.port, config.host, () => {
   logger.info('Validation service listening');
 });
 

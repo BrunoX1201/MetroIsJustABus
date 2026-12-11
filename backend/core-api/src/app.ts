@@ -11,6 +11,8 @@ import { networkNotAvailable, type NetworkReader } from './modules/disruptions/n
 import { networkRouter } from './modules/network/network-catalog.routes.js';
 import { occupancyRouter } from './modules/occupancy/occupancy.routes.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
+import { validationsRouter } from './modules/validations/validations.routes.js';
+import type { ConsumeForValidationFn } from './modules/validations/validations.service.js';
 
 function baseApp(pool?: pg.Pool): express.Express {
   const app = express();
@@ -65,6 +67,8 @@ export interface AppDependencies {
   workers?: { isReady(): boolean };
   /** Standard trip capacity for the occupancy level (occupancy-usage FD-01). Default: 50. */
   defaultTripCapacity?: number;
+  /** Optional override of ticket consumption for validation tests (ticket-validation DD-09). */
+  consumeForValidation?: ConsumeForValidationFn;
 }
 
 /**
@@ -128,6 +132,13 @@ export function createApp(dependencies: AppDependencies): express.Express {
       pool: dependencies.pool,
       network: dependencies.network ?? networkNotAvailable,
       now,
+    }),
+  );
+  app.use(
+    validationsRouter({
+      pool: dependencies.pool,
+      now,
+      consumeForValidation: dependencies.consumeForValidation,
     }),
   );
   app.use(handleError);

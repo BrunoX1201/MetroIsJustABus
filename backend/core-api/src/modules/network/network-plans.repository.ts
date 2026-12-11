@@ -1,5 +1,13 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { getDayVariant } from './network-calendar.js';
+
+export async function hasTripRow(db: Pool | PoolClient, tripId: string): Promise<boolean> {
+  const { rows } = await db.query<{ exists: boolean }>(
+    'SELECT EXISTS (SELECT 1 FROM trips WHERE id = $1) AS exists',
+    [tripId],
+  );
+  return rows[0]?.exists === true;
+}
 
 interface PlanKey {
   scheduleId: string;
