@@ -65,6 +65,31 @@ async function getTripId() {
   assert.ok(tripId, 'No concrete trip in local trips table; seed the network or set VAL_DEMO_TRIP_ID');
   return tripId;
 }
+// Read-only, local PostgreSQL invariant checks. Only generated/validated IDs enter SQL.
+function uuidLiteral(value) {
+  assert.match(value, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  return "'" + value + "'::uuid";
+}
+function operationLiteral(value) {
+  assert.match(value, /^val-demo-[0-9a-f-]{36}$/i);
+  return "'" + value + "'";
+}
+function coreScalar(sql) {
+  return compose('exec', '-T', 'postgres', 'psql', '-U', 'metro_core', '-d', 'metro_core', '-At', '-c', sql).trim();
+}
+function ticketSnapshot(ticketId) {
+  const value = coreScalar('SELECT status || \'|\' || journeys_used FROM tickets WHERE id = ' + uuidLiteral(ticketId));
+  const [status, count] = value.split('|');
+  assert.ok(status && /^\\d+$/.test(count ?? ''), 'ticket snapshot missing or malformed');
+  return { status, journeysUsed: Number(count) };
+}
+function acceptedOnTrip(tripId) {
+  return Number(coreScalar('SELECT COALESCE((SELECT accepted_validations FROM trip_occupancy WHERE trip_id = ' + uuidLiteral(tripId) + '), 0)'));
+}
+function acceptedForOperation(operationKey) {
+  return Number(coreScalar('SELECT count(*) FROM ticket_validations WHERE operation_id = ' + operationLiteral(operationKey) + " AND outcome = 'accepted'"));
+}
+
 function validationBody(ticketId, tripId) {
   return { ticketId, tripId, validatorId: 'VAL-DEMO', clientTime: new Date().toISOString() };
 }
@@ -112,6 +137,10 @@ assert.equal(isStatus(replay, 200, 'idempotent replay').validationId, accepted.v
 const secondTicket = await buy(passenger, single.id);
 const secondBody = validationBody(secondTicket, tripId);
 const secondKey = key();
+const beforeOutage = ticketSnapshot(secondTicket);
+assert.deepEqual(beforeOutage, { status: 'issued', journeysUsed: 0 }, 'second ticket must start unconsumed');
+const occupancyBefore = acceptedOnTrip(tripId);
+assert.equal(acceptedForOperation(secondKey), 0, 'outage operation must not exist before request');
 // Mark the stop as attempted before invoking Compose: the command may partially stop Core then fail.
 let stopAttempted = false;
 try {
@@ -120,15 +149,27 @@ try {
   const start = performance.now();
   const unavailable = await validate(staff, secondBody, secondKey);
   const elapsed = performance.now() - start;
-  isStatus(unavailable, 503, 'core unavailable');
+  const problem = isStatus(unavailable, 503, 'core unavailable');
+  assert.match(unavailable.headers.get('Content-Type') ?? '', /^application\\/problem\\+json/);
+  assert.equal(problem?.status, 503, '503 must have a Problem Details status');
   assert.ok(elapsed <= 3500, 'NFR-2 response took ' + elapsed.toFixed(1) + ' ms (>3500 ms)');
   assert.ok(Number(unavailable.headers.get('Retry-After')) >= 1, '503 must include Retry-After');
-  console.log('ok outage response time ' + elapsed.toFixed(1) + 'ms');
+  assert.deepEqual(ticketSnapshot(secondTicket), beforeOutage, 'outage must not consume the ticket');
+  assert.equal(acceptedForOperation(secondKey), 0, 'outage must not commit an accepted validation');
+  assert.equal(acceptedOnTrip(tripId), occupancyBefore, 'outage must not increment occupancy');
+  console.log('ok outage state unchanged; 503 response time ' + elapsed.toFixed(1) + 'ms');
 } finally {
   if (stopAttempted) compose('start', 'core-api');
 }
 await until('core health after restart', async () => (await call('/api/health')).status === 200);
-// The first request after recovery succeeds, with the original operation key (zero accepted during outage).
-const recovered = isStatus(await validate(staff, secondBody, secondKey), 200, 'validation immediately after recovery');
-assert.equal(recovered.outcome, 'accepted', 'recovery did not accept the first valid request');
-console.log('PASS VAL-12 (local container NFR-2 and idempotent replay)');
+// Recovery is a NEW operation, not a replay of an outage request with unknown outcome.
+const recoveredKey = key();
+const recoveredResponse = await validate(staff, validationBody(secondTicket, tripId), recoveredKey);
+const recovered = isStatus(recoveredResponse, 200, 'first NEW validation after recovery');
+assert.equal(recoveredResponse.headers.get('Idempotency-Replayed'), null, 'first recovery decision must not be a replay');
+assert.equal(recovered.outcome, 'accepted', 'recovery must accept the first valid new request');
+assert.deepEqual(ticketSnapshot(secondTicket), { status: 'exhausted', journeysUsed: 1 }, 'recovery must consume exactly once');
+assert.equal(acceptedForOperation(secondKey), 0, 'outage key must have zero committed acceptances');
+assert.equal(acceptedForOperation(recoveredKey), 1, 'recovery key must have exactly one accepted validation');
+assert.equal(acceptedOnTrip(tripId), occupancyBefore + 1, 'recovery must increment occupancy exactly once');
+console.log('PASS VAL-12 (outage zero consumption, new recovery operation, single increment and earlier idempotent replay)');
