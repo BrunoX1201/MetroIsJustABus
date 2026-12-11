@@ -80,11 +80,20 @@ services:
       dockerfile: backend/Dockerfile
       args:
         SERVICE: validation-service
+    # Development stack only: the migrations run before the service starts. Production runs them as
+    # a separate deployment step and never on startup (ADR-0010).
+    command: ["sh", "-c", "node backend/validation-service/dist/migrate-cli.js && exec node backend/validation-service/dist/index.js"]
     environment:
       PORT: 3002
+      DATABASE_URL: postgres://metro_validation:metro_validation_dev@postgres:5432/metro_validation
+      CORE_API_URL: http://core-api:3001
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN is required}
     ports:
       - "127.0.0.1:3002:3002"
     depends_on:
+      postgres:
+        condition: service_healthy
       core-api:
         condition: service_healthy
     healthcheck:
