@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider.tsx';
-import { intentFor, listDisruptions, send, shouldReload, type Disruption, type DisruptionType, type Intent, type Operation, type Outcome } from './disruptionsApi.ts';
+import { load, lisbonDate, type DatedPlan } from '../network/networkApi.ts';
+import { useCatalogue } from '../network/NetworkView.tsx';
+import { intentFor, listDisruptions, scheduleOptions, send, shouldReload, type Disruption, type DisruptionType, type Intent, type Operation, type Outcome } from './disruptionsApi.ts';
 
 // Staff page "Perturbações" (REQ-DIS-14): list, register, change and end through the API.
 const typeLabel: Record<DisruptionType, string> = { delay: 'Atraso', cancellation: 'Cancelamento', diversion: 'Desvio', closure: 'Encerramento de paragem' };
@@ -8,8 +10,6 @@ const statusLabel: Record<Disruption['status'], string> = { scheduled: 'Agendada
 const dateTime = (iso: string | null) => (iso ? new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso)) : '—');
 /** `datetime-local` (local time) to the contract's UTC instant without milliseconds. */
 const toInstant = (local: string) => new Date(local).toISOString().replace('.000Z', 'Z');
-/** Ids typed one per line or separated by commas. */
-const ids = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
 function outcomeMessage(outcome: Outcome): string {
   if (outcome.kind === 'done') return outcome.replayed ? 'Pedido já tinha sido aceite (repetição sem efeitos novos).' : 'Guardado.';
@@ -24,15 +24,38 @@ export function DisruptionsView() {
   const [pending, setPending] = useState<Intent | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [form, setForm] = useState({ type: 'delay' as DisruptionType, lineIds: '', stopIds: '', tripIds: '', startsAt: '', endsAt: '', delayMinutes: '10', notServedStopIds: '', description: '' });
+  const [form, setForm] = useState({ type: 'delay' as DisruptionType, lineIds: [] as string[], stopIds: [] as string[], tripIds: [] as string[], startsAt: '', endsAt: '', delayMinutes: '10', notServedStopIds: [] as string[], description: '' });
   const [editing, setEditing] = useState<{ id: string; endsAt: string; delayMinutes: string; description: string } | null>(null);
 
-  const load = useCallback(async () => {
+  const catalogue = useCatalogue();
+  const network = catalogue.kind === 'ready' ? catalogue.data : null;
+  const [schedules, setSchedules] = useState<Array<{ id: string; label: string }>>([]);
+  const serviceDate = form.startsAt ? form.startsAt.slice(0, 10) : lisbonDate(new Date());
+  const shownLines = network ? (form.lineIds.length ? network.lines.filter((line) => form.lineIds.includes(line.id)) : network.lines) : [];
+  const lineKey = shownLines.map((line) => line.id).join();
+  // Schedules running on the start date, for the chosen lines (all lines when none is chosen).
+  useEffect(() => {
+    if (!network) return;
+    let live = true;
+    void Promise.all(lineKey.split(',').filter(Boolean).map((id) => load<DatedPlan[]>(`/api/v1/lines/${id}/trips?date=${serviceDate}`))).then((results) => {
+      if (live) setSchedules(scheduleOptions(results.flatMap((result) => (result.kind === 'ready' ? result.data : [])), new Map(network.lines.map((line) => [line.id, line.code]))));
+    });
+    return () => { live = false; };
+  }, [network, lineKey, serviceDate]);
+  const stopOptions = network?.stops.map((stop) => ({ id: stop.id, label: `${stop.name} (${stop.code})` })) ?? [];
+  const lineOptions = network?.lines.map((line) => ({ id: line.id, label: `${line.code} · ${line.name}` })) ?? [];
+  // Not-served stops must belong to a target line (AC-06 e): offer only those stops.
+  const routeStops = new Set(shownLines.flatMap((line) => line.patterns.flatMap((pattern) => pattern.stopIds)));
+  const routeStopOptions = stopOptions.filter((stop) => routeStops.has(stop.id));
+  const nameOf = new Map([...lineOptions, ...stopOptions, ...schedules].map((option) => [option.id, option.label]));
+  const names = (list: string[]) => list.map((id) => nameOf.get(id) ?? id).join(', ') || '—';
+
+  const reload = useCallback(async () => {
     setLoadError(false);
     try { setItems(await listDisruptions()); } catch { setLoadError(true); }
   }, []);
 
-  useEffect(() => { if (me?.role === 'staff') void load(); }, [me, load]);
+  useEffect(() => { if (me?.role === 'staff') void reload(); }, [me, reload]);
 
   if (me?.role !== 'staff') return <section className="section-block"><p className="empty-state">Esta página é só para o pessoal operacional. Entra com uma conta de pessoal.</p></section>;
 
@@ -46,17 +69,17 @@ export function DisruptionsView() {
     setMessage(outcomeMessage(outcome));
     if (outcome.kind !== 'retry') setPending(null);
     if (outcome.kind === 'done') setEditing(null);
-    if (shouldReload(outcome)) await load();
+    if (shouldReload(outcome)) await reload();
   }
 
   function register(event: FormEvent) {
     event.preventDefault();
     const body: Record<string, unknown> = { type: form.type, startsAt: form.startsAt ? toInstant(form.startsAt) : undefined };
     if (form.endsAt) body.endsAt = toInstant(form.endsAt);
-    if (form.type === 'closure') body.stopIds = ids(form.stopIds);
-    else { body.lineIds = ids(form.lineIds); body.tripIds = ids(form.tripIds); }
+    if (form.type === 'closure') body.stopIds = form.stopIds;
+    else { body.lineIds = form.lineIds; body.tripIds = form.tripIds; }
     if (form.type === 'delay') body.delayMinutes = Number(form.delayMinutes);
-    if (form.type === 'diversion') body.notServedStopIds = ids(form.notServedStopIds);
+    if (form.type === 'diversion') body.notServedStopIds = form.notServedStopIds;
     if (form.description.trim()) body.description = form.description.trim();
     void run({ kind: 'register', body });
   }
@@ -70,19 +93,27 @@ export function DisruptionsView() {
     void run({ kind: 'update', id: disruption.id, body });
   }
 
-  const field = (name: keyof typeof form) => ({ value: form[name], onChange: (e: { target: { value: string } }) => setForm({ ...form, [name]: e.target.value }) });
+  type Text = 'type' | 'startsAt' | 'endsAt' | 'delayMinutes' | 'description';
+  type List = 'lineIds' | 'stopIds' | 'tripIds' | 'notServedStopIds';
+  const field = (name: Text) => ({ value: form[name], onChange: (e: { target: { value: string } }) => setForm({ ...form, [name]: e.target.value }) });
+
+  const pick = (name: List, label: string, options: Array<{ id: string; label: string }>, required = false) => <label>{label}
+    <select multiple size={Math.min(8, Math.max(3, options.length))} required={required} value={form[name]} onChange={(e) => setForm({ ...form, [name]: Array.from(e.target.selectedOptions, (option) => option.value) })}>
+      {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+    </select></label>;
 
   return <section className="section-block" aria-labelledby="disruptions-title">
-    <div className="section-header"><div><span className="eyebrow">OPERAÇÃO</span><h2 id="disruptions-title">Perturbações</h2><p>Regista, altera e termina perturbações da rede. Os identificadores de linhas, paragens e horários são os do modelo de rede.</p></div></div>
+    <div className="section-header"><div><span className="eyebrow">OPERAÇÃO</span><h2 id="disruptions-title">Perturbações</h2><p>Regista, altera e termina perturbações da rede. Escolhe as linhas, paragens e horários nas listas (Ctrl ou ⌘ para escolher vários).</p></div></div>
 
     <form className="panel disruption-form" onSubmit={register} aria-label="Registar perturbação">
       <h3>Registar</h3>
       <label>Tipo <select {...field('type')}>{Object.entries(typeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       {form.type === 'closure'
-        ? <label>Paragens encerradas <input {...field('stopIds')} placeholder="UUID das paragens" required /></label>
-        : <><label>Linhas <input {...field('lineIds')} placeholder="UUID das linhas" /></label><label>Horários (viagens) <input {...field('tripIds')} placeholder="UUID dos horários" /></label></>}
+        ? pick('stopIds', 'Paragens encerradas', stopOptions, true)
+        : <>{pick('lineIds', 'Linhas', lineOptions)}{pick('tripIds', `Horários (partidas a ${serviceDate})`, schedules)}</>}
       {form.type === 'delay' && <label>Atraso (minutos) <input type="number" min={1} max={600} {...field('delayMinutes')} required /></label>}
-      {form.type === 'diversion' && <label>Paragens não servidas <input {...field('notServedStopIds')} placeholder="UUID das paragens" required /></label>}
+      {form.type === 'diversion' && pick('notServedStopIds', 'Paragens não servidas', routeStopOptions, true)}
+      {catalogue.kind === 'error' && <p role="alert">{catalogue.message}</p>}
       <label>Início <input type="datetime-local" {...field('startsAt')} required /></label>
       <label>Fim previsto (opcional) <input type="datetime-local" {...field('endsAt')} /></label>
       <label>Descrição (opcional) <input {...field('description')} maxLength={500} /></label>
@@ -90,7 +121,7 @@ export function DisruptionsView() {
     </form>
 
     {message && <p role="status">{message}</p>}
-    {loadError && <p role="alert">Não foi possível carregar as perturbações. <button className="text-link" onClick={() => void load()}>Tentar de novo</button></p>}
+    {loadError && <p role="alert">Não foi possível carregar as perturbações. <button className="text-link" onClick={() => void reload()}>Tentar de novo</button></p>}
 
     <div className="panel">
       <h3>Lista</h3>
@@ -99,7 +130,7 @@ export function DisruptionsView() {
         <div className="detail-alert-head"><div><small>{typeLabel[d.type]} · {statusLabel[d.status]} · versão {d.version}</small>
           <h3>{d.type === 'delay' ? `+${d.effect.delayMinutes} min` : typeLabel[d.type]}{d.description ? ` — ${d.description}` : ''}</h3></div></div>
         <p>De {dateTime(d.startsAt)} até {dateTime(d.endedAt ?? d.endsAt)}{d.endedAt ? ' (terminada)' : ''}</p>
-        <p><small>Linhas: {d.targets.lineIds.join(', ') || '—'} · Paragens: {d.targets.stopIds.join(', ') || '—'} · Horários: {d.targets.tripIds.join(', ') || '—'}</small></p>
+        <p><small>Linhas: {names(d.targets.lineIds)} · Paragens: {names(d.targets.stopIds)} · Horários: {names(d.targets.tripIds)}</small></p>
         {d.status !== 'ended' && <div>
           <button className="text-link" disabled={busy} onClick={() => setEditing({ id: d.id, endsAt: '', delayMinutes: String(d.effect.delayMinutes ?? ''), description: d.description ?? '' })}>Alterar</button>
           <button className="text-link" disabled={busy} onClick={() => void run({ kind: 'end', id: d.id, body: { expectedVersion: d.version } })}>Terminar</button>
