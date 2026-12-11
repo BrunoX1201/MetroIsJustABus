@@ -190,6 +190,8 @@ Alvo mínimo: o teste "Validação" da 9.1. Duas tentativas concorrentes para o 
 
 ### `occupancy-usage` — João · FR-15, FR-16, FR-17 · Should
 
+**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/occupancy-usage/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. João mantém a decisão da capacidade e da representação; a implementação aguarda revisão humana e VAL/NET.
+
 Alvo mínimo: retry de validação não incrementa a ocupação; o pessoal vê os números e o passageiro vê o nível (D-Q03).
 
 | Ponto de partida | Pronto quando |
