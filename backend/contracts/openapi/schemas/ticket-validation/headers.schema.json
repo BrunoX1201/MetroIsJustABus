@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metroisjustabus.local/contracts/openapi/schemas/ticket-validation/headers.schema.json",
+  "title": "ValidationHeaders",
+  "description": "Derived from backend/contracts/openapi/validation-service.yaml and core-api.yaml (request and response header formats for AC-18; FD-05, ADR-0011, NFR-2).",
+  "$defs": {
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]{8,128}$"
+    },
+    "traceId": {
+      "type": "string",
+      "pattern": "^(?!0{32}$)[0-9a-f]{32}$"
+    },
+    "idempotencyReplayed": {
+      "type": "string",
+      "const": "true"
+    },
+    "retryAfter": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "wwwAuthenticate": {
+      "type": "string",
+      "const": "Bearer"
+    }
+  }
+}
