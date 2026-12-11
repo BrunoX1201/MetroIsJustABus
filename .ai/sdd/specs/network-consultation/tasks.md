@@ -1,8 +1,8 @@
 # Tarefas — Consulta da rede (`network-consultation`)
 
-**Requisitos do projeto cobertos:** FR-1, FR-2, FR-3 · NFR-1, NFR-5, NFR-6 e NFR-8 transversais · **Estado:** consolidado para nova revisão humana (PL6) · 2026-12-10
+**Requisitos do projeto cobertos:** FR-1, FR-2, FR-3 · NFR-1, NFR-5, NFR-6 e NFR-8 transversais · **Estado:** PL6 aprovada no PR #46. TASK-NET-01 concluída · 2026-12-11
 
-Referências: [requisitos](requirements.md), [design](design.md), [revisão](review.md) e [OpenAPI](../../../../backend/contracts/openapi/core-api.yaml). David é dono de NET. NET-01 requer aprovação humana da PL6 do plano base. David confirmou no Step 5 as oito leituras da DD-13, a divisão de responsabilidades e o HTTP dos dois detalhes, na sequência do acordo com Miguel. OQ-9 fica restrita à salvaguarda de vigência e às listas Should. Os acordos de integração, a infraestrutura que os suporta e as provas conjuntas são dependências nas tarefas indicadas.
+Referências: [requisitos](requirements.md), [design](design.md), [revisão](review.md) e [OpenAPI](../../../../backend/contracts/openapi/core-api.yaml). David é dono de NET. NET-01 ficou concluída com a aprovação humana da PL6 do plano base pelo Bruno, registada em `review.md`. David confirmou no Step 5 as oito leituras da DD-13, a divisão de responsabilidades e o HTTP dos dois detalhes, na sequência do acordo com Miguel. OQ-9 fica restrita à salvaguarda de vigência e às listas Should. Os acordos de integração, a infraestrutura que os suporta e as provas conjuntas são dependências nas tarefas indicadas.
 
 Regras para quem executa (humano ou agente):
 
@@ -49,15 +49,15 @@ Regras para quem executa (humano ou agente):
 15 + 19 + OBS-06/08 → 16 (evidência OBS/stack)
 ```
 
-Os números abreviam `TASK-NET-nn`. As dependências locais seguem a tabela. As evidências de 15, 19, 20 e 22 juntam-se a 16 para os cenários integrados correspondentes. A regra adicional para a inversão de março condiciona somente os subcasos de NET-04/05, NET-17/18 e a prova específica de seed/publicação e efeitos. As conversões individuais AC-11/12 seguem DV-11.
+Os números abreviam `TASK-NET-nn`. As dependências locais seguem a tabela. As evidências de 15, 19, 20 e 22 juntam-se a 16 para os cenários integrados correspondentes. A decisão sobre a inversão de março condiciona somente os subcasos de NET-04/05, NET-17/18 e a prova específica de seed/publicação e efeitos. As conversões individuais AC-11/12 seguem DV-11.
 
 ## Lista
 
 | ID | Tarefa | Requisitos / AC | Área | Depende de | Concluída quando… |
 |---|---|---|---|---|---|
-| TASK-NET-01 | **Revisão humana e contratos.** Rever FD/DD, caminhos, schemas, alvo mínimo e aprovar a PL6 e o contrato do plano base. Registar separadamente os acordos de integração, antes das partes que os consomem. | Todos | Spec NET e OpenAPI | Revisor PL6 | Decisões em `review.md`, contrato revisto e AC rastreáveis. |
-| TASK-NET-02 | **Fundação Red.** Auditar as verificações de TP-03/04/05 já integradas. Distinguir cobertura existente de lacunas no ciclo de vida do pool e no mapeamento de 500/503 com Retry-After. Identificar a asserção de exatamente três tabelas no teste de migração TP e propor ao Bruno isolar 001 ou testar as tabelas esperadas por inclusão. | AC-06/09/19 | Core partilhado | 01 | Reutilizar verificações TP já existentes. Um novo cenário só demonstra lacuna quando falha por asserção. |
-| TASK-NET-03 | **Fundação Green.** Reutilizar configuração, `createPool()`, `withTransaction()`, `isConnectionError()`, `node-pg-migrate` e fixtures DB existentes. Coordenar injeção e fecho do pool e eventual execução condicionada de migrações dev/CI com Bruno e Gonçalo. Credenciais e Problem Details partilhados seguem ACC-04 e inicialização do Core. | REQ-NET-06/10 | Core partilhado | 02 | Verificações aplicáveis de 02 passam em BD descartável e Core passa no typecheck. Um único pool e um único arranque. |
+| TASK-NET-01 | **Revisão humana e contratos — concluída.** Bruno aprovou FD-01 a FD-08, DD-01 a DD-07, OpenAPI e tarefas sobre `56ad4b2` no PR #46. | Todos | Spec NET e OpenAPI | Revisão humana concluída | OQ-8 fechado em `review.md`; reparos documentais e verificações em `validation.md`. |
+| TASK-NET-02 | **Fundação Red — concluída por reutilização.** Auditoria de TP-03/04/05, ACC e #70. David confirmou que não se criam testes Red sem lacuna funcional demonstrada. Os testes existentes do Core e da biblioteca partilhada e o typecheck do Core passaram; ver `validation.md`. A asserção TP restringe-se a tabelas `ticket*`. | AC-06/09/19 (suporte) | Core partilhado | 01 | Fundação existente verificada; lacunas dos AC atribuídas a NET-08/10, NET-15 e NET-21/19. |
+| TASK-NET-03 | **Fundação Green — concluída por reutilização integral.** David aprovou o encerramento com base na NET-02. Reutilizam-se a configuração, o arranque e fecho do Core, o pool, as transações, as migrações one-shot, as fixtures, a autenticação e Problem Details partilhados. | REQ-NET-06/10 | Core partilhado | 02 | Verificações aplicáveis de 02 passaram em PostgreSQL descartável e o typecheck do Core passou. A inspeção confirmou um único arranque e pool. Ver `validation.md`. |
 | TASK-NET-04 | **Calendário Red.** Variantes, feriado, DST, horas estendidas e segundos. | AC-02/03/11/12/18 | Calendário | 01 | `npx tsx --test backend/core-api/src/modules/network/network-calendar.test.ts` falha por asserção. |
 | TASK-NET-05 | **Calendário Green.** Selecionar variante, converter e delimitar o dia civil. | AC-02/03/11/12/18 | Calendário | 04 | Comando de 04 passa com os instantes exatos. |
 | TASK-NET-06 | **Persistência e seed Red.** Exercitar esquema, FK, histórico local, os quatro JSON, partidas simultâneas e seed concorrente, repetição compatível sem escritas e rejeição atómica de instalação incompatível. | AC-07/15/20 (local) | PostgreSQL real | 03, ADR-0006 aceite | `npx tsx --test backend/core-api/test/integration/network-storage.test.ts` falha por asserção. |
@@ -80,11 +80,11 @@ Os números abreviam `TASK-NET-nn`. As dependências locais seguem a tabela. As 
 
 ## Tarefas bloqueadas ou condicionadas
 
-- **NET-06/07:** coordenar numeração e compatibilidade da migração, conservando 001 e seguindo ADR-0010. A asserção de conjunto exato no teste TP deve ser alinhada com Bruno antes de introduzir tabelas NET.
-- **NET-09/11 e HTTP subsequente:** entrega de TASK-ACC-04 para registo default-deny e Problem Details comum. As tarefas independentes de calendário e persistência podem prosseguir após a aprovação da PL6.
+- **NET-06/07:** coordenar numeração e compatibilidade da migração, conservando 001 e seguindo ADR-0010. A asserção TP já restringe o conjunto a nomes `ticket*`; futura execução integrada valida a combinação.
+- **NET-09/11 e HTTP subsequente:** ACC-04 foi entregue em #59; #63 integra autenticação real no Core. Mantém-se a dependência NET-09 → ACC-04 e são aplicáveis ADR-0012 e as dependências NET locais.
 
-- **Todas as tarefas de implementação:** revisão humana de `tasks.md` no Prompt 3. Gonçalo e Bruno coordenam a infraestrutura de arranque, CI e middleware público para evitar implementação duplicada.
+- **Tarefas de implementação:** aprovação da PL6 registada. A primeira tarefa seguinte é NET-02, com testes primeiro. OQ-11 condiciona apenas o cenário de inversão de março.
 - **NET-10/11 e NET-14/20 (integração DIS):** as oito leituras e o HTTP dos detalhes estão confirmados. OQ-9 condiciona apenas o cenário da salvaguarda residual e a extensão Should. #41 integrou FD-02, DD-13 e a expansão de desvios. DIS-09 consome as leituras entregues por NET-11. NET-20 consome DIS-11 e prova a §9.1 com DIS-12/16. A representação dos detalhes foi confirmada por Miguel. As listas mantêm-se uma extensão Should.
-- **NET-19/21:** a prova local usa a instrumentação partilhada do Core. Métricas e falhas da stack são evidência integrada NET-15/16 com OBS-06/08. Os testes pendentes de #58 não provam entrega da instrumentação.
+- **NET-19/21:** OBS-04 (#64) e OBS-06 (#67) continuam em PR, pelo que a instrumentação, métricas e readiness em causa não estão confirmadas na main. NET-15/16 coordenam a evidência de falhas com OBS-06/08 e a stack. #68 e #69 entregam a biblioteca de eventos e notificações; a vista efetiva continua dependente de DIS.
 - **NET-22:** publicação e auditoria são de David em `staff-management`. O fluxo do validador e a capacidade são de João em `ticket-validation` e `occupancy-usage`. João confirmou a seleção pela consulta pública e a verificação de `trips.id` por NET na transação em curso. Alinhar a assinatura exata (OQ-12). A entrega do plano base é independente.
 - **NET-16:** a prova de catálogo no ambiente de entrega requer seed operacional carregado. Em produção aplica-se o passo dedicado por base do ADR-0010 integrado, coordenado com a plataforma. A validação local pode decorrer independentemente.

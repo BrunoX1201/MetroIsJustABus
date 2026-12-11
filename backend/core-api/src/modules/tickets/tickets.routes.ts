@@ -1,9 +1,17 @@
 import { createRouter, publicRoute, requireRole } from '@metro/shared/auth';
 import { sendProblem } from '@metro/shared/problem';
-import type { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import type pg from 'pg';
+import { DomainError } from '../../domain-error.js';
 import { isConnectionError } from '../../infra/db.js';
-import { listTicketTypes } from './tickets.service.js';
+import { idempotencyKeySchema, purchaseRequestSchema, ticketIdSchema, walletQuerySchema } from './tickets.schemas.js';
+import { getMyTicket, listMyTickets, listTicketTypes, purchaseTicket } from './tickets.service.js';
+
+const PROBLEMS = 'https://metroisjustabus.example/problems';
+
+function badRequest(request: Request, response: Response, detail: string): void {
+  sendProblem(request, response, { type: 'about:blank', title: 'Bad Request', status: 400, detail });
+}
 
 /** Design §6: database unreachable → 503 + Retry-After: 5 (REQ-TP-09). Other errors go on to Express. */
 function unavailableOrThrow(request: Request, response: Response, error: unknown): void {
@@ -29,14 +37,59 @@ export function ticketsRouter(pool: pg.Pool) {
     }
   });
 
-  // shortcut: TASK-TP-06 only guards the route (AC-08, AC-15); TASK-TP-08 replaces the 501 with the purchase.
-  router.post('/v1/ticket-purchases', requireRole('passenger'), (request, response) => {
-    sendProblem(request, response, {
-      type: 'about:blank',
-      title: 'Not Implemented',
-      status: 501,
-      detail: 'Ticket purchase is not available yet.',
-    });
+  router.post('/v1/ticket-purchases', requireRole('passenger'), express.json(), async (request, response) => {
+    const key = idempotencyKeySchema.safeParse(request.get('idempotency-key'));
+    if (!key.success) return badRequest(request, response, 'The Idempotency-Key header is missing or invalid.');
+    const input = purchaseRequestSchema.safeParse(request.body);
+    if (!input.success) return badRequest(request, response, 'The request body is not valid.');
+
+    try {
+      // accountId comes from the token, never from the body (principle 15).
+      const result = await purchaseTicket(pool, request.auth!.accountId, key.data, input.data);
+      if (result.replayed) response.set('Idempotency-Replayed', 'true');
+      response.status(201).json(result.body);
+    } catch (error) {
+      if (error instanceof DomainError && error.code === 'idempotency-key-reused') {
+        return sendProblem(request, response, {
+          type: `${PROBLEMS}/idempotency-key-reused`,
+          title: 'Idempotency key reused',
+          status: 409,
+          detail: error.message,
+        });
+      }
+      if (error instanceof DomainError && error.code === 'ticket-type-not-available') {
+        return sendProblem(request, response, {
+          type: `${PROBLEMS}/ticket-type-not-available`,
+          title: 'Ticket type not available',
+          status: 422,
+          detail: error.message,
+        });
+      }
+      unavailableOrThrow(request, response, error);
+    }
+  });
+
+  router.get('/v1/me/tickets', requireRole('passenger'), async (request, response) => {
+    const query = walletQuerySchema.safeParse(request.query);
+    if (!query.success) return badRequest(request, response, 'The limit or the cursor is not valid.');
+    try {
+      response.json(await listMyTickets(pool, request.auth!.accountId, { limit: query.data.limit, after: query.data.cursor }));
+    } catch (error) {
+      unavailableOrThrow(request, response, error);
+    }
+  });
+
+  router.get('/v1/me/tickets/:ticketId', requireRole('passenger'), async (request, response) => {
+    const ticketId = ticketIdSchema.safeParse(request.params.ticketId);
+    if (!ticketId.success) return badRequest(request, response, 'The ticket id is not valid.');
+    try {
+      response.json(await getMyTicket(pool, request.auth!.accountId, ticketId.data));
+    } catch (error) {
+      if (error instanceof DomainError && error.code === 'ticket-not-found') {
+        return sendProblem(request, response, { type: 'about:blank', title: 'Not Found', status: 404, detail: error.message });
+      }
+      unavailableOrThrow(request, response, error);
+    }
   });
 
   return router;
