@@ -20,7 +20,7 @@ fi
 
 echo "Deploying $IMAGE_PREFIX at $IMAGE_TAG"
 if docker compose --profile container pull &&
-   docker compose --profile container up -d --no-build --wait &&
+   CORE_NETWORK_SEED=on docker compose --profile container up -d --no-build --wait &&
    node scripts/smoke.mjs; then
   printf '%s\n' "$IMAGE_TAG" > "$state_file.tmp"
   mv "$state_file.tmp" "$state_file"
@@ -30,7 +30,8 @@ else
   if [[ -n "$previous_tag" && "$previous_tag" != "$IMAGE_TAG" ]]; then
     echo "Restoring previously verified version: $previous_tag" >&2
     export IMAGE_TAG="$previous_tag"
-    docker compose --profile container up -d --no-build --wait &&
+    # Restore the previous image even if it predates the operational seed command.
+    CORE_NETWORK_SEED=off docker compose --profile container up -d --no-build --wait &&
       node scripts/smoke.mjs || echo "Rollback also failed; manual inspection is required." >&2
   fi
   exit 1

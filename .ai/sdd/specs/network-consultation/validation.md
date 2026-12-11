@@ -300,6 +300,29 @@ David Gregório aprovou automatizar os quatro casos inválidos e a aceitação d
 
 A execução usou Node 24.14.0 em Windows e PostgreSQL 17.2 descartável via `TEST_DATABASE_URL` em loopback. A instância foi parada e removida após a execução. O estado da OQ-11 continua a ser acordo entre Bruno, David e Miguel, com confirmação formal da equipa pendente.
 
+## TASK-NET-07 — Integração operacional do seed
+
+Base `test/net-storage` em `3e369be`, com a `main` `411db13` integrada e 133 sessões de evidência preservadas. Bruno aprovou o esquema, a segurança do comando e o empacotamento dos originais e assinalou a falta de integração no deployment. Gonçalo aprovou a execução one-shot pela imagem alvo, após as migrações, e pediu testes de sucesso e falha e instalação em desenvolvimento. David autorizou a integração e a verificação local. [Revisão de Bruno](https://github.com/BrunoX1201/MetroIsJustABus/pull/84#pullrequestreview-6300248159) · [Revisão de Gonçalo](https://github.com/BrunoX1201/MetroIsJustABus/pull/84#pullrequestreview-6300547404)
+
+Em produção, o seed corre com a `DATABASE_URL` de `metro_core` da imagem alvo, depois dos migradores de Core e notificações e antes de arrancar a cor alvo. Mantém o bloqueio e os backups antes da escrita (ADR-0010) e o handoff depois do arranque e do smoke da cor alvo (ADR-0014). O rollback de produção conserva o catálogo confirmado e não volta a executar o seed.
+
+No Compose de desenvolvimento, o serviço Core corre migração, seed e só depois inicia o HTTP. Uma falha da migração ou do seed impede o arranque alvo. O deploy de desenvolvimento força `CORE_NETWORK_SEED=on` no destino e, na recuperação da tag anterior, usa `CORE_NETWORK_SEED=off` para suportar imagens anteriores ao comando. O fluxo local sem contentor de aplicação continua com instalação manual documentada após a migração. As suites com fixtures isoladas conservam a preparação própria. [Procedimento operacional](../../../../deploy/prod/README.md#instalação-do-catálogo-metrobus)
+
+| Prova | Resultado observado |
+|---|---|
+| Primeira execução do teste simulado antes da alteração do deploy | Exit 1. A asserção não encontrou a chamada one-shot no registo. |
+| `bash -n` em `deploy-production.sh`, `deploy-development.sh` e `test-worker-handoff.sh` | Exit 0 nos três. |
+| `bash scripts/test-worker-handoff.sh` | Exit 0. Produção: migrações → uma chamada ao seed → arranque alvo → handoff → promoção. A falha de seed registou `failed-before-switch` e preservou cor, tag, commit, proxy e workers ativos. O reload inicial para a cor ativa foi distinguido da promoção. Os três cenários de rollback ficaram sem chamadas ao seed. Mantiveram-se as provas de falha dos workers alvo e do smoke público. Desenvolvimento: o comando extraído do Compose verificou migração → seed → HTTP → smoke, e a recuperação de falha de migração ou seed arrancou a imagem anterior com seed desativado. |
+| `bash scripts/test-rollback-production.sh` | Exit 0. A falha de rollback restaurou a rota ativa e manteve a cor de reserva. |
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 26 passaram, zero falhas, zero ignorados e zero `todo`. PostgreSQL descartável em loopback. |
+| `node backend/core-api/dist/migrate.js` e `node backend/core-api/dist/seed-network.js` | Exit 0 na migração, primeira instalação e repetição, em subprocessos Node na mesma instância descartável. O seed foi invocado por caminho absoluto a partir de outro diretório. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` | Exit 0 em cada comando. |
+| `npm.cmd test` | Exit 0. 315 testes: 279 passaram, zero falharam, 35 foram ignorados por ausência de RabbitMQ e um era `todo` existente de OBS. |
+| `git diff --check` e validação do CSV | Exit 0. 134 sessões, 18 colunas, IDs únicos, 133 registos anteriores preservados e `effort_min` vazio na nova sessão. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1. Pipe do Docker Desktop indisponível. |
+
+O [CI do commit 6a1b27c](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48798087333) registou sucesso em `source-checks` e `container-smoke`, incluindo a construção das quatro imagens e o arranque da stack. Essa execução é anterior a esta integração do seed. Continuam por verificar a construção das imagens no estado final, os hashes dos JSON dentro do runtime, a instalação e a repetição em contentor e o deploy real. A prova de catálogo por HTTP fica na NET-16. OQ-11 e OQ-12 continuam abertas.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81) e `S-20261211-D11` (cobertura permanente das horas no seed). A aprovação humana original da PL6 está ligada em [review.md](review.md).
