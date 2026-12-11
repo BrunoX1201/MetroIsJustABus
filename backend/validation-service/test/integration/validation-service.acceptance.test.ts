@@ -37,16 +37,8 @@ import {
 const red = process.env.VAL_RED === '1';
 
 const pendingUntil: Record<string, string | undefined> = {
-  'AC-01': 'TASK-VAL-07',
-  'AC-06': 'TASK-VAL-07',
-  'AC-07': 'TASK-VAL-07',
   'AC-10': 'TASK-VAL-07/08',
   'AC-11': 'TASK-VAL-07/08',
-  'AC-14': 'TASK-VAL-07',
-  'AC-16': 'TASK-VAL-07',
-  'AC-17': 'TASK-VAL-07',
-  'AC-21': 'TASK-VAL-07',
-  'AC-22': 'TASK-VAL-07',
 };
 
 function options(ac: string) {

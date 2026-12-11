@@ -5,6 +5,7 @@ import { createHttpMetrics } from '@metro/shared/metrics';
 import { createLogger, requestTrace } from '@metro/shared/observability';
 import { sendProblem } from '@metro/shared/problem';
 import { isConnectionError } from './infra/db.js';
+import { validationsRouter } from './modules/validations/validations.routes.js';
 
 const PROBLEMS = 'https://metroisjustabus.example/problems';
 const logger = createLogger('validation-service');
@@ -41,6 +42,9 @@ export const app = baseApp();
 export interface AppDependencies {
   /** PostgreSQL pool of metro_validation (or of the test schema). */
   pool: pg.Pool;
+  coreApiUrl?: string;
+  coreTimeoutMs?: number;
+  serviceToken?: string;
 }
 
 /**
@@ -89,6 +93,12 @@ function handleError(error: unknown, request: Request, response: Response, next:
 export function createApp(dependencies: AppDependencies): express.Express {
   const app = baseApp(dependencies.pool);
   app.use(express.json());
+  app.use(validationsRouter({
+    pool: dependencies.pool,
+    coreApiUrl: dependencies.coreApiUrl ?? process.env.CORE_API_URL ?? '',
+    coreTimeoutMs: dependencies.coreTimeoutMs ?? Number(process.env.CORE_TIMEOUT_MS ?? 3000),
+    serviceToken: dependencies.serviceToken ?? process.env.SERVICE_TOKEN ?? '',
+  }));
   app.use(handleError);
   return app;
 }
