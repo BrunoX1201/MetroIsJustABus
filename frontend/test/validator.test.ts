@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { newValidationIntent, submitValidation } from '../src/validator/api.ts';
+import { randomFillSync } from 'node:crypto';
+import { newValidationIntent, newValidationKey, submitValidation } from '../src/validator/api.ts';
 
 const originalFetch = globalThis.fetch;
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
@@ -54,4 +55,21 @@ test('VAL-11 does not retry automatically after lost network response', async ()
   const result = await submitValidation(newValidationIntent('ticket', 'trip', 'VAL-1'));
   assert.equal(result.kind, 'unknown');
   assert.equal(calls, 1);
+});
+
+test('VAL-11 UUID v4 works when crypto.randomUUID is unavailable on an HTTP origin', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', {
+    configurable: true,
+    value: { getRandomValues: (buffer: Uint8Array) => randomFillSync(buffer) },
+  });
+  try {
+    const first = newValidationKey();
+    const second = newValidationKey();
+    assert.match(first, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.notEqual(first, second);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'crypto', descriptor);
+    else Reflect.deleteProperty(globalThis, 'crypto');
+  }
 });
