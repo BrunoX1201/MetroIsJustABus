@@ -119,8 +119,8 @@ test('should create the three ticketing tables when the migration runs on an emp
   );
 
   assert.deepEqual(
-    // Later migrations add other tables (TASK-ACC-06): only the ticketing ones are checked here.
-    result.rows.map((row) => row.table_name).filter((name) => name.startsWith('ticket')),
+    // Later migrations add other tables (TASK-ACC-06, TASK-VAL-03 creates ticket_validations): only the ticketing ones are checked here.
+    result.rows.map((row) => row.table_name).filter((name) => name.startsWith('ticket') && name !== 'ticket_validations'),
     ['ticket_purchases', 'ticket_types', 'tickets'],
   );
 });
