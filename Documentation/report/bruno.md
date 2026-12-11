@@ -76,7 +76,7 @@ Esta é a parte comum da secção; cada membro descreve as suas sessões (a do M
 
 ### 2.1. De onde partimos: a tentativa sem spec (PRs #3 a #13)
 
-A 5/12, o Gonçalo pediu ao Codex que implementasse o sistema todo de uma vez, sem planeamento. O resultado foi uma pilha de onze branches `feat-*`: PRs #3 a #13, abertos entre as 15:13 e as 20:16 UTC, com 4 542 linhas acrescentadas no total, segundo o GitHub, e sem nenhuma revisão nem comentário. Sem spec nem revisão, e com 4 542 linhas que não deu para rever, o resultado não serviu: a equipa fechou os onze sem merge a 6/12, às 12:29 UTC (`2026-12-05-plano-equipa.md`). Ficaram só as respostas a algumas questões em aberto, guardadas como sugestões na secção 4.1 de `2026-12-05-analise-requisitos.md`. Esta sessão não tem linha no `ai-sessions.csv`, por isso não entra nos números da §3.
+A 5/12, o Gonçalo pediu ao Codex que implementasse o sistema todo de uma vez, sem planeamento. O resultado foi uma pilha de onze branches `feat-*`: PRs #3 a #13, abertos entre as 15:13 e as 20:16 UTC, sem nenhum comentário. Sem spec nem revisão, e com 4 542 linhas acrescentadas (segundo o GitHub) que não deu para rever, o resultado não serviu: a equipa fechou os onze sem merge a 6/12, às 12:29 UTC (`2026-12-05-plano-equipa.md`). Ficaram só as respostas a algumas questões em aberto, guardadas como sugestões na secção 4.1 de `2026-12-05-analise-requisitos.md`. Esta sessão não tem linha no `ai-sessions.csv`, por isso não entra nos números da §3.
 
 Só depois o Gonçalo, como o resto da equipa, passou a trabalhar pouco a pouco: uma funcionalidade de cada vez, com spec, e uma tarefa por PR.
 
@@ -205,7 +205,7 @@ Uma sessão pode ter várias fases, por isso a coluna não soma 128.
 | contracts | 2 | 6 / 2 | 3,0 |
 | deploy | 1 | 0 / 1 | 0 |
 
-`merge`, `contracts` e `deploy` não estão na lista de fases do `Documentation/evidence/README.md` (7 linhas).
+`merge`, `contracts` e `deploy` não estão na lista de fases do `Documentation/evidence/README.md` (6 linhas).
 
 **Leitura:** as sessões de especificação (requisitos, desenho) pediram 3 a 4 decisões humanas em média; as de implementação e testes, menos de uma. Bate com o fluxo SDD: as decisões tomam-se na spec, e a implementação segue `tasks.md`.
 
