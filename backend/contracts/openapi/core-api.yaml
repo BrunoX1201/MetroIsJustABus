@@ -64,7 +64,11 @@ tags:
   - name: disruptions
     description: Registration, update, end and consultation of operational disruptions (`disruptions`).
   - name: validations
-    description: Internal authoritative ticket validation decision (`ticket-validation`).
+    description: |
+      Internal authoritative ticket validation decision (`ticket-validation`) and the staff
+      read of validation history (`occupancy-usage`).
+  - name: occupancy
+    description: Estimated occupancy of a concrete trip, by profile (`occupancy-usage`).
 paths:
   /metrics:
     get:
@@ -926,6 +930,79 @@ paths:
         "503":
           $ref: '#/components/responses/ServiceUnavailable'
           description: A dependency is temporarily unavailable. The Problem Details type ends in service-unavailable. Retry-After gives the delay in seconds.
+  /v1/trips/{id}/occupancy:
+    get:
+      tags: [occupancy]
+      operationId: getTripOccupancy
+      summary: Estimated occupancy of a concrete trip
+      description: |
+        Occupancy estimated from the accepted validations of a concrete trip (`occupancy-usage`
+        REQ-OCC-01..04, FD-01..04; FR-16, FR-17, DV-04). Read-only: it never writes
+        `trip_occupancy`, `ticket_validations` or `audit_log`.
+
+        - The level is computed at read time in exact integer arithmetic, without rounding or
+          clamp, against the single standard capacity `DEFAULT_TRIP_CAPACITY` (default `50`):
+          `count * 100 < 50 * capacity` is `low`; `50 * capacity <= count * 100 <= 85 * capacity`
+          is `medium`; `count * 100 > 85 * capacity` is `high` (FD-02). Above 100% the level is
+          `high` and staff see the real count.
+        - A concrete trip with no accepted validation yet answers `0`, the capacity and `low`
+          (FD-03). Forecasts (`materialized = false`) have no `trips.id` and are not queried here.
+        - Authentication is optional (`optionalAuth()`, `auth-token.md` §3): no `Authorization`
+          header or a `passenger` token gets exactly `{ level }`; a `staff` token gets exactly
+          `{ acceptedValidations, capacity, level }` (FD-04). Any invalid `Authorization` header
+          (non-`Bearer` scheme, malformed, wrong signature, expired, `alg: none` or the
+          `SERVICE_TOKEN`) gets `401`; a bad token is never ignored. Unexpected query parameters
+          (such as `?role=staff`) are ignored (R-07).
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: |
+            Concrete trip id (`trips.id`), a UUID v7 with the RFC variant. Anything else, including
+            a valid UUID v4, gets `400 invalid-id` (R-12).
+          schema:
+            $ref: '#/components/schemas/Uuid'
+          example: "01900000-0000-7000-8001-202607100500"
+      responses:
+        '200':
+          description: The occupancy of the trip, with the fields of the caller's profile.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripOccupancy'
+              examples:
+                visitorOrPassenger:
+                  summary: No token or a passenger token (AC-04 b, c)
+                  value:
+                    level: high
+                staff:
+                  summary: Staff token, above 100% without clamp (AC-04 a)
+                  value:
+                    acceptedValidations: 55
+                    capacity: 50
+                    level: high
+                staffNoValidations:
+                  summary: Staff token, concrete trip without accepted validations (AC-05)
+                  value:
+                    acceptedValidations: 0
+                    capacity: 50
+                    level: low
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/TripNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/schedules/{scheduleId}/trips/{serviceDate}:
     get:
       operationId: "getScheduleOccurrence"
@@ -1368,6 +1445,132 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/DisruptionServiceUnavailable'
+  /v1/validations:
+    get:
+      tags: [validations]
+      operationId: listValidations
+      summary: Validation history (staff)
+      description: |
+        Read-only history of ticket validations for staff (`occupancy-usage` REQ-OCC-05, 06,
+        FD-05; FR-15, FR-23). Ordered by `validatedAt DESC, id DESC`, with keyset cursor
+        pagination and no offset (`conventions.md`). Filters combine with AND. No personal data
+        (no email, name, password, `request_hash` or `response_body`), and the read is not
+        written to `audit_log` (`auth-token.md` §1, R-05).
+
+        Every query parameter is strict: an empty, repeated or unknown parameter (including
+        `offset`), a malformed filter, a `limit` that is not a decimal integer in `1..100` (such as
+        `1e2` or `10.5`), or a `cursor` that is not valid `base64url` gets `400 invalid-request`.
+        The cursor is bound to the active filters (`ticketId`, `tripId`, `outcome`): reusing it
+        with any filter changed also gets `400` (R-02). Filters with no matching record get
+        `{ items: [], nextCursor: null }`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticketId
+          in: query
+          required: false
+          description: Only validations of this ticket.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: tripId
+          in: query
+          required: false
+          description: Only validations on this concrete trip.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: outcome
+          in: query
+          required: false
+          description: Only validations with this outcome.
+          schema:
+            type: string
+            enum: [accepted, rejected]
+        - name: limit
+          in: query
+          required: false
+          description: Page size, a decimal integer.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from a previous page's `nextCursor`, with the same filters.
+          schema:
+            type: string
+            minLength: 1
+            pattern: '^[A-Za-z0-9_-]+$'
+      responses:
+        '200':
+          description: One page of validations, newest first.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationPage'
+              examples:
+                firstPage:
+                  summary: Two validations and a next page (AC-08)
+                  value:
+                    items:
+                      - validationId: 019b1234-9999-7abc-8def-0123456789cf
+                        operationId: 0193a1f2-5b6c-7d8e-9f00-112233445577
+                        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a69
+                        tripId: 01900000-0000-7000-8001-202607100200
+                        validatorId: VAL-01
+                        staffAccountId: 0193a1f2-5b6c-7d8e-9f00-aabbccddeeff
+                        outcome: rejected
+                        reason: ticket-exhausted
+                        clientTime: '2026-07-10T08:04:00.000Z'
+                        validatedAt: '2026-07-10T08:04:01.000Z'
+                      - validationId: 019b1234-9999-7abc-8def-0123456789ce
+                        operationId: 0193a1f2-5b6c-7d8e-9f00-112233445566
+                        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a69
+                        tripId: 01900000-0000-7000-8001-202607100200
+                        validatorId: VAL-01
+                        staffAccountId: 0193a1f2-5b6c-7d8e-9f00-aabbccddeeff
+                        outcome: accepted
+                        reason: null
+                        clientTime: '2026-07-10T08:00:00.000Z'
+                        validatedAt: '2026-07-10T08:00:01.000Z'
+                    nextCursor: eyJ2IjoiMjAyNi0wNy0xMFQwODowMDowMS4wMDAwMDBaIn0
+                empty:
+                  summary: No matching validation (AC-07 f)
+                  value:
+                    items: []
+                    nextCursor: null
+        '400':
+          description: |
+            Invalid, empty, repeated or unknown query parameter (including `offset`), or a cursor
+            that is malformed or bound to other filters (R-02, R-06, R-07).
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                invalidRequest:
+                  value:
+                    type: https://metroisjustabus.example/problems/invalid-request
+                    title: Invalid request
+                    status: 400
+                    detail: The query parameters are invalid.
+                    instance: /api/v1/validations
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/internal/validations:
     post:
       tags: [validations]
@@ -1558,8 +1761,9 @@ components:
       description: |
         HS256 JWT with `sub` (account UUID), `role` and `exp` (`backend/contracts/auth-token.md`).
         The ticket wallet and purchase operations require `role = passenger`. Registering,
-        updating and ending a disruption require `role = staff`; reading disruptions uses
-        `optionalAuth()` (no header: anonymous; invalid or expired token: `401`).
+        updating and ending a disruption and reading the validation history require
+        `role = staff`; reading disruptions and trip occupancy uses `optionalAuth()` (no header:
+        anonymous; invalid or expired token: `401`).
     serviceTokenAuth:
       type: http
       scheme: bearer
@@ -1655,7 +1859,8 @@ components:
       description: |
         Valid token whose `role` is not allowed for the operation (`auth-token.md` §4): not
         `passenger` for the ticket wallet and purchase (`ticket-purchase` AC-15); not `staff` for
-        disruption writes (`disruptions` REQ-DIS-07, AC-05, AC-30). Nothing changes.
+        disruption writes (`disruptions` REQ-DIS-07, AC-05, AC-30) or for the validation history
+        (`occupancy-usage` REQ-OCC-05, AC-09). Nothing changes and no record is returned.
       content:
         application/problem+json:
           schema:
@@ -3104,6 +3309,108 @@ components:
         mapping:
           accepted: '#/components/schemas/ValidationAcceptedResult'
           rejected: '#/components/schemas/ValidationRejectedResult'
+    OccupancyLevel:
+      type: string
+      enum: [low, medium, high]
+      description: Occupancy level of DV-04, computed in exact integer arithmetic (FD-02).
+    PublicTripOccupancy:
+      type: object
+      additionalProperties: false
+      description: What visitors and passengers see (FD-04).
+      required: [level]
+      properties:
+        level:
+          $ref: '#/components/schemas/OccupancyLevel'
+    StaffTripOccupancy:
+      type: object
+      additionalProperties: false
+      description: What staff see; `acceptedValidations` may exceed `capacity` (no clamp, FD-02).
+      required: [acceptedValidations, capacity, level]
+      properties:
+        acceptedValidations:
+          type: integer
+          minimum: 0
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: The single standard capacity `DEFAULT_TRIP_CAPACITY` (FD-01).
+        level:
+          $ref: '#/components/schemas/OccupancyLevel'
+    TripOccupancy:
+      description: The occupancy of a concrete trip, with the fields of the caller's profile (FD-04).
+      oneOf:
+        - $ref: '#/components/schemas/PublicTripOccupancy'
+        - $ref: '#/components/schemas/StaffTripOccupancy'
+    ValidationRecordCommon:
+      type: object
+      description: Fields shared by every item of the validation history (FD-05); no personal data.
+      required:
+        - validationId
+        - operationId
+        - ticketId
+        - tripId
+        - validatorId
+        - staffAccountId
+        - outcome
+        - reason
+        - clientTime
+        - validatedAt
+      properties:
+        validationId:
+          $ref: '#/components/schemas/Uuid'
+        operationId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{8,128}$'
+          description: The `Idempotency-Key` of the validation operation (`ticket-validation` FD-05).
+        ticketId:
+          $ref: '#/components/schemas/Uuid'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        validatorId:
+          $ref: '#/components/schemas/ValidatorId'
+        staffAccountId:
+          $ref: '#/components/schemas/Uuid'
+        outcome:
+          type: string
+          enum: [accepted, rejected]
+        reason: {}
+        clientTime:
+          $ref: '#/components/schemas/NormalizedUtcInstant'
+        validatedAt:
+          $ref: '#/components/schemas/NormalizedUtcInstant'
+    ValidationRecord:
+      description: |
+        One recorded validation. `reason` is `null` when `accepted` and a value of the closed
+        domain of `ticket-validation` FD-01 when `rejected` (R-06).
+      allOf:
+        - $ref: '#/components/schemas/ValidationRecordCommon'
+      oneOf:
+        - required: [outcome, reason]
+          properties:
+            outcome:
+              const: accepted
+            reason:
+              type: 'null'
+        - required: [outcome, reason]
+          properties:
+            outcome:
+              const: rejected
+            reason:
+              $ref: '#/components/schemas/ValidationRejectionReason'
+      unevaluatedProperties: false
+    ValidationPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationRecord'
+        nextCursor:
+          type: [string, 'null']
+          description: Cursor of the next page, or `null` on the last page (no empty final page).
 
   examples:
     InitialCatalogue:

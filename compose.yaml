@@ -54,6 +54,8 @@ services:
       PORT: 3001
       DATABASE_URL: postgres://metro_core:metro_core_dev@postgres:5432/metro_core
       CORE_NETWORK_SEED: ${CORE_NETWORK_SEED:-on}
+      # Standard trip capacity for the occupancy level (occupancy-usage FD-01, R-04).
+      DEFAULT_TRIP_CAPACITY: ${DEFAULT_TRIP_CAPACITY:-50}
       # Outbox relay (disruptions DD-07); WORKERS defaults to on here (ADR-0014).
       RABBITMQ_URL: amqp://metro:metro_dev@rabbitmq:5672
       # Compose must not reject unset dev secrets during interpolation (P-1).
