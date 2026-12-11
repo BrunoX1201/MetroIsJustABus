@@ -9,7 +9,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { v7 as uuidv7 } from 'uuid';
 import { effectiveFor } from '../../src/modules/disruptions/disruptions.service.js';
 import { assertValidEvent, at, D, D_OTHER, HOUR, MINUTE, skip, startHarness, type ApiResponse, type Harness } from '../support/disruptions.js';
-import { dep, L1, L2, plan, publishVersion, S_FIRST, S_IN, S_IN2, S_LAST, T1, T2, T3, T4 } from '../support/network.js';
+import { dep, L1, L2, plan, publishVersion, S_FIRST, S_IN, S_IN2, S_LAST, T1, T2, T3, T4, T5 } from '../support/network.js';
 
 const PROBLEMS = 'https://metroisjustabus.example/problems';
 const D2 = '2026-12-15'; // the weekday after D
@@ -163,7 +163,9 @@ test('should expand a line delay to its trips and stops and a closure to the lin
   assert.deepEqual(sorted(delay.payload.affected.stopIds), sorted([S_FIRST, S_IN, S_IN2, S_LAST]));
   assert.deepEqual(closure.payload.affected.stopIds, [S_IN]);
   assert.deepEqual(sorted(closure.payload.affected.lineIds), sorted([L1, L2]));
+  // T5 serves S_in but only on Sundays: no departure on D, so it is not affected.
   assert.deepEqual(sorted(closure.payload.affected.tripIds), sorted([T1, T2, T4]));
+  assert.ok(!closure.payload.affected.tripIds.includes(T5), 'T5 does not depart on D');
 });
 
 test('should register a delay of T1 on a Sunday with no effect, and end an expired disruption (AC-33)', { skip }, async () => {
