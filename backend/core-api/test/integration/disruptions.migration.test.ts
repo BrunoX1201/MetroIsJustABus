@@ -102,3 +102,18 @@ async function insertDisruptionWithId(client: { query: TestDatabase['pool']['que
     [id, actor],
   );
 }
+
+// R-21: targets reference the network model (design §3); the trip FK is anchored on revision 1.
+test('should reject targets unknown to the network model (foreign_key_violation)', { skip }, async () => {
+  const disruption = uuidv7();
+  await insertDisruptionWithId(db.pool, disruption, uuidv7());
+  const unknown = uuidv7();
+  for (const sql of [
+    'INSERT INTO disruption_lines (id, disruption_id, line_id, created_at) VALUES ($1, $2, $3, now())',
+    'INSERT INTO disruption_stops (id, disruption_id, stop_id, created_at) VALUES ($1, $2, $3, now())',
+    'INSERT INTO disruption_not_served_stops (id, disruption_id, stop_id, created_at) VALUES ($1, $2, $3, now())',
+    'INSERT INTO disruption_trips (id, disruption_id, schedule_id, created_at) VALUES ($1, $2, $3, now())',
+  ]) {
+    await assert.rejects(db.pool.query(sql, [uuidv7(), disruption, unknown]), sqlState('23503'), sql);
+  }
+});
