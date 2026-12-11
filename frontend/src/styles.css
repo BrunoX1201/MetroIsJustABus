@@ -20,3 +20,4 @@
 .disruption-form label { display: grid; gap: 0.25rem; margin: 0.5rem 0; font-weight: 600; }
 .disruption-form input, .disruption-form select { max-width: 28rem; padding: 0.4rem 0.5rem; font: inherit; font-weight: 400; }
 .subscribe{display:flex;flex-direction:column;align-items:end;gap:3px;max-width:55%;text-align:right}.subscribe small{font-size:10px;color:#6f7b8a}.alerts-layout .subscriptions+.subscriptions{margin-top:16px}
+.lower-grid.single{grid-template-columns:1fr}.departure-list a.departure{color:inherit;text-decoration:none}.departure.not-served .departure-route strong,.departure.not-served .departure-time strong{text-decoration:line-through;opacity:.55}

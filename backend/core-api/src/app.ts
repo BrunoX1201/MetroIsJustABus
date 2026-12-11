@@ -8,8 +8,11 @@ import { isConnectionError } from './infra/db.js';
 import { accountsRouter, sendInvalidBody } from './modules/accounts/accounts.routes.js';
 import { disruptionsRouter } from './modules/disruptions/disruptions.routes.js';
 import { networkNotAvailable, type NetworkReader } from './modules/disruptions/network.js';
-import { networkCatalogueRouter } from './modules/network/network-catalog.routes.js';
+import { networkRouter } from './modules/network/network-catalog.routes.js';
+import { occupancyRouter } from './modules/occupancy/occupancy.routes.js';
 import { ticketsRouter } from './modules/tickets/tickets.routes.js';
+import { validationsRouter } from './modules/validations/validations.routes.js';
+import type { ConsumeForValidationFn } from './modules/validations/validations.service.js';
 
 function baseApp(pool?: pg.Pool): express.Express {
   const app = express();
@@ -62,6 +65,10 @@ export interface AppDependencies {
   now?: () => Date;
   /** The outbox relay where WORKERS=on (disruptions DD-15); undefined with WORKERS=off. */
   workers?: { isReady(): boolean };
+  /** Standard trip capacity for the occupancy level (occupancy-usage FD-01). Default: 50. */
+  defaultTripCapacity?: number;
+  /** Optional override of ticket consumption for validation tests (ticket-validation DD-09). */
+  consumeForValidation?: ConsumeForValidationFn;
 }
 
 /**
@@ -81,11 +88,11 @@ function writeRequestError(
     logger.warn('Invalid request body', { code: type });
     return sendInvalidBody(request, response); // AC-03, AC-20
   }
-  const catalogueDatabaseTimeout = networkProblems && error instanceof Error && (
+  const networkDatabaseTimeout = networkProblems && error instanceof Error && (
     (code === '57014' && error.message === 'canceling statement due to statement timeout')
     || error.message === 'Query read timeout'
   );
-  if (isConnectionError(error) || catalogueDatabaseTimeout) {
+  if (isConnectionError(error) || networkDatabaseTimeout) {
     response.set('Retry-After', '5'); // REQ-ACC-11
     return sendProblem(request, response, {
       type: networkProblems ? `${networkProblems}/service-unavailable` : 'about:blank',
@@ -107,22 +114,31 @@ function handleError(error: unknown, request: Request, response: Response, next:
   writeRequestError(error, request, response, next);
 }
 
-function handleCatalogueError(error: unknown, request: Request, response: Response, next: NextFunction): void {
+function handleNetworkError(error: unknown, request: Request, response: Response, next: NextFunction): void {
   writeRequestError(error, request, response, next, 'https://metroisjustabus.example/problems');
 }
 
 /** Builds the core-api with its dependencies (used by index.ts and by the acceptance tests). */
 export function createApp(dependencies: AppDependencies): express.Express {
   const app = baseApp(dependencies.pool);
+  const now = dependencies.now ?? (() => new Date());
   app.use(workerHealthRouter(dependencies.workers));
   app.use(accountsRouter(dependencies.pool));
   app.use(ticketsRouter(dependencies.pool));
-  app.use(networkCatalogueRouter(dependencies.pool, handleCatalogueError));
+  app.use(networkRouter(dependencies.pool, now, handleNetworkError));
+  app.use(occupancyRouter(dependencies.pool, dependencies.defaultTripCapacity ?? 50, now));
   app.use(
     disruptionsRouter({
       pool: dependencies.pool,
       network: dependencies.network ?? networkNotAvailable,
-      now: dependencies.now ?? (() => new Date()),
+      now,
+    }),
+  );
+  app.use(
+    validationsRouter({
+      pool: dependencies.pool,
+      now,
+      consumeForValidation: dependencies.consumeForValidation,
     }),
   );
   app.use(handleError);

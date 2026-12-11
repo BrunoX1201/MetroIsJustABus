@@ -1,5 +1,253 @@
 # MetroIsJustABus — Relatório unificado (versão de integração)
 
+**Estado: RASCUNHO DE INTEGRAÇÃO (5 contributos, pendente revisão do João), 11/12/2026. Não submeter sem revisão da equipa.** Este documento junta as secções disponíveis na `main` de `bruno.md`, `miguel.md`, `david.md` e `goncalo.md`, organizadas segundo `Documentation/plans/2026-12-05-plano-equipa.md` §Relatório final. Mantêm-se os textos e as fotografias de estado dos autores, **que podem estar desatualizados** (por exemplo, as referências ao PR #32 como draft); a evidência mais recente deve prevalecer nas conclusões finais.
+
+**Integrados cinco contributos:** a parte do João foi incorporada a partir do PR #115, ainda sujeito a revisão e merge; a do David veio de `Documentation/report/david.md` em `main`. Os números históricos dos autores têm cortes diferentes e carecem de reconciliação no fecho. A secção de produção só pode ser fechada depois da última PR e da confirmação da versão entregue.
+
+---
+
+## 1. Análise de problema e requisitos (parte de perturbações e notificações)
+
+**[David]** Introdução comum: o domínio da rede (linhas, paragens, horários recorrentes, viagens concretas), o *seed* com a rede real do Metrobus (DV-11) e as correções à M1 do lado da rede (D-Qxx). Esta parte trata só das funcionalidades `disruptions` (DIS) e `notifications` (NOT).
+
+### 1.0. Domínio, análise de requisitos e dados — David
+
+#### Análise do problema e dos requisitos
+
+##### Domínio e âmbito do problema
+
+O MetroIsJustABus destina-se à gestão e consulta de uma rede de transporte público. O passageiro precisa de conhecer as linhas, as paragens, os horários e as viagens planeadas, comprar e utilizar títulos de transporte e receber informação sobre alterações relevantes. O pessoal operacional necessita de gerir a operação e consultar os registos associados. O sistema distingue o plano original da operação, as perturbações que o afetam e a atividade efetiva de validação de bilhetes.
+
+A consulta pública da rede fornece referências às restantes funcionalidades. A validação necessita de identificar viagens concretas. As perturbações e as notificações identificam os elementos afetados, e a gestão pelo pessoal requer a publicação de alterações com preservação do histórico. A consulta do plano original é pública (A-01) e tem de continuar disponível durante uma falha de notificações (NFR-1, D-07).
+
+O ponto de partida é a [especificação de requisitos da M1](../Requirements.md), que distingue requisitos explícitos do enunciado (E), inferências (I), pressupostos (A) e decisões da equipa (D). A revisão posterior manteve os identificadores FR-1 a FR-23 e NFR-1 a NFR-8, em vez de criar uma nomenclatura independente. O [índice SDD](../../.ai/sdd/INDEX.md) atribui os requisitos a nove funcionalidades, com responsabilidades e dependências explícitas.
+
+| Requisito | Interpretação no domínio da rede | Prioridade / responsabilidade |
+|---|---|---|
+| FR-1 | Consultar linhas, paragens e sequências ordenadas por percurso e sentido. | Must — NET |
+| FR-2 | Consultar horários segundo a variante semanal e a data de serviço. | Must — NET |
+| FR-3 | Consultar viagens e passagens previstas por paragem, preservando a ordem e a precisão temporal. | Must — NET |
+| FR-4, FR-6–8 | Aplicar efeitos operacionais sobre o plano original, sem substituir o histórico. | Must — DIS, com integração NET |
+| FR-5 | Permitir ao pessoal publicar alterações à rede e aos horários, preservando o contexto anterior. | Should — STF; âmbito mínimo parcial |
+| FR-12–14 | Usar a identidade concreta da viagem na decisão e no registo de validação. | Must — VAL |
+| FR-15–17 | Consultar atividade de validação e estimar ocupação por viagem concreta. | Should — OCC |
+| FR-23 | Preservar informação necessária à interpretação de operações passadas. | STF e contratos consumidores; histórico NET fundamentado em D-05 |
+
+A especificação NET concretiza FR-1–3 através de REQ-NET-01 a REQ-NET-11, incluindo os contratos de resposta HTTP, a seleção do plano, a instalação do catálogo e as integrações transversais. A especificação STF (REQ-STF-01 a REQ-STF-09) define a gestão autorizada do plano e a consulta de auditoria. As prioridades Should e Could não constituem prova de implementação.
+
+##### Revisão da M1 e resolução de ambiguidades
+
+A [análise de 5/12, revista a 6/12](../plans/2026-12-05-analise-requisitos.md) identificou a necessidade de fechar as questões em aberto antes de implementar lógica de negócio. Foram também identificados problemas documentais (formatação da tabela da secção 9.2 e referência à versão 1.0 do enunciado, corrigidos no PR #1) e um conflito entre NFR-2 e a política genérica de retries/circuit breaker, tratado pela decisão DV-05 e pelo ADR-0001. A mesma análise evidenciou a necessidade de contratos versionados, de um validador demonstrável e de provas de deployment e falha. A resolução das questões foi registada nas [decisões DV](../plans/duvidas.md), distinguindo propostas de decisões aceites.
+
+| Questão ou ambiguidade | Decisão e justificação |
+|---|---|
+| Q-10 / D-Q10 / DV-11: feriados e mudanças de hora | Três variantes (`weekday`, `saturday`, `sunday`); os feriados seguem o dia da semana. A recorrência usa hora local de Lisboa e as ocorrências usam instantes UTC. Evita duplicar calendários sem uma regra de feriados definida. |
+| Q-07 / D-Q07 / DV-12: retenção | Preservar durante o projeto os dados históricos necessários. Versões de horários e planos concretos não são substituídas destrutivamente. |
+| D-05: alteração do plano | Separar horários recorrentes, ocorrências datadas e sobreposições operacionais. Uma perturbação não altera as passagens previstas originais. |
+| Identidade e percursos (PR #20) | Uma partida não identifica univocamente um horário. Preservar o identificador original, o sentido, a sequência de paragens e a identidade lógica estável. |
+| Criação de ocorrências (NET FD-06) | Materializar a pedido apenas na janela inclusiva de hoje − 1 a hoje + 30 dias, em Lisboa; fora dela calcular previsões sem escrita. Evita persistir antecipadamente todas as combinações futuras. |
+| Consultas inválidas ou vazias (NET FD-05) | Distinguir `400` (entrada inválida), `404` (recurso inexistente), `200` (coleção vazia válida), `500` (erro inesperado) e `503` (indisponibilidade temporária com `Retry-After`), usando Problem Details nos erros. |
+
+As decisões de calendário, versionamento e identidade são detalhadas no [contrato do modelo de rede](../../backend/contracts/network-model.md), aceite no [PR #20](https://github.com/BrunoX1201/MetroIsJustABus/pull/20), e na [revisão NET](../../.ai/sdd/specs/network-consultation/review.md), aprovada no [PR #46](https://github.com/BrunoX1201/MetroIsJustABus/pull/46). As questões residuais mantêm-se explícitas nas especificações: a salvaguarda de intervalos longos/abertos (OQ-9), a formalização do caso de inversão temporal de março (OQ-11) e a assinatura transacional com VAL (OQ-12). Não são apresentadas como requisitos resolvidos ou testes concluídos.
+
+##### Análise dos dados reais
+
+O conjunto fornecido do Metrobus contém quatro ficheiros JSON (`stops.json`, `trips-DU.json`, `trips-Sab.json`, `trips-Dom.json`). A análise documentada no contrato e a validação da instalação operacional permitiram identificar os seguintes valores:
+
+| Variante | Horários recorrentes | Passagens recorrentes |
+|---|---:|---:|
+| Dia útil | 459 | 7 461 |
+| Sábado | 302 | 4 654 |
+| Domingo | 264 | 4 047 |
+| **Total** | **1 025** | **16 162** |
+
+O catálogo compreende cinco linhas (U1, U2, U3, S1 e S2), 39 paragens, 18 percursos distintos e 412 posições de percurso. As linhas suburbanas apresentam percursos de extensão diferente. Por exemplo, dois horários S1 com partida às 07:30:00 mantêm percursos de 25 e 32 passagens. Foram identificados 12 pares de partidas simultâneas na mesma linha, variante e sentido. Assim, a hora de partida não pode ser utilizada como chave. Das 16 162 passagens, 14 873 têm segundos diferentes de zero, o que justifica manter a precisão ao segundo. Também existem horários superiores a 24:00, que exigem distinguir a data de serviço da data civil da passagem.
+
+As fixtures isoladas D0/D1 contêm três linhas, 22 paragens, 74 posições de percurso, 18 versões recorrentes, 222 passagens recorrentes e 12 viagens concretas com 148 passagens. Permitem repetir testes com relógio controlado. A instalação operacional cria apenas o catálogo recorrente. Os identificadores de origem e o mapa UUID v7 permanecem estáveis. A repetição da instalação preserva a publicação inicial e alterações posteriores, e uma incompatibilidade é rejeitada atomicamente.
+
+
+
+### 1.1. O que o enunciado pede
+
+O enunciado pede três coisas que se ligam (B1, pp. 7–8):
+
+- o pessoal regista atrasos, cancelamentos, desvios e outras perturbações, e identifica linhas, paragens, viagens ou períodos afetados (FR-6, FR-7);
+- as consultas dos passageiros refletem as alterações conhecidas, incluindo quando uma perturbação muda ou acaba (FR-4, FR-8);
+- os passageiros subscrevem linhas, paragens ou viagens, controlam as preferências e são avisados das alterações relevantes, **sem duplicados quando há *retries*** (FR-19, FR-20, FR-21), numa capacidade de notificação com **fronteira de aplicação independente** cuja falha não impede as consultas nem as outras funções (NFR-1, p. 8).
+
+FR-20 é *Should*; os outros são *Must*.
+
+### 1.2. Lacunas e como foram tratadas
+
+A análise (prompt 1 de cada spec, revista por mim) encontrou 11 ambiguidades em DIS e 10 em NOT. As que mudaram o desenho:
+
+| Lacuna | Decisão | Onde |
+|---|---|---|
+| Uma perturbação numa "viagem" afeta um dia ou todos? As viagens do *seed* derivam de um horário que se repete. | O alvo é o **horário recorrente**; o intervalo `[startsAt, min(endsAt, endedAt))` escolhe as ocorrências pela hora de partida. Uma perturbação sem fim é um alvo só, e não uma lista de datas. | DIS FD-02; discussão com o David no PR #20; ADR-0006 |
+| Que alvos fazem sentido para cada tipo? O que é "encerramento"? | Atraso, cancelamento e desvio → linhas e/ou viagens; encerramento → paragens. | DIS FD-01 |
+| Como se mostra uma viagem com várias perturbações? | Um só estado, o de maior precedência (`scheduled` < `delayed` < `diverted` < `cancelled`, DV-03). | DIS FD-03 |
+| O que acontece quando o fim previsto passa sem ação do pessoal? | O estado é **calculado** a partir do instante (`scheduled`, `active`, `expired`, `ended`), não guardado. | DIS FD-04, FD-06 |
+| Alteração e fim também precisam de identificador de operação? E alterações concorrentes? | `Idempotency-Key` nas três operações; concorrência otimista com `expectedVersion` (`409`). | DIS FD-07, DD-02, DD-03 |
+| Uma subscrição de viagem é de um dia ou do horário? | Do horário recorrente, como na DIS FD-02. | NOT FD-03 |
+| O serviço de notificações não chama o Core: como valida o alvo? | Não valida; guarda `targetType` + UUID. | NOT FD-02; ADR-0008 |
+| Quem deixou de ser afetado por uma alteração é avisado? | Não: segue-se a DV-09 à letra (só `affected`). Decisão da equipa a 10/12. | NOT FD-06 |
+| Contam as subscrições do momento do evento ou do processamento? | Do processamento (é o único estado que o serviço conhece depois de uma falha). | NOT FD-07 |
+| O que fazer a um evento inválido ou com a base em baixo? | Inválido → *dead-letter*; base em baixo → *retry* sem limite. | NOT FD-10 |
+
+### 1.3. Decisões da equipa usadas
+
+DV-03 (precedência dos efeitos e o que guarda um desvio), DV-08 (caixa de notificações na web; entregue = notificação gravada; 4 preferências globais, uma por tipo de perturbação; email só como extra), DV-09 (eventos `disruption.registered`, `.updated`, `.ended`; destinatários pelo `affected`), DV-11 (rede real) e DV-12 (retenção) vêm de `Documentation/plans/duvidas.md`. As FD de cada spec foram confirmadas por mim como dono e pelo revisor no `review.md`.
+
+### 1.4. O que ficou fora ou em aberto
+
+- Uma viagem cancelada aceita validações? (DIS OQ-1, decidida pelo `ticket-validation` no PR #45: aceita; fechada na spec DIS no PR #77.)
+- Representação dos efeitos nas listas de viagens por linha e por paragem (REQ-DIS-16, *Should*). Fiz a escolha sem o David (a mesma `effectiveView` por item, com `expectedAt` só em `delayed`; NET OQ-9). **[a rever: David]**
+- Aviso a quem deixou de ser afetado (TASK-NOT-15, *Could*) e "marcar como lida" (*Could*).
+
+**[David]** Rastreabilidade FR → REQ das duas specs: está nas matrizes dos `review.md` (o Bruno junta-as na secção de rastreabilidade).
+
+---
+
+
+## 2. Desenho do sistema
+
+### 2.1. Domínio, dados, arquitetura e interfaces — David
+
+Texto integrado de `Documentation/report/david.md` (versão de `main` em 11/12/2026):
+
+#### Desenho: domínio e dados
+
+##### Modelo de domínio e fronteiras
+
+O Core é a autoridade do catálogo e dos planos da rede. A arquitetura atribui-lhe também a decisão de validação e o consumo de direitos, por chamada do serviço de validação. O serviço de notificações detém as suas subscrições e notificações numa base própria. A separação de propriedade evita escritas diretas de outros serviços na base da rede. A prova da integração do consumidor VAL pertence a NET-22.
+
+No domínio NET, uma **linha** agrupa percursos por sentido; uma **paragem** pode integrar vários percursos; um **horário recorrente** identifica uma série de partidas de determinada variante semanal; uma **viagem concreta** corresponde ao par horário lógico/data de serviço; uma **passagem** representa a presença prevista numa paragem, por posição. A perturbação é uma sobreposição operacional, não uma revisão destrutiva da viagem. A validação utiliza o UUID da ocorrência concreta (`trips.id`), e não o UUID da revisão, preservando a relação com a mesma viagem mesmo quando o plano é revisto.
+
+##### Modelo relacional e decisão de oito tabelas
+
+A proposta inicial de cinco tabelas foi revista após a análise dos dados e das restrições de versionamento. O [ADR-0006](../adr/0006-versioned-schedules-and-operational-overlays.md) adotou oito tabelas relacionais PostgreSQL, separando o catálogo, a recorrência e as ocorrências concretas. Esta opção permite expressar as relações e preservar versões por chaves estrangeiras, com o custo de três tabelas adicionais e de maior complexidade de consulta.
+
+| Tabela | Responsabilidade |
+|---|---|
+| `lines` | Identidade estável, código de origem, tipo e nome da linha. |
+| `stops` | Identidade, código e nome de cada paragem. |
+| `line_stops` | Sequências de paragens por linha, sentido, percurso (`pattern_no`) e posição. |
+| `schedule_versions` | Versões publicadas do horário lógico (`schedule_id`), variante, vigência, sentido e destino. |
+| `schedule_stop_times` | Passagens recorrentes por versão do horário, posição, hora local e desvio em dias. |
+| `trips` | Identidade concreta estável por `schedule_id` e `service_date`. |
+| `trip_versions` | Revisões da viagem e referência à versão exata do horário utilizado. |
+| `trip_stop_times` | Passagens concretas por revisão, posição, paragem e instante UTC previsto. |
+
+```mermaid
+erDiagram
+    LINES ||--o{ LINE_STOPS : agrupa
+    STOPS ||--o{ LINE_STOPS : integra
+    LINES ||--o{ SCHEDULE_VERSIONS : programa
+    LINES ||--o{ TRIPS : identifica
+    SCHEDULE_VERSIONS ||--o{ SCHEDULE_STOP_TIMES : define
+    STOPS ||--o{ SCHEDULE_STOP_TIMES : recebe
+    TRIPS ||--o{ TRIP_VERSIONS : versiona
+    SCHEDULE_VERSIONS ||--o{ TRIP_VERSIONS : fundamenta
+    TRIP_VERSIONS ||--o{ TRIP_STOP_TIMES : conserva
+    STOPS ||--o{ TRIP_STOP_TIMES : recebe
+```
+
+A identidade concreta é protegida por `UNIQUE (schedule_id, service_date)`. As chaves estrangeiras compostas de `trip_versions` garantem que uma revisão corresponde à mesma linha e horário lógico da versão recorrente e à mesma linha, horário e data da viagem. A unicidade das posições impede passagens ambíguas numa revisão; índices únicos parciais protegem a publicação por horário/data de vigência e a revisão concreta corrente. As chaves de origem evitam usar nomes editáveis como identidade. As FKs não eliminam os registos dependentes em cascata.
+
+A alternativa mais compacta de cinco tabelas foi abandonada porque a representação de recorrência, ocorrências e versões exigiria mais discriminação e verificações de integridade na aplicação. A solução adotada também evita guardar a sequência de paragens numa única estrutura opaca, permitindo referências relacionais e consultas por paragem. O esquema não introduz uma tabela separada de capacidade: as regras de ocupação pertencem ao contrato OCC.
+
+##### Calendário, materialização e consistência
+
+Os horários recorrentes guardam `local_time` e `day_offset`, permitindo representar uma hora como 24:31:04 através de 00:31:04 e um desvio de um dia. A data de serviço determina a variante semanal, enquanto uma consulta de passagens por paragem considera a data civil de Lisboa de cada instante. A conversão para UTC usa `Europe/Lisbon`: segundo DV-11, uma hora inexistente em março avança uma hora e uma hora repetida em outubro utiliza a primeira ocorrência. A ordem do percurso é dada pela posição, não por uma ordenação que altere a sequência original; a prova integrada da inversão de março permanece condicionada por OQ-11.
+
+Para resolver um plano por horário e data, o Core procura primeiro a ocorrência persistida. Se não existir, seleciona a versão publicada aplicável por vigência e variante. Dentro da janela inclusiva de materialização cria a viagem, a revisão inicial e as passagens numa única transação; fora da janela devolve uma previsão completa em memória. Os campos `id` e `tripId` são iguais ao UUID de `trips` nas ocorrências concretas e ambos nulos nas previsões. Uma ocorrência persistida mantém a identidade e continua consultável fora da janela. Nos 12 pares de referência D0/D1, a primeira materialização reutiliza o mapa fixo de UUIDs da viagem, revisão inicial e passagens definido no contrato; nos restantes, atribui UUID v7. Esta correção foi integrada no PR #104.
+
+O [ADR-0015](../adr/0015-transaction-scoped-coordination-for-network-schedule-writes.md), integrado no [PR #92](https://github.com/BrunoX1201/MetroIsJustABus/pull/92), define um advisory lock transacional por horário lógico. O materializador adquire o lock e relê a ocorrência numa instrução SQL separada sob `READ COMMITTED`, para observar a escrita de uma transação concorrente. A restrição de unicidade e o tratamento do conflito constituem uma proteção adicional. O lock é libertado com o commit ou rollback. O desenho prevê a utilização do mesmo protocolo pela futura publicação STF, mas a prova conjunta dessa publicação pertence a NET-22 e não é substituída pelos testes locais de materialização.
+
+A publicação STF deve preservar o UUID concreto e acrescentar uma revisão elegível quando as condições temporais aprovadas forem satisfeitas. Desde o [PR #110](https://github.com/BrunoX1201/MetroIsJustABus/pull/110), os dois detalhes HTTP consultam `disruptionsService.effectiveFor()` sobre o plano aplicável, com a chave `scheduleId|serviceDate`. A seleção e precedência dos efeitos permanecem na DIS. A NET preserva identidade, percurso, ordem e `plannedAt`, acrescentando `expectedAt = plannedAt + delayMinutes` em UTC e ao segundo apenas no estado `delayed`. Erros de persistência não são ocultados por uma resposta `scheduled`. Não há escritas adicionais associadas à vista efetiva, nem alterações ao modelo de dados. As listas mantêm o plano base; a vista efetiva nas listas permanece uma extensão Should. As oito interfaces NET/DIS são de leitura e não materializam previsões. O [PR #99](https://github.com/BrunoX1201/MetroIsJustABus/pull/99) introduziu o `NetworkReader`, reutilizado na NET-11. O Core expõe as quatro consultas do [OpenAPI](../../backend/contracts/openapi/core-api.yaml): `GET /v1/lines/{id}/trips?date=`, `GET /v1/stops/{id}/passages?date=`, `GET /v1/trips/{id}` e `GET /v1/schedules/{scheduleId}/trips/{serviceDate}`. O browser usa o prefixo `/api`, removido pelo proxy antes de encaminhar o pedido ao Core.
+
+
+
+#### 2.1.1. Evidência de implementação da rede — David
+
+#### Estado da implementação e evidência
+
+##### Capacidades e limites da entrega
+
+A fonte de verdade para os resultados por tarefa é o [validation.md da NET](../../.ai/sdd/specs/network-consultation/validation.md). A integração do [PR #104](https://github.com/BrunoX1201/MetroIsJustABus/pull/104) foi confirmada em 11/12/2026 às 19:38:54 UTC, no merge `60a223b777b1e2f90df2a5771dd8d93218576602`. O CI do HEAD revisto `c3ef2f0` terminou com sucesso ([run 48859976231](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48859976231)). Os registos históricos de execução anteriores ao merge mantêm a cronologia original. O [PR #110](https://github.com/BrunoX1201/MetroIsJustABus/pull/110) foi integrado às 20:40:49 UTC de 11/12/2026, no merge `701236f8aae5c524ca4f4020fca571b982a71a88`, após nova aprovação do Miguel e sucesso do [CI do HEAD `3a914f8`](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48870957708).
+
+O [run de main 48860421135](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48860421135) passou os checks e os testes de sistema em desenvolvimento. O [log de desenvolvimento](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48860421135/job/150253070392) regista o sucesso do catálogo com seed real, dos perfis e do registo de perturbação no P-4. O cenário `notifications-nfr1` foi ignorado por falta das credenciais de teste ou de uma stack Compose local. O [log de produção](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48860421135/job/150253271289) regista a conclusão do seed e a verificação de `60a223b` na cor verde às 19:45:59 UTC. Esta prova cobre o deploy desse SHA, não o de `701236f8`. Na consulta anterior do [run do merge #106](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48861332994), os checks e o smoke de contentores estavam verdes e a publicação das imagens ainda decorria. A prova de browser da interface #106 é local. No corte do #110, o deploy do novo SHA e a prova conjunta DIS no browser ainda não estavam confirmados.
+
+| Capacidade | Evidência / estado nesta fotografia |
+|---|---|
+| Revisão humana e contratos | PR #20 e PR #46; NET-01 concluída. |
+| Fundação, calendário, persistência e catálogo | NET-02/03 concluídas por reutilização da fundação já integrada. NET-04–09 integradas: calendário [#81](https://github.com/BrunoX1201/MetroIsJustABus/pull/81), persistência [#84](https://github.com/BrunoX1201/MetroIsJustABus/pull/84), catálogo [#88](https://github.com/BrunoX1201/MetroIsJustABus/pull/88). |
+| Materialização | NET-17/18 integradas no PR #94 (`c1a3fa3`); 12 testes ativos da materialização aprovados, um ignorado por OQ-11. |
+| Leituras NET/DIS | NetworkReader integrado no PR #99 e reutilizado no #104; as oito leituras e o teste direto de `effectiveFor()` passaram na NET-10. |
+| Consultas HTTP e UUIDs de referência | NET-10/11 integradas no #104; quatro endpoints, 13 testes de consultas aprovados após a revisão e 141 testes de regressão NET/DIS aprovados, um ignorado por OQ-11. |
+| Interface web | NET-12/13 integradas no [PR #106](https://github.com/BrunoX1201/MetroIsJustABus/pull/106), merge `9f5e090` às 19:44:03 UTC de 11/12/2026 (GitHub). A validação após #104 regista 12 testes NET no frontend, incluídos nas 43 aprovações desse workspace, e AC-08 reproduzido no browser local com Core real e PostgreSQL descartável: catálogo, 149 viagens de U3 em 11/12, 311 passagens em Coimbra B, detalhe concreto e previsto e erro para UUID inexistente. |
+| Vista efetiva | NET-14/20 integradas no #110: Red reproduzido (9 falhas funcionais esperadas), Green HTTP 12/12 e regressão NET/DIS/OCC após sincronização 163 aprovados, 0 falhas, 1 ignorado por OQ-11. A integração NET/DIS-12 está implementada e validada localmente (AC-10/21, DIS AC-13/19 nos casos exercitados). A web #106 tem testes de apresentação com respostas simuladas; a prova conjunta no browser DIS-15/16 e AC-26 permanece pendente neste corte. |
+| Isolamento, observabilidade e consumidores | NET-15: existe cenário NFR-1 de sistema. A prova específica AC-09 para catálogo, listas e detalhes durante falhas independentes de notificações e RabbitMQ continua por confirmar. NET-19/21: existe infraestrutura de observabilidade partilhada e a NET reutiliza-a. A validação específica AC-19 no contexto NET permanece pendente. O [PR #105](https://github.com/BrunoX1201/MetroIsJustABus/pull/105) integrou contrato, configuração e cálculo unitário de ocupação; o [PR #109](https://github.com/BrunoX1201/MetroIsJustABus/pull/109) acrescentou as leituras de ocupação por viagem e histórico de validações no Core. NET-22 e validação final NET-16 continuam a exigir as provas integradas de publicação e VAL, operação e entrega. |
+| Gestão pelo pessoal | STF está especificada, com revisão PL6 documentada. A criação e publicação de horários, a revisão concreta associada e a interface STF de auditoria previstas nessa spec ficaram por implementar nesta base. A [validação STF](../../.ai/sdd/specs/staff-management/validation.md) continua em PL7 pendente. |
+
+Esta fotografia tem evidência para 17 das 22 tarefas NET (01–14, 17, 18 e 20), incluindo preparação, revisão, testes, reutilização e implementação. A contagem não equivale a uma percentagem de requisitos cumpridos nem a uma validação integral das 17 tarefas: NET-20 conserva a prova conjunta no browser pendente. As cinco tarefas sem prova final específica são NET-15/16/19/21/22. As questões OQ-9, OQ-11 e OQ-12 permanecem registadas, assim como o relógio do sistema em `findTrips` e o comportamento a confirmar perante versões exclusivamente futuras. A confirmação do duplo corte temporal de publicação (OQ-13) e a prova conjunta de publicação e materialização (NET-22) continuam pendentes.
+
+##### Processo SDD/TDD e revisão independente
+
+A abordagem de desenvolvimento foi SDD, com requisitos e decisões revistos antes de escrever código, preparação de testes, execução Red, implementação Green e registo de resultados. Um exemplo concreto de revisão humana é a questão dos UUIDs fixos levantada por Bruno no PR #94: os testes de ocorrências já persistidas não provavam a identidade atribuída na primeira materialização. A sessão D23 confirmou a divergência e a D24 corrigiu-a. Os dois cenários que passaram na fase Red verificavam leituras NET/DIS e `effectiveFor()` já integrados por outro membro; não se forçou uma falha artificial nem se duplicou a implementação existente.
+
+| Fase / sessão | Resultado observado |
+|---|---|
+| D21 — preparação | 12 cenários de integração preparados. |
+| D23 — Red | 12 executados: 2 aprovados, 10 falhas funcionais, 0 ignorados; exit 1. Nove cenários interrompidos por falta das rotas e um pela divergência dos UUIDs fixos. |
+| D24 — Green | 12/12 aprovados; regressão NET/DIS: 140 aprovados, 0 falhas, 1 ignorado por OQ-11. |
+| D25 — revalidação após sincronização | 12/12 aprovados; regressão NET/DIS: 140 aprovados, 0 falhas, 1 ignorado. |
+| D26 — otimização após revisão | Novo caso M falhou por asserção antes da correção; depois, 13/13 aprovados e regressão NET/DIS com 141 aprovados, 0 falhas, 1 ignorado. Lint, typecheck, build e `git diff --check` com exit 0. |
+| D30 — Red da vista efetiva | 12 executados: 3 controlos aprovados, 9 falhas funcionais por asserção (B–J), 0 ignorados; exit 1. A função DIS já calculava os efeitos corretos, mas o HTTP devolvia a vista base. |
+| D31 — Green da vista efetiva | 12/12 aprovados; consultas NET 13/13; regressão NET/DIS 157 aprovados, 0 falhas, 5 ignorados (OQ-11 e quatro dependentes de RabbitMQ); frontend NET 12/12; lint, typecheck, build e diff check aprovados. |
+| D32 — sincronização com main | Resolução do conflito de evidência sem modificar código funcional ou asserções NET; vista efetiva 12/12, consultas 13/13, regressão NET/DIS/OCC 163 aprovados, 0 falhas, 1 ignorado por OQ-11; lint, typecheck, build e diff check aprovados. |
+
+A suite global de D24 não terminou verde: a falha AC-39 no encerramento por SIGTERM e o `todo` VAL-05/OBS-05 foram reproduzidos na base `375d530`; casos dependentes de RabbitMQ foram ignorados. Não se apresenta esta execução local como prova de sucesso da suite global. A revisão independente do Miguel ([19:26](https://github.com/BrunoX1201/MetroIsJustABus/pull/104#pullrequestreview-6305082381) e [19:37](https://github.com/BrunoX1201/MetroIsJustABus/pull/104#pullrequestreview-6305227886)) confirmou os contratos HTTP, reproduziu o Red e o Green, validou a correção do filtro e obteve 13/13 na suite de consultas e 102 aprovações, uma omissão por OQ-11 e zero falhas na sua seleção de regressão. Esta seleção não é idêntica à regressão de D26. A [revisão do Gonçalo](https://github.com/BrunoX1201/MetroIsJustABus/pull/104#pullrequestreview-6305243251) confirmou os invariantes do código, sem novos bloqueios, condicionando a aprovação ao CI verde.
+
+A revisão humana também identificou uma questão de processo: a expectativa de Lobazes no caso J tinha sido corrigida durante Green para incluir duas previsões provenientes do serviço de quinta-feira. O responsável aprovou a alteração posteriormente, na D26, sem reescrever a cronologia de D24. A correção da expectativa de Portagem no Red foi igualmente documentada. A evidência ilustra a importância de verificar fixtures contra os dados originais e de explicitar a aprovação humana de mudanças nos testes (princípio 20).
+
+Na [revisão independente do #110](https://github.com/BrunoX1201/MetroIsJustABus/pull/110#pullrequestreview-6306064219), Miguel reproduziu as nove falhas Red, os 12 casos Green e uma seleção de regressão com 150 aprovações, zero falhas e uma omissão por OQ-11. Confirmou a preservação do plano, a ausência de escritas adicionais e o tratamento de falha DIS com `500 internal-error` por meio de um teste descartável. Registou duas limitações de processo não bloqueantes: Red e Green foram publicados num único commit, embora a cronologia e as provas se mantenham nos registos D30/D31, e o trailer D30 não é reconhecido por `git interpret-trailers` devido à separação dos trailers em parágrafos. Sugeriu ainda testes permanentes para a falha isolada de leitura DIS e para o fim de um atraso antes da partida (cenário exato DIS AC-26). Não se apresentam essas sugestões como testes concluídos. A sincronização D32 preservou as sessões dos dois ramos, reconciliando o CSV sem perder as atualizações de `main`. Miguel [renovou a aprovação](https://github.com/BrunoX1201/MetroIsJustABus/pull/110#pullrequestreview-6306168410) após o commit `3a914f8`. O primeiro CI do #110 falhou na obtenção de imagens PostgreSQL/RabbitMQ por erros HTTP 500/504 do Docker Hub; a repetição passou e o CI do commit sincronizado terminou verde. A prova conjunta no browser foi assumida por Miguel após o merge, mas ainda não estava confirmada neste corte.
+
+##### Análise crítica: desempenho e preservação do contrato
+
+A revisão do Miguel identificou uma seleção excessiva de candidatos à consulta por paragem: a pesquisa dos horários publicados considerava variantes inaplicáveis à data de serviço, provocando transações e locks desnecessários na resolução. A D26 acrescentou um filtro SQL pela variante de `civilDate - day_offset`, preservando o ramo de ocorrências persistidas e a resolução do plano aplicável. O caso M demonstrou cinco candidatos indevidos em Portagem ao domingo antes da correção e verificou também os serviços anteriores em Lobazes e o feriado de 8/12 (variante de dia útil).
+
+A medição registada na [evidência D26](../evidence/sessions/2026-12-11-net-plans-stop-variants.md) utilizou o seed operacional, PostgreSQL 17.2 descartável em loopback, relógio fixo e o mesmo pedido de Portagem para 10/12/2026. Cada versão foi medida em seis pedidos sequenciais, num esquema novo; o primeiro materializou os planos e os cinco seguintes leram o estado resultante.
+
+| Medição | Antes | Depois | Redução |
+|---|---:|---:|---:|
+| Queries, primeiro pedido | 5 744 | 3 042 | 47,0% |
+| Latência, primeiro pedido | 999 ms | 782 ms | 21,7% |
+| Queries, cinco pedidos seguintes (mediana) | 3 008 | 306 | 89,8% |
+| Latência, cinco pedidos seguintes (mediana) | 372 ms | 131 ms | 64,8% |
+
+As duas versões devolveram 304 passagens e a mesma impressão digital SHA-256 do conteúdo após excluir os UUIDs concretos gerados independentemente em cada execução. A otimização reduz trabalho redundante sem alterar o conteúdo funcional observado. A primeira consulta continua mais dispendiosa por materializar planos. Estas medições locais não estabelecem um SLO de produção, não demonstram comportamento sob carga concorrente e não são uma amostra de latência da VM. A avaliação final deve distinguir estes resultados dos ensaios de produção.
+
+##### Contributo individual e fecho
+
+O contributo de David Gregório compreende a análise e especificação NET e STF, a negociação do contrato partilhado da rede, a análise dos dados originais, o calendário, a persistência e seed, o catálogo público, a resolução e materialização de planos, as consultas datadas e a integração da vista efetiva DIS nos detalhes HTTP da NET. A colaboração com Miguel permitiu reutilizar o leitor NET/DIS e a função `effectiveFor()`, evitando duplicar a lógica operacional, e beneficiar de revisão independente; Bruno e Gonçalo contribuíram para a revisão de identidade, coordenação e integração. As sessões e os comandos estão documentados no [validation.md NET](../../.ai/sdd/specs/network-consultation/validation.md) e no [registo de sessões](../evidence/ai-sessions.csv). Não se atribuem como trabalho implementado as extensões STF ou os testes de integração ainda pendentes.
+
+A evidência de entrega deve identificar o SHA instalado e a demonstração da consulta da rede na cena 1 do plano de equipa. O merge, a aprovação do CI do PR, os testes em desenvolvimento e a disponibilidade em produção são marcos distintos. A demonstração de efeitos operacionais no browser (DIS-15/16 e AC-26) e a confirmação do deploy do SHA atualizado devem ser registadas quando houver evidência verificável. Os valores de esforço humano pertencem ao CSV e não são inferidos a partir do tempo de execução dos agentes.
+
+
+### 2.2. Interação síncrona — João
+
+**Nota de corte:** texto do João transcrito do PR #115, com números históricos de `main` em `701236f`; #111, #116 e #117 foram posteriormente integrados. Os números não equivalem à versão atual nem às provas de produção.
+
+#### Desenho: interação síncrona e decisões arquiteturais
+
+##### Fronteira pública vs. fronteira interna
+
+A arquitetura distribui os pedidos síncronos por uma fronteira pública atrás de *reverse proxy* e uma fronteira interna exclusiva à rede Docker, sem acesso externo direto:
+
+- **Proxy público ([`frontend/nginx.conf`](../../frontend/nginx.conf) em contentores e [`frontend/vite.config.ts`](../../frontend/vite.config.ts) em desenvolvimento):** o browser invoca `/api/*` → `core-api`, `/api/validation/*` → `validation-service` e `/api/notifications/*` → `notification-service`, retirando cada prefixo antes de encaminhar para o Express (`/v1/...`). A separação de `/api/validation/*` (`FD-07` de [`ticket-validation`](../../.ai/sdd/specs/ticket-validation/requirements.md)) evita a colisão de prefixo entre `POST /v1/validations` (no `validation-service`) e `GET /v1/validations` (no `core-api`, `occupancy-usage`, `FR-15`).
+- **Bloqueio de rotas internas e operacionais:** no [`frontend/nginx.conf`](../../frontend/nginx.conf), duas regras `location ~*` anteriores às rotas gerais respondem `404` a `/api/v1/internal` (com ou sem barra final, subcaminhos e variações de maiúsculas) e a `/api/(?:notifications/|validation/)?(?:metrics|ready|worker-health)/?# MetroIsJustABus — Relatório unificado (versão de integração)
+
 **Estado: RASCUNHO DE INTEGRAÇÃO (4 de 5 contributos), 11/12/2026. Não submeter sem revisão da equipa.** Este documento junta as secções disponíveis na `main` de `bruno.md`, `miguel.md`, `david.md` e `goncalo.md`, organizadas segundo `Documentation/plans/2026-12-05-plano-equipa.md` §Relatório final. Mantêm-se os textos e as fotografias de estado dos autores, **que podem estar desatualizados** (por exemplo, as referências ao PR #32 como draft); a evidência mais recente deve prevalecer nas conclusões finais.
 
 **A completar:** `joao.md` (testes e interação síncrona), ainda fora de `main` no PR #115. O conteúdo de David foi integrado nesta revisão a partir de `Documentation/report/david.md` em `main`. Os marcadores `[POR INTEGRAR]` não são resultados demonstrados. A secção de produção só pode ser fechada depois da última PR e da confirmação da versão entregue.
@@ -237,7 +485,104 @@ A evidência de entrega deve identificar o SHA instalado e a demonstração da c
 
 ### 2.2. Interação síncrona — João
 
-**[POR INTEGRAR — João]** Incorporar a descrição e justificação da comunicação síncrona `validation-service` → `core-api` (`ADR-0001`, timeout, idempotência e falhas), distinguindo implementação real de contrato/especificação. Fonte pendente: `Documentation/report/joao.md`.
+. Estas barreiras são verificadas automaticamente em [`scripts/smoke.mjs`](../../scripts/smoke.mjs) (com exceção controlada por `SMOKE_CHECK_VALIDATION=off` e `SMOKE_CHECK_MONITORING=off` apenas durante *rollback* para imagens antigas).
+- **Fronteira de autenticação e correlação (`X-Trace-Id`):**
+  - Na rota pública `POST /v1/validations` (vista pelo browser como `POST /api/validation/v1/validations`), o `validation-service` exige `requireRole('staff')` (`AUTH_JWT_SECRET`, `DV-20`, [`auth-token.md`](../../backend/contracts/auth-token.md)), recusando pedidos sem token, com token inválido/expirado ou com `SERVICE_TOKEN` com `401` (`WWW-Authenticate: Bearer`) e tokens `passenger` com `403`. Segundo o [ADR-0011](../adr/0011-trace-correlation-and-blue-green-monitoring.md), a fronteira pública gera sempre um novo `X-Trace-Id` (32 hexadecimais minúsculos não nulos), ignorando qualquer valor enviado pelo cliente externo.
+  - Na rota privada `POST /v1/internal/validations`, o `core-api` exige exclusivamente `requireServiceToken()` (`SERVICE_TOKEN` distinto de `AUTH_JWT_SECRET`, comparado em tempo constante, `DV-17`), adotando o `X-Trace-Id` interno apenas depois da autenticação bem-sucedida. O identificador do operador (`staffAccountId`, extraído da *claim* `sub` do JWT `staff` validado pelo `validation-service`) segue no corpo interno — exceção explicitamente documentada em [`backend/contracts/auth-token.md`](../../backend/contracts/auth-token.md) (§§5–6).
+
+##### Chamada síncrona `validation-service → core-api` (`NFR-2` e `ADR-0001`)
+
+Um validador necessita de decisão imediata e autoritativa antes de permitir o embarque (`D-02`, [ADR-0003](../adr/0003-http-for-requests-rabbitmq-for-events.md)). Contudo, a análise de requisitos (`E-3` em [`2026-12-05-analise-requisitos.md`](../plans/2026-12-05-analise-requisitos.md)) identificou um conflito direto entre o princípio 10 do *steering* ([`principles.md`](../../.ai/steering/principles.md)), que recomenda *retries* com *backoff* exponencial e *circuit breaker* em chamadas síncronas entre serviços, e o requisito `NFR-2` ([`Requirements.md`](../Requirements.md) §5):
+
+- `NFR-2` proíbe o `validation-service` de repetir automaticamente com nova chave ou de aceitar validações localmente;
+- limita o tempo de falha controlada a um prazo inicial de **3 s** (`≤ 3,5 s` no teste de falha);
+- exige que **o primeiro pedido válido após a recuperação do `core-api` seja aceite sem reiniciar serviços** — o que um *circuit breaker* aberto bloquearia durante a janela de arrefecimento.
+
+A decisão da equipa (`DV-05` em [`duvidas.md`](../plans/duvidas.md)) foi formalizada no **[ADR-0001](../adr/0001-validation-service-core-call.md)** como exceção explícita ao princípio 10:
+
+1. `validation-service` executa **exatamente uma tentativa** HTTP síncrona para `POST /v1/internal/validations` com `fetch` nativo do Node 24 e `AbortSignal.timeout(CORE_TIMEOUT_MS)` (`3000 ms` por omissão, `DD-04`), **sem *retry* automático** e **sem *circuit breaker***.
+2. Se o `core-api` exceder o prazo ou estiver inacessível, o `validation-service` devolve `503 Service Unavailable` em Problem Details com cabeçalho `Retry-After: 5` e **zero aceitações locais** (`A-02`).
+3. Assim que o `core-api` regressa, o **1.º pedido novo** é encaminhado de imediato e aceite sem reiniciar nenhum processo.
+4. Se a resposta se perdeu depois de o Core ter feito *commit*, é o **cliente de validação** quem repete o pedido com a **mesma `Idempotency-Key`**, recuperando a decisão original sem novo consumo (`FR-14`, `NFR-2`).
+
+```mermaid
+sequenceDiagram
+  participant W as "Validador (staff)"
+  participant P as "Nginx / Vite (/api/validation)"
+  participant V as "validation-service"
+  participant VDB as "PostgreSQL metro_validation"
+  participant C as "core-api (/v1/internal/validations)"
+  participant CDB as "PostgreSQL metro_core"
+
+  W->>P: "POST /api/validation/v1/validations (JWT staff, Idempotency-Key K)"
+  P->>V: "POST /v1/validations"
+  V->>V: "requireRole('staff'), zod strict, novo X-Trace-Id, request_hash canonico"
+  V->>VDB: "UPSERT validation_attempts (operation_id=K, nao-regressao de completed)"
+  alt "Conflito de request_hash em metro_validation"
+    V-->>W: "409 idempotency-key-reused (sem chamar Core)"
+  else "Hash valido"
+    V->>C: "1 tentativa HTTP (SERVICE_TOKEN, K, X-Trace-Id, timeout 3000 ms)"
+    alt "Core inacessivel ou timeout > 3 s"
+      V->>VDB: "UPDATE status = core_timeout / core_unavailable (se <> completed)"
+      V-->>W: "503 Service Unavailable + Retry-After (<= 3,5 s, 0 aceitacoes)"
+    else "Core responde"
+      C->>CDB: "BEGIN ACID (ordem FD-03: idempotencia -> trips -> anti-passback -> consumeForValidation -> ticket_validations + trip_occupancy + audit.record) COMMIT"
+      C-->>V: "200 (accepted/rejected) ou 401/404/409/500"
+      V->>VDB: "UPDATE status = completed / rejected_request / core_error (se <> completed)"
+      V-->>W: "Propaga resposta, X-Trace-Id e Idempotency-Replayed (se replay)"
+    end
+  end
+```
+
+##### Separação de bases de dados e autoridade única no Core (`ADR-0004`)
+
+O **[ADR-0004](../adr/0004-private-data-and-validation-authority.md)** estabelece propriedade exclusiva de dados por serviço (princípio 1): `metro_validation` pertence ao `validation-service` e guarda apenas estado técnico e de correlação (`validation_attempts`, sem chaves estrangeiras para `metro_core` nem saldos de títulos); `metro_core` pertence ao `core-api`, que detém a autoridade exclusiva sobre rede, bilhetes, validações, auditoria e ocupação.
+
+Toda a decisão de negócio executa numa **única transação ACID** no `core-api` segundo a ordem determinística **`FD-03`** ([`ticket-validation/requirements.md`](../../.ai/sdd/specs/ticket-validation/requirements.md) §5.2, [`ticket-validation/design.md`](../../.ai/sdd/specs/ticket-validation/design.md) §5):
+
+1. **Idempotência primeiro:** pesquisa `operation_id` em `ticket_validations`; se existir com o mesmo `request_hash`, devolve `200` com `response_body` original e `Idempotency-Replayed: true`; se o *hash* divergir, devolve `409 idempotency-key-reused`.
+2. **Existência da viagem concreta:** verifica `trips.id` através do módulo `network` usando o cliente da transação `tx` (sem SQL direto sobre `trips` no módulo `validations`); se não existir, faz `ROLLBACK` e responde `404 trip-not-found` sem gravar validação.
+3. **Anti-passback por viagem (`DV-01`, `DD-02`):** adquire `pg_advisory_xact_lock(hashtextextended(ticket_id::text || ':' || trip_id::text, 0))` e verifica se já existe uma validação `accepted` para `(ticket_id, trip_id)` (garantido também em BD pelo índice único parcial `uq_ticket_validations_accepted_trip ON ticket_validations (ticket_id, trip_id) WHERE outcome = 'accepted'`). Se já existir, grava `ticket_validations` com `outcome = 'rejected'` e `reason = 'already-validated-on-trip'`, chama `audit.record(tx, ...)` e devolve `200` (`ticket: null`) sem chamar `consumeForValidation`.
+4. **Consumo atómico, ocupação e auditoria:** invoca `ticketsService.consumeForValidation(tx, ticketId, coreNow)` ([`tickets.md`](../../backend/contracts/tickets.md) §3, relógio UTC do Core `DV-02`, com `SELECT … FOR UPDATE` sobre `tickets`).
+   - Se `accepted`: insere `ticket_validations`, incrementa `trip_occupancy` por *upsert* atómico (`accepted_validations + 1`, `FD-08`, `DD-05`, `DV-04`) e regista a auditoria com `audit.record(tx, { actorId: staffAccountId, action: 'validation.record', entity: 'ticket_validation', entityId: validationId, after })` (`FD-09`).
+   - Se `rejected` (`ticket-not-found`, `ticket-exhausted`, `ticket-expired`): insere `ticket_validations` (`ticket: null`) e chama `audit.record(tx, ...)` sem alterar o bilhete nem `trip_occupancy`.
+
+Duas escolhas adicionais protegem a integridade e evitam *deadlocks*:
+
+- **`FD-04` (`DV-12`):** na migração [`1797015306000_ticket-validations-and-occupancy.sql`](../../backend/core-api/migrations/1797015306000_ticket-validations-and-occupancy.sql), `ticket_validations.trip_id` tem FK para `trips(id)` (`ON DELETE NO ACTION`), mas `ticket_id` não tem FK rígida para `tickets(id)` para permitir persistir recusas `ticket-not-found` no histórico permanente.
+- **Ordem fixa de bloqueios e consistência de conta `staff`:** os bloqueios seguem sempre `advisory(ticketId, tripId)` → `tickets(ticketId)` → `trip_occupancy(tripId)` (`DD-02`). Se `staffAccountId` não existir em `accounts`, a FK `audit_log.actor_id → accounts(id)` falha (`FD-12` de `accounts-access`), revertendo a transação inteira e devolvendo `401 unauthenticated`. Em falha interna de BD, toda a transação reverte e responde `500` Problem Details genérico.
+- **Prazos de BD:** o *pool* do `validation-service` ([`backend/validation-service/src/infra/db.ts`](../../backend/validation-service/src/infra/db.ts)) usa `connectionTimeoutMillis: 1000` e `statement_timeout: 2000` (`query_timeout: 3000`); no `core-api` ([`backend/core-api/src/infra/db.ts`](../../backend/core-api/src/infra/db.ts)), o *pool* partilhado mantém `2000 ms` / `5000 ms` (verificado por `db.test.ts` para `TASK-TP-11`), enquanto a implementação de `TASK-VAL-05` (no PR #111) aplica `set_config('statement_timeout', '1500ms', true)` no âmbito exclusivo da transação de validação, mantendo o corte duro dos 3 s no `AbortSignal.timeout(CORE_TIMEOUT_MS)` do `validation-service` (`design.md` §7).
+
+##### Idempotência ligada ao *payload* (`ADR-0009`), validador simulado (`ADR-0007`) e *default-deny* (`ADR-0012`)
+
+Três ADRs transversais fecham o modelo síncrono:
+
+| ADR | Regra aplicada na validação e ocupação | Consequência prática verificável |
+|---|---|---|
+| **[ADR-0009](../adr/0009-payload-bound-idempotency-keys-with-unique-constraints.md)** | `Idempotency-Key` (`8–128` carateres de `[A-Za-z0-9_-]`) ligada a `request_hash` SHA-256 canónico e imposta por restrição `UNIQUE` em BD na transação do efeito. | Em `ticket-validation` (`FD-05`, `R-08`), o âmbito é global (`operation_id UNIQUE`) porque a chave atravessa serviços, e o *hash* cobre `{ clientTime, staffAccountId, ticketId, tripId, validatorId }` com UUIDs em minúsculas e `clientTime` normalizado via `toISOString()`. A inclusão de `staffAccountId` impede que outro operador reutilize a chave (`409 idempotency-key-reused`). Em `metro_core`, `response_body jsonb` (`DD-01`) garante *replay* exato do *snapshot* original mesmo depois de um passe sofrer novas validações ou expirar. Em `metro_validation`, [`1797015306000_validation-attempts.sql`](../../backend/validation-service/migrations/1797015306000_validation-attempts.sql) aplica a regra de **não-regressão (`DD-03`, `R-03`)**: uma operação `completed` nunca regride de estado em repetições, `409`, `500` (`core_error`) ou `503` (atualiza apenas `attempt_count`, `last_trace_id` e `updated_at`), mantém o `request_hash` ligado após `404` e encaminha sempre repetições válidas ao Core (sem *cache* autoritativa local). |
+| **[ADR-0007](../adr/0007-simulated-payment-and-validators.md)** | Sem *gateway* de pagamento nem torniquetes físicos; o validador é qualquer cliente HTTP autenticado como `staff`, sempre *online* (`A-02`). | `validatorId` é validado pelo esquema (`1–64` `[A-Za-z0-9_:-]`, `FD-06`) sem registo de dispositivos; a página web **Validador** (`REQ-VAL-13`, `TASK-VAL-11`) simula o terminal com botão *"Repetir mesma operação"* reutilizando a mesma `Idempotency-Key` e `clientTime` (incluindo após `503`), gerando nova chave ao alterar campos do formulário (`R-11`). |
+| **[ADR-0012](../adr/0012-default-deny-routing-and-shared-problem-details.md)** | Registo de rotas exclusivamente via `createRouter()` (`@metro/shared/auth`) com recusa por omissão (`denyAll` → `401`/`403`) + regra ESLint `no-restricted-syntax`; erros unificados via `configureProblem({ publicPathPrefix })` + `sendProblem` (`@metro/shared/problem`). | Todas as rotas de `core-api` (prefixo `/api`), `validation-service` (`/api/validation`, já aplicado em [`backend/validation-service/src/app.ts`](../../backend/validation-service/src/app.ts)) e `notification-service` (`/api/notifications`) têm marcador explícito (`requireRole`, `optionalAuth`, `publicRoute`, `requireServiceToken`) e emitem `application/problem+json` com `instance` coerente (e sem prefixo em `/v1/internal/*`). |
+
+##### Desenho de `ticket-validation` e `occupancy-usage`
+
+- **`ticket-validation` (`FR-12`, `FR-13`, `FR-14`, `NFR-2`, `NFR-4`):**
+  - Distingue decisões de negócio (`200 OK` com `outcome: "accepted" | "rejected"`, `reason` no domínio fechado `already-validated-on-trip | ticket-not-found | ticket-exhausted | ticket-expired` e `ticket: null` quando recusada, `FD-01`) de erros de protocolo/infraestrutura (`400`, `401`, `403`, `404 trip-not-found`, `409`, `500`, `503 + Retry-After` em Problem Details).
+  - Não bloqueia validações por capacidade cheia (sem registo de saídas, a ocupação é estimativa, `A-03`), por janela horária da viagem nem por perturbações ativas (`FD-02`, fechando `OQ-1` em coordenação com `disruptions`).
+  - Contratos OpenAPI 3.1 integrados em [`backend/contracts/openapi/validation-service.yaml`](../../backend/contracts/openapi/validation-service.yaml) e [`backend/contracts/openapi/core-api.yaml`](../../backend/contracts/openapi/core-api.yaml), acompanhados de cinco esquemas JSON draft 2020-12 em `backend/contracts/openapi/schemas/ticket-validation/` (PR #97, `292427b`).
+- **`occupancy-usage` (`FR-15`, `FR-16`, `FR-17`):**
+  - Camada exclusivamente de leitura sobre `metro_core` (sem duplicar tabelas nem alterar o esquema de rede), adicionando apenas o índice *expand-only* `idx_ticket_validations_validated_at (validated_at DESC, id DESC)` (`DD-03`, compatível com [ADR-0010](../adr/0010-production-migrations-blue-green.md)).
+  - **Capacidade padrão e cálculo exato (`FD-01`, `FD-02`, `DD-04`):** `DEFAULT_TRIP_CAPACITY` por omissão igual a **`50`** (inteiro decimal estrito `/^\d+$/` em `1..2147483647`, vazio/espaços → `50`, *fail-fast* com `ConfigError` e código de saída `1` se inválido). O nível de ocupação em [`occupancy.service.ts`](../../backend/core-api/src/modules/occupancy/occupancy.service.ts) (`computeOccupancyLevel`) usa **aritmética inteira exata sem arredondamento e sem *clamp* acima de 100%**:
+    - `acceptedValidations * 100 < 50 * capacity` → `"low"` (`< 50%`);
+    - `50 * capacity <= acceptedValidations * 100 <= 85 * capacity` → `"medium"` (`50%..85%` inclusivo);
+    - `acceptedValidations * 100 > 85 * capacity` → `"high"` (`> 85%`, incluindo contagens acima de `capacity`).
+    O limite superior `2147483647` garante que `85 * capacity` permanece abaixo de `2^53`, preservando exatidão inteira em JavaScript.
+  - **Visibilidade por perfil (`GET /v1/trips/{id}/occupancy`, `optionalAuth()`):** valida `:id` como UUID **v7** (`400 invalid-id`, decisão `R-12` alinhada com `NET`), devolve `404 trip-not-found` para viagem inexistente, trata ausência de linha em `trip_occupancy` como `0/50/low` sem escrever na BD (`FD-03`) e projeta no backend `{ level }` para visitantes/`passenger` vs. `{ acceptedValidations, capacity, level }` para `staff` (`FD-04`).
+  - **Histórico de validações (`GET /v1/validations`, `requireRole('staff')`):** leitura pura sem escrita em `audit_log` (`FD-05`, redação de `auth-token.md` §1 alinhada em `TASK-OCC-02`), filtros `ticketId`/`tripId` (`z.uuid()`) e `outcome`, validação `zod` estrita (rejeita `offset`, vazios, repetidos e desconhecidos com `400 invalid-request`) e paginação *keyset* (`DD-02`, `R-02`) com precisão de microssegundos via `to_char(validated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, cursor `base64url` validado por `/^[A-Za-z0-9_-]+$/`, **vinculado aos filtros ativos** e `LIMIT (limit + 1)`.
+  - **Desvio temporário aprovado em `main` ([PR #109](https://github.com/BrunoX1201/MetroIsJustABus/pull/109)):** para integrar as leituras de `OCC-04/05` sem colidir com o módulo `validations` em curso no PR #111, as leituras ficaram temporariamente em [`backend/core-api/src/modules/occupancy/occupancy.repository.ts`](../../backend/core-api/src/modules/occupancy/occupancy.repository.ts) (marcadas com `shortcut:`) e a existência da viagem usa `readPersistedPlan` da rede, com seguimento previsto para convergir com `modules/validations` após merge da `VAL-05`.
+
+---
+
+
 
 #### 2.3.3. Interação assíncrona — Miguel
 
@@ -554,7 +899,50 @@ O padrão: os testes e a revisão própria apanham defeitos **dentro** do que o 
 
 ## 5. Testes e verificação — João
 
-**[POR INTEGRAR — João]** Inserir a secção de testes e verificação de `Documentation/report/joao.md`; não afirmar cobertura de validação de títulos, NFR-2, OCC ou outras tarefas sem evidência de testes executados. As matrizes AC e resultados parciais existentes nas specs devem ser citados com o respetivo estado.
+**Nota de corte:** texto do João transcrito do PR #115, com números históricos de `main` em `701236f`; #111, #116 e #117 foram posteriormente integrados. Os números não equivalem à versão atual nem às provas de produção.
+
+#### Testes e verificação do projeto
+
+##### Estratégia global em camadas
+
+A verificação do sistema organiza-se em seis camadas complementares, alinhadas com o enunciado (*Testing and Verification*, p. 9) e executadas no *pipeline* ([`.github/workflows/pipeline.yml`](../../.github/workflows/pipeline.yml)) usando `node:test` via `tsx` (sem Vitest nem *mocks* de base de dados):
+
+1. **Análise estática e compilação (`source-checks`):** `npm run lint` (ESLint único na raiz, incluindo a regra `no-restricted-syntax` do [ADR-0012](../adr/0012-default-deny-routing-and-shared-problem-details.md)), `npm run typecheck` (compila `@metro/shared` e valida código + testes com `tsconfig.test.json`), `npm run build` em todas as 5 *workspaces*, `docker compose ... config --quiet` (incluindo o perfil `monitoring`) e `git diff --check`.
+2. **Testes unitários puros e de arranque de processo (`src/**/*.test.ts` e `frontend/`):** cobrem lógica pura determinística (`computeOccupancyLevel`, `computeEffectiveView`, calendário `Europe/Lisbon` sob múltiplos `TZ`, `password.ts`, `message-text.ts`, `auth.ts`, `problem.ts`, `config.ts`, `db.ts`, clientes web `apiFetch`, `ticketsApi`, `disruptionsApi`, `notificationsApi`, `network-navigation`) e processos filho reais em `index.test.ts` (*fail-fast* sem segredos/configuração inválida e drenagem em `SIGTERM`).
+3. **Testes de integração contra PostgreSQL 17 e RabbitMQ 4 reais (`test/integration/**/*.test.ts`):** cada suite de BD cria, migra e remove o seu próprio *schema* isolado (com `advisoryLockMode: 'wait'` no `node-pg-migrate` para correr ficheiros em paralelo sem colisões de *lock*, corrigido após falha no CI do PR #44). O `validation-service` aceita `TEST_VALIDATION_DATABASE_URL` com *fallback* para um *schema* isolado em `TEST_DATABASE_URL` no CI (`DD-06`). No `notification-service`, o *script* de teste usa `--test-concurrency=1` para evitar interferência entre filas ligadas à mesma *exchange* `metro.events`. Os cenários críticos de concorrência foram verificados em **20 execuções consecutivas** (TP `AC-06` e `AC-18` com sincronização determinística via `pg_stat_activity`, ACC `AC-04`, DIS `AC-09`/`AC-27`/`AC-28`, NOT `AC-09`/`AC-10`).
+4. **Testes de contrato (OpenAPI 3.1 e `Ajv` / `Ajv2020`):** os eventos de perturbação são verificados com `ajv` estrito no produtor (`disruption-events.contract.test.ts`) e consumidor tolerante `zod` + exemplo `extra-field` (`event-schemas.contract.test.ts`). Os ficheiros OpenAPI são verificados localmente com `@redocly/cli` (e meta-schemas OpenAPI 3.1 na NET); em `ticket-validation`, `Ajv2020` com formatos `uuid` e `date-time` registados manualmente valida os pedidos e respostas contra os 5 esquemas JSON derivados em `backend/contracts/openapi/schemas/ticket-validation/` sem introduzir dependências não autorizadas (`DD-07`, `R-06`, atualmente no PR #111).
+5. **Fase vermelha antes da implementação (*red-first*) e contraprova por mutação:** cada funcionalidade regista em `validation.md` a falha inicial por `AssertionError` antes de escrever código de produção. Em PRs preparatórios de testes, o projeto adotou variáveis de ativação explícitas (`OBS_RED=1`, `NET_CALENDAR_RED=1`, `NET_STORAGE_RED=1` e `VAL_RED=1` no PR #111) combinadas com marcadores `todo` no modo normal, permitindo demonstrar o vermelho sem quebrar o *ruleset* do CI. Nos poucos casos em que o teste foi escrito depois do código (ex.: TP `AC-11`/`AC-12`, ACC `AC-11`, DIS `AC-27..37`), aplicou-se contraprova/mutação temporária do código para comprovar que o teste falha quando a garantia desaparece.
+6. **Testes de plataforma, *smoke* de contentores e cenários E2E:** scripts unitários/shell da plataforma (`scripts/dev-secrets.test.mjs`, `scripts/monitoring-targets.test.mjs`, `scripts/test-rollback-production.sh`, `scripts/test-worker-handoff.sh`), [`scripts/smoke.mjs`](../../scripts/smoke.mjs) contra as 4 imagens reais em Compose (saúde direta e por proxy, bloqueio `404` de `/api/v1/internal*` e endpoints de monitorização, leitura real de `/api/v1/ticket-types` e `/api/v1/disruptions`, página web) e três cenários E2E reais em `scripts/e2e/` (`network-and-public.mjs`, `passenger-purchase.mjs` e `notifications-nfr1.mjs`), executados em `container-smoke` (com `E2E_COMPOSE=on`) e no *gate* `system-tests-development` (tornado não-vazio no [PR #32](https://github.com/BrunoX1201/MetroIsJustABus/pull/32), `66a5016`).
+
+##### Fotografia histórica das suites e `validation.md` em `main` (`701236f`)
+
+A inspeção direta do repositório em `701236f` contabiliza **76 ficheiros de teste e verificação**: **71** ficheiros `.test.ts`/`.test.mjs` (`@metro/shared`: 6 [5 unitários + 1 integração]; `core-api`: 42 [13 unitários/processo + 29 integração]; `validation-service`: 6 [5 unitários/processo + 1 integração]; `notification-service`: 10 [6 unitários/processo + 4 integração]; `frontend`: 5 unitários; `scripts`: 2 `.test.mjs`), **2** *scripts* shell de verificação de *deploy*/*rollback*/*handoff* (`scripts/test-*.sh`) e **3** cenários E2E (`scripts/e2e/*.mjs`). Oito das nove pastas em `.ai/sdd/specs/` têm `validation.md` em `main`; `.ai/sdd/specs/ticket-validation/validation.md` ainda **não existe em `main`** (encontra-se no PR aberto #111).
+
+| Funcionalidade | Evidência em `main` (`701236f`) | Ficheiro `validation.md` | Estado verificado vs. pendente / PR aberto |
+|---|---|---|---|
+| **ACC** (`accounts-access`) | `backend/shared/src/{auth,auth.unconfigured,problem}.test.ts`, `core-api` (`password`, `accounts.service`, `accounts.migration`, `audit.integration`, `create-staff.integration`, `accounts.acceptance`, `accounts.wallet.acceptance`, `index.test.ts`), `frontend/src/auth/apiFetch.test.ts` | [`accounts-access/validation.md`](../../.ai/sdd/specs/accounts-access/validation.md) | **Concluída em `main`:** `AC-01..22` e `AC-24` verdes com PostgreSQL real (`AC-04` 20/20); `AC-23` via `apiFetch.test.ts` (8 testes) + demonstração manual; `TASK-ACC-01` fechada no PR #93 (`79e1c26`). *Nota:* `AC-21` correu sobre imagens locais `:acc14`, não sobre as publicadas no GHCR. |
+| **TP** (`ticket-purchase`) | `core-api` (`config`, `infra/db`, `infra/migrate`, `tickets.routes`, `db.integration`, `ticketing.migration`, `ticket-purchase.acceptance` [20 testes], `tickets.consume.integration`), `frontend/src/tickets/ticketsApi.test.ts`, E2E `passenger-purchase.mjs` | [`ticket-purchase/validation.md`](../../.ai/sdd/specs/ticket-purchase/validation.md) | **Concluída em `main`:** `AC-01..18` verdes com PostgreSQL real (`AC-06`, `AC-18` e corrida PR #66 em 20/20); `TP-14` via `ticketsApi.test.ts` (8 testes) + demonstração manual. Sem tarefas em falta. |
+| **NET** (`network-consultation`) | `core-api` (`network-calendar`, `network-storage`, `seed-network.integration`, `network-catalog`, `network-catalog-ordering`, `network-materialization`, `network-plans`, `network-reader`, `core-api-network`, `network-disruptions`), `frontend/test/network-navigation.test.ts`, E2E `network-and-public.mjs` | [`network-consultation/validation.md`](../../.ai/sdd/specs/network-consultation/validation.md) | **Integrada em `main` até PR #110 (`701236f`):** calendário (8), persistência/*seed* (16+2), catálogo/ordenação (15), materialização (12 pass + 1 skip `OQ-11`), planos/consultas (13), frontend real sem `demoData.ts` (12, `AC-08` no browser) e ligação da vista efetiva DIS (`NET-14/20`, 12/12 no PR #110). **Pendentes:** `OQ-9`/`OQ-11`/`OQ-12`, provas `NET-15/16/19/21/22` e browser de `AC-26`. |
+| **DIS** (`disruptions`) | `backend/shared` (`events/envelope`, `events.integration`), `core-api` (`effective-view` [28], `disruptions.migration`, `disruptions.acceptance`, `disruptions.effective`, `disruptions.more`, `outbox.relay`, `disruption-events.contract`, `disruption-trace.integration`), `frontend/src/disruptions/disruptionsApi.test.ts` | [`disruptions/validation.md`](../../.ai/sdd/specs/disruptions/validation.md) | **Backend e cliente web em `main`:** `AC-01..24`, `AC-27..34`, `AC-36..39`, contrato `Ajv` (`DIS-13`), `NetworkReader` + FKs (`PR #99`) e vista efetiva no detalhe HTTP (`NET-20`/`DIS-12`, PR #110). **Pendentes:** verificação no browser de `AC-25`/`AC-26`, `TASK-DIS-19` (*Should*, listas efetivas); `TASK-DIS-18` (*Could*) explicitamente descartada. |
+| **NOT** (`notifications`) | `notification-service` (`config`, `event-schemas.contract`, `message-text`, `notifications.migration`, `subscriptions.acceptance`, `disruption-events.consumer`, `worker-health`), `frontend/src/notifications/notificationsApi.test.ts`, E2E `notifications-nfr1.mjs` | [`notifications/validation.md`](../../.ai/sdd/specs/notifications/validation.md) | **Serviço, cliente web e E2E NFR-1 em `main`:** 53+ testes com PostgreSQL e RabbitMQ reais (`AC-09`/`AC-10` 20/20), `/worker-health` e drenagem (`AC-28`/`AC-29`), `notifications-nfr1.mjs` verde em `container-smoke` com paragem do serviço e reentrega. **Pendentes:** `AC-17` no browser; no script NFR-1 faltam consultas de linhas/viagens e validação; `WORKERS` desligado por omissão em produção até ensaio real do `ADR-0014`. |
+| **OBS** (`observability`) | `shared/src/observability.test.ts`, `observability.acceptance.test.ts` nos 3 backends, `observability.readiness.test.ts` (`core-api`, `notification-service`), `disruption-trace.integration.test.ts`, `scripts/monitoring-targets.test.mjs` | [`observability/validation.md`](../../.ai/sdd/specs/observability/validation.md) | **Parcial em `main`:** `OBS-03`, `OBS-04` (trace/logs JSON), `OBS-06` (`/metrics`, `/ready`, bloqueio no Nginx), `OBS-05` parcial (`disruption-trace` + compra `AC-10`) e preparação `OBS-07` (`file_sd`, Prometheus/Grafana opt-in). Mantém **1 teste `todo`** em `core-api/src/observability.acceptance.test.ts` (`pending TASK-VAL-05/OBS-05`, pois `app` sem BD não monta `/v1/internal/validations`). **Pendentes:** propagação na validação (`AC-03`), recolha/dashboard reais na VM e demonstração de falhas (`OBS-08`). |
+| **OCC** (`occupancy-usage`) | `core-api` (`config.test.ts`, `index.test.ts` `AC-11`, `modules/occupancy/occupancy.test.ts`, `test/integration/occupancy-usage.acceptance.test.ts` [10 testes]) | [`occupancy-usage/validation.md`](../../.ai/sdd/specs/occupancy-usage/validation.md) | **Parcial em `main` (PRs #105 e #109):** `TASK-OCC-02` (OpenAPI, sem esquemas JSON derivados), `TASK-OCC-03` (unitários + 10 integração `AC-03..10` e `AC-12` local), `TASK-OCC-04` (`GET /v1/trips/{id}/occupancy`) e `TASK-OCC-05` (`GET /v1/validations` + índice de leitura). **Pendentes:** `AC-01`/`AC-02` integrados com escrita real de `VAL-05` (`TASK-OCC-06`), `AC-13` (`Ajv`), parte `X-Trace-Id`/logs de `AC-12` e web `AC-14` (`TASK-OCC-07`). |
+| **VAL** (`ticket-validation`) | **Em `main` (`701236f`):** contratos (`PR #97`), proxy/smoke (`PR #101`), infra + migrações `TASK-VAL-03` (`PR #103`: `validation-service` 25 unitários/processo + 5 migração `validation_attempts`, `core-api` 6 migração `ticket_validations`/`trip_occupancy`). **Sem `validation.md` nem endpoints de negócio em `main`.** | Ausente em `main`; presente no PR aberto #111 (`origin/feat/val-core-decision`) | **No PR aberto #111 (`a0bbb63` + `9500315`, não integrado em `main`):** `TASK-VAL-04` (vermelho `VAL_RED=1`: `core-api` 1 pass estático `Ajv2020` + 17 `AssertionError`, `validation-service` 1 pass estático + 11 `AssertionError`) e `TASK-VAL-05` (`core-api` `POST /v1/internal/validations` + `tripExists` em `network`: **22/22 pass** locais — 4 unitários, 16 aceitação, 2 contrato `Ajv2020` contra PostgreSQL real). **Por fazer mesmo após #111:** `TASK-VAL-06` (20× concorrência), `TASK-VAL-07..09` (`validation-service` HTTP/NFR-2/contrato live), `TASK-VAL-11` (`ValidatorPage.tsx`), `TASK-VAL-12` (`scripts/demo/validation-nfr2.mjs`). |
+| **STF** (`staff-management`) | Apenas especificação e revisão PL6 (`PR #52`, `PR #96`) | [`staff-management/validation.md`](../../.ai/sdd/specs/staff-management/validation.md) | **PL7 pendente:** nenhum código, migração nem teste de implementação em `main`. |
+
+##### Execução no CI Linux vs. limitações conhecidas
+
+O *pipeline* corre em `ubuntu-latest` (Node 24 via `.nvmrc`, `postgres:17-alpine` e `rabbitmq:4`), onde todos os testes de integração contra PostgreSQL e RabbitMQ e os cenários de contentores correm sem necessidade de adaptação manual. Na fotografia atual existem, porém, limitações concretas e documentadas:
+
+- **`SIGTERM` e carga paralela no Windows (`core-api/src/index.test.ts`):** em Windows, `child.kill('SIGTERM')` termina o processo sem executar o *handler*, fazendo falhar `AC-39` (`disruptions`, código `null` em vez de `0`), e a execução paralela da suíte completa do `core-api` provocou localmente *timeouts* pontuais de 10 s no arranque de processos filho e um `Query read timeout` em `network-plans.test.ts` (que passam isolados e no CI Linux).
+- **Timeouts de BD vs. orçamento de 3 s do `NFR-2`:** no `core-api`, o *pool* global mantém `connectionTimeoutMillis: 2000` e `statement_timeout: 5000` (`src/infra/db.ts`, exigido por `db.test.ts`); no PR #111, a transação de validação restringe localmente `statement_timeout = 1500ms`. Mesmo assim, como uma transação executa várias *queries*, os *timeouts* de BD não garantem matematicamente o limite de 3 s — a barreira vinculativa continua a ser o `AbortSignal.timeout(CORE_TIMEOUT_MS)` no `validation-service`.
+- **Cobertura de interface web sem Playwright:** o Playwright permanece *Planned* em `tech-stack.md`; as páginas web têm testes unitários dos clientes HTTP/estado (`frontend/src/**/*.test.ts` e `frontend/test/network-navigation.test.ts`, 43 testes no total) complementados por verificações manuais no browser, sem automação E2E de UI.
+- **Comportamento condicional de `notifications-nfr1.mjs`:** em `container-smoke` (`E2E_COMPOSE=on`), o script cria uma conta `staff` descartável, pára `notification-service` e comprova entrega única na reposição; no *job* `system-tests-development` da VM partilhada (sem `STAFF_EMAIL`/`STAFF_PASSWORD` nem `E2E_COMPOSE=on`), sai com `SKIP` (código 0) para não interromper o ambiente partilhado.
+- **Lacuna de integração síncrona fim-a-fim em `main`:** à data do corte `701236f`, o fluxo `validation-service → core-api` e o cenário de falha `NFR-2` ainda não estão integrados em `main` (o núcleo do Core está pronto no PR #111; a rota e o cliente HTTP do `validation-service` pertencem à `TASK-VAL-07`/`08`).
+
+---
+
+
 
 
 ## 6. CI/CD, deployment e operação — Gonçalo
@@ -744,3 +1132,68 @@ A atribuição de responsabilidades segue `Documentation/plans/2026-12-05-plano-
 ---
 
 *Gerado por consolidação assistida; as secções atribuídas aos autores provêm dos ficheiros de origem e mantêm os respetivos avisos e fotografias históricas.*
+
+---
+
+## Anexo A — Processo com IA e contributo individual de João Santos (texto histórico de PR #115)
+
+**Nota de corte:** texto do João transcrito do PR #115, com números históricos de `main` em `701236f`; #111, #116 e #117 foram posteriormente integrados. Os números não equivalem à versão atual nem às provas de produção.
+
+#### Processo com IA: as minhas sessões (João Santos)
+
+##### Forma de trabalho e coordenação de sessões
+
+Todo o meu trabalho assistido por IA utilizou **Antigravity / Gemini** (incluindo Gemini 4 Neon (High) nas sessões de testes e implementação de `TASK-VAL-04` e `TASK-VAL-05`), seguindo o fluxo SDD definido em [`2026-12-05-fluxo-spec-agente.md`](../plans/2026-12-05-fluxo-spec-agente.md) e as regras do `AGENTS.md`:
+
+1. **ADRs antes de código (`ADR-0001`, `ADR-0004`):** utilização do *Prompt ADR* com confirmação explícita do contexto, alternativas rejeitadas e exceção ao princípio 10 antes de gerar os ficheiros.
+2. **Especificação em duas etapas + revisão independente:** para `ticket-validation` e `occupancy-usage`, as sessões de autoria (*Prompts 1 e 2*) produziram `requirements.md`, `design.md` e `tasks.md`; em seguida, uma **sessão separada sem contexto da autoria** (*Prompt 3*) produziu `review.md` com *findings* ordenados por severidade, matriz de rastreabilidade e desafio de testabilidade. Só após decisão humana sobre cada *finding* foram aplicadas as correções.
+3. **Coordenação entre sessão principal e sessões trabalhadoras:** a partir de 11/12, uma sessão principal acompanhou o estado de `main`, revisões de PRs dos colegas (`#49`, `#57`, `#89`, `#90`), fechos formais (`TASK-ACC-01`, `TASK-OCC-01`, `STF FD-04`) e desbloqueios de CI, enquanto sessões trabalhadoras focadas executaram tarefas delimitadas em branches próprias (`docs/val-contracts` para `VAL-02`, `feat/val-infra-migrations` para `VAL-03`, `feat/val-core-decision` para `VAL-04` e `VAL-05`), sempre com controlo de contratos antes do código, paragem antes de *commit* e registo no [`ai-sessions.csv`](../evidence/ai-sessions.csv).
+
+##### Resumo verificável das minhas sessões no `ai-sessions.csv`
+
+No corte de `main` (`701236f`), o [`Documentation/evidence/ai-sessions.csv`](../evidence/ai-sessions.csv) contém **174 linhas** no total, das quais **11** são de João Santos:
+
+| Sessão | Data | Fase(s) | Autonomia | Interv. | *Findings* (ac./rej.) | Defeitos (`by`) | Retrabalho | `effort_min` | PR / Branch |
+|---|---|---|---:|---:|---:|---|---:|---:|---|
+| `S-20261209-41` | 2026-12-09 | `design;docs` | A2 | 1 | 1 / 0 | 0 (`n/a`) | 0 | 20 | PR #36 (`ADR-0001`) |
+| `S-20261209-42` | 2026-12-09 | `design;docs` | A2 | 1 | 1 / 0 | 0 (`n/a`) | 0 | 20 | PR #37 (`ADR-0004`) |
+| `S-20261210-41` | 2026-12-10 | `requirements;design;docs` | A2 | 2 | 9 / 0 | 0 (`n/a`) | 0 | 60 | PR #45 (`VAL` PL6) |
+| `S-20261210-42` | 2026-12-10 | `review;requirements;design;docs` | A3 | 2 | 12 / 0 | 12 (`ai-review`) | 1 | 80 | PR #45 (`VAL` revisão) |
+| `S-20261210-43` | 2026-12-10 | `review;contracts;docs;merge` | A3 | 4 | 2 / 0 | 0 (`human`) | 1 | 45 | PR #45 (2 rondas + #49/#57) |
+| `S-20261211-41` | 2026-12-11 | `requirements;design;docs` | A2 | 2 | 6 / 0 | 0 (`n/a`) | 0 | 30 | PR #51 (`OCC` PL6) |
+| `S-20261211-42` | 2026-12-11 | `review;requirements;design;docs` | A2 | 1 | 10 / 0 | 10 (`ai-review`) | 1 | 80 | PR #51 (`OCC` revisão) |
+| `S-20261211-43` | 2026-12-11 | `review;docs` | A2 | 3 | 1 / 0 | 0 (`n/a`) | 0 | *(vazio)* | PRs #93, #95, #96 |
+| `S-20261211-44` | 2026-12-11 | `contracts;docs` | A2 | 0 | 0 / 0 | 0 (`ai-review`) | 1 | *(vazio)* | PR #97 (`VAL-02`) |
+| `S-20261211-45` | 2026-12-11 | `implementation;testing` | A2 | 0 | 0 / 0 | 0 (`ai-review`) | 1 | *(vazio)* | PR #103 (`VAL-03`) |
+| `S-20261211-46` | 2026-12-11 | `ci;debugging;review` | A2 | 1 | *(vazio)* | 2 (`ci`) | 2 | *(vazio)* | PR #103 (CI + Princípio 20) |
+| **Total em `main`** | | **11 sessões** | **9 A2 / 2 A3** | **17 / 11** | **42 / 0** *(10/11)* | **24 / 11** | **7 / 11** | **335** *(7/11)* | |
+
+**Sessões em PR aberto ainda por integrar (`origin/feat/val-core-decision`, PR #111):** fora do total de `main` acima existem duas sessões adicionais — `S-20261211-47` (`TASK-VAL-04`, testes vermelhos `VAL_RED=1` e `validation.md`, `A2`, 1 intervenção humana, 40 min) e `S-20261211-48` (`TASK-VAL-05`, módulo `validations` no `core-api`, `A2`, 1 intervenção humana, 60 min) — bem como o preenchimento retroativo de `effort_min` humano nas sessões `S-20261211-43` (20), `-44` (30), `-45` (70) e `-46` (20), o que perfaria 13 sessões e 575 min após integração.
+
+##### Intervenções humanas e desvios ou defeitos apanhados
+
+- **Revisão independente das specs (`S-20261210-42` e `S-20261211-42`):** os 22 *findings* (`R-01..R-12` em VAL e `R-01..R-10` em OCC, todos decididos por mim) apanharam erros técnicos que teriam bloqueado a implementação: assinatura SQL inválida `pg_advisory_xact_lock(uuid, uuid)` (corrigida para `hashtextextended` → `bigint`), sobrescrita destrutiva de `status = 'completed'` em `validation_attempts` (`DD-03`), colisão de prefixo no proxy (`/api/validation/*`), colocação indevida de teste destrutivo em `scripts/e2e/` em vez de `scripts/demo/`, truncagem silenciosa de microssegundos no cursor *keyset* de `GET /v1/validations` (`to_char(..., 'US')`), função `getTripAcceptedValidations` órfã entre specs e omissão de `DEFAULT_TRIP_CAPACITY` em `compose.yaml`.
+- **Revisões humanas entre pares (`PR #45`, `PR #51`):** duas rondas no PR #45 (Bruno, Miguel, Gonçalo e David) trouxeram a inclusão de `staffAccountId` no `request_hash` canónico, a integração de `audit.record(tx, ...)` com resposta `401` para conta `staff` inexistente (`FD-09`/`FD-12`), o estado `core_error` em `500` e o bloqueio de `/api/validation/metrics` e `/ready` no Nginx. No PR #51, a segunda leitura (`R-11` e `R-12`, Miguel e Bruno) corrigiu a inconsistência de validação UUID em `/v1/trips/{id}/occupancy` para UUID v7 (`400 invalid-id`, alinhado com `NET`).
+- **Falhas de CI e Princípio 20 no PR #103 (`S-20261211-46`, commit `b42b3a4`):** ao integrar a migração `ticket_validations` em `metro_core`, o CI falhou em `ticketing.migration.test.ts` porque o filtro existente `name.startsWith('ticket')` capturava também a nova tabela `ticket_validations`. Em cumprimento do princípio 20, o ajuste do filtro para `name.startsWith('ticket') && name !== 'ticket_validations'` foi registado e aprovado pelo Bruno no PR #103 (sem alterar a verificação das 3 tabelas de bilhética). No mesmo PR, a conciliação com `main` (PRs #101 e #102) corrigiu variáveis de ambiente e `MIGRATE_ON_START='true'` no `compose.yaml` para passar `dev-secrets.test.mjs` e `container-smoke`.
+- **Decisões humanas antes dos testes e implementação (`PR #111`, `S-20261211-47`/`48`):** antes de escrever `TASK-VAL-04`, aprovei quatro decisões em aberto (duplo HTTP na fronteira interna do Core nos testes de `validation-service`, passagem de `CORE_API_URL`/`CORE_TIMEOUT_MS` via `process.env` sem alterar `src/`, esquema `VAL_RED=1` + `todo`, e campos de topo nos logs JSON de `AC-22` + asserções de `audit_log`). Na implementação de `TASK-VAL-05`, optou-se por preservar `2000/5000 ms` no *pool* partilhado (`db.ts`) para não quebrar `db.test.ts`, aplicando `statement_timeout=1500ms` por transação no repositório de validações.
+
+##### Reflexão crítica
+
+- **Onde a IA acelerou:** na produção estruturada de ADRs, especificações SDD, OpenAPI 3.1 e esquemas JSON draft 2020-12; na revisão independente em sessão limpa (22 *findings* substantivos detetados antes da primeira linha de código); e na geração rápida de suites de aceitação e código de infraestrutura a partir de critérios fechados.
+- **Onde falhou ou abrandou:** na coordenação com alterações paralelas noutros branches (`ai-sessions.csv`, `compose.yaml`, e o filtro de `ticketing.migration.test.ts` que só rebentou no CI do PR #103); em pressupostos de ambiente local (Docker Desktop desligado em `VAL-03`, `node` fora do `PATH` por omissão nalgumas sessões, e testes `SIGTERM` falhando em Windows); e em detalhes subtis entre módulos partilhados (como `db.test.ts` vs. *timeout* específico de validação, ou a evolução de `main` entre rondas de revisão).
+- **O que mudaria num projeto futuro:** (1) fechar contratos e fundações de migração/infraestrutura (`VAL-02`/`VAL-03`) nos primeiros dias para evitar acumulação de PRs e merges no último dia; (2) evitar filtros por prefixo em testes de migração partilhados (verificar antes a presença exata do subconjunto esperado); (3) substituir o registo único em `ai-sessions.csv` por ficheiros por membro consolidados no CI para eliminar conflitos repetitivos de merge; e (4) garantir ambiente Docker/PostgreSQL local ativo desde o primeiro PR de código para não diferir validações de BD para o CI.
+
+---
+
+#### Contributo individual (João Santos)
+
+| Área | Trabalho realizado e estado verificável em `701236f` | Evidência (PRs / ficheiros) |
+|---|---|---|
+| **Requisitos iniciais (M1)** | Criação e edição inicial da especificação de requisitos do projeto. | Commits `0c07ce1`, `268aabd`, `246c0e0`, `eeb9ee3` em `main`. |
+| **Decisões arquiteturais (ADRs)** | Autoria do **ADR-0001** (chamada síncrona 3 s / 1 tentativa / sem *circuit breaker* e atualização do princípio 10) e do **ADR-0004** (bases privadas e transação ACID única no Core). | [PR #36](https://github.com/BrunoX1201/MetroIsJustABus/pull/36) (`a35315b`), [PR #37](https://github.com/BrunoX1201/MetroIsJustABus/pull/37) (`38cbf45`); [`0001-validation-service-core-call.md`](../adr/0001-validation-service-core-call.md), [`0004-private-data-and-validation-authority.md`](../adr/0004-private-data-and-validation-authority.md). |
+| **Especificação e contratos `ticket-validation` (`VAL`)** | Especificação PL6 completa (`requirements.md`, `design.md`, `tasks.md`, `review.md` com 12 *findings* e 2 rondas de revisão da equipa) e contratos `TASK-VAL-02` (OpenAPI 3.1 em `validation-service.yaml`/`core-api.yaml`, alinhamento de `auth-token.md`/`conventions.md` e 5 esquemas JSON draft 2020-12). | [PR #45](https://github.com/BrunoX1201/MetroIsJustABus/pull/45) (`675329e`), [PR #97](https://github.com/BrunoX1201/MetroIsJustABus/pull/97) (`292427b`). |
+| **Implementação e testes `ticket-validation` (`VAL`)** | **Em `main`:** `TASK-VAL-03` (infraestrutura do `validation-service`, `config.ts`, `db.ts`, `migrate.ts`, `migrate-cli.ts`, migrações em `metro_validation` e `metro_core`, 25 testes unitários/processo + 11 testes de migração, e correção de CI/Princípio 20). **Em PR aberto #111 (`origin/feat/val-core-decision`, por integrar):** `TASK-VAL-04` (testes vermelhos `VAL_RED=1` e `Ajv2020` + `validation.md`) e `TASK-VAL-05` (módulo `validations` no `core-api`, `tripExists` em `network`, 22/22 testes do Core a verde). *Nota:* a preparação de proxy/smoke (`VAL-10`) foi integrada pelo Gonçalo no PR #101 (`75bd15e`); `TASK-VAL-06..09`, `VAL-11` e `VAL-12` permanecem por concluir no corte `701236f`. | Em `main`: [PR #103](https://github.com/BrunoX1201/MetroIsJustABus/pull/103) (`b919b38`). Em PR aberto: `origin/feat/val-core-decision` (`a0bbb63`, `9500315`). |
+| **Especificação e fecho `occupancy-usage` (`OCC`)** | Decisão funcional (`FD-01..06`, capacidade `50`, aritmética inteira exata), consolidação PL6 e revisão independente (`R-01..R-10`) sobre o rascunho inicial do Gonçalo; fecho formal de `TASK-OCC-01` e aceitação de `R-12` (UUID v7 `400 invalid-id`). *Nota:* a implementação das fases 1 e 2 de OCC em `main` (PRs #105 e #109) foi realizada pelo Bruno sobre esta spec. | [PR #51](https://github.com/BrunoX1201/MetroIsJustABus/pull/51) (`bd0bb34`), [PR #95](https://github.com/BrunoX1201/MetroIsJustABus/pull/95) (`bd1568d`). |
+| **Revisões e confirmações transversais** | Confirmação formal das 22 decisões `FD/DD` de `accounts-access` (`TASK-ACC-01`), confirmação de `FD-04` em `staff-management`, revisões/aprovações de PRs dos colegas (`#49`, `#57`, `#66`, comentários de conciliação nos `#89` e `#90`). | [PR #93](https://github.com/BrunoX1201/MetroIsJustABus/pull/93) (`79e1c26`), [PR #96](https://github.com/BrunoX1201/MetroIsJustABus/pull/96) (`36a5b2e`), [`ai-sessions.csv`](../evidence/ai-sessions.csv). |
+| **Relatório final** | Redação das secções de interação síncrona/decisões arquiteturais, testes e verificação globais, processo com IA (sessões individuais) e contributo individual. | [`Documentation/report/joao.md`](joao.md) (branch `docs/joao-final-report`). |
+
