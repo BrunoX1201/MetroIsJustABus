@@ -97,3 +97,21 @@ de dados pessoais.
 
 O teste foi escrito antes da alteração em `tickets.routes.ts`.
 **Prova Red real:** [CI 48828873173](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48828873173), sobre `0349d180`, executou `npm test` com a nova asserção **antes** do logger de resultado; falhou por `AssertionError: The business result must be correlated to the HTTP response trace`, tal como esperado. **Prova Green real:** [CI 48828915908](https://github.com/BrunoX1201/MetroIsJustABus/actions/runs/48828915908), sobre `e9e288eb`, concluiu `source-checks` com sucesso, incluindo `npm test`, `lint`, `typecheck` e `build`. A revisão da PR deve confirmar também `container-smoke`. Não foi feita observação de logs da VM nesta sessão.
+
+## TASK-OBS-07 — preparação da monitorização (11/12/2026)
+
+A branch `feat/obs07-monitoring-stack-20261211` acrescenta:
+- Descoberta `file_sd` com as seis instâncias HTTP das duas cores, rótulos
+  de serviço/cor/atividade e substituição atómica do ficheiro;
+- Serviços Prometheus (scrape de 15 segundos) e Grafana num perfil Compose
+  opcional, sem exposição externa, com dashboard e datasource versionados;
+- Atualização do ficheiro de descoberta depois da promoção e do rollback;
+- Testes `node --test scripts/monitoring-targets.test.mjs` no CI,
+  documentando os casos azul/verde, cor inválida e escrita completa.
+
+**Estado da verificação:** os testes foram definidos na branch e adicionados
+ao job `source-checks`; a execução do CI e a validação do Compose serão
+registadas após o resultado real da PR. Não houve acesso à VM de produção,
+ativação de Prometheus/Grafana, observação de alvos ou rollback real nesta
+sessão. Por isso **AC-07 e AC-09 não estão concluídos**; OBS-08 e OBS-09
+continuam pendentes de evidência funcional e de ambiente.
