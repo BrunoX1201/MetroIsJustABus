@@ -113,6 +113,10 @@ Foi implementada a rota `POST /v1/validations` no `validation-service`, com aute
 
 Os artefactos do PL6 (`requirements.md`, `design.md`, `review.md` e os esquemas JSON derivados em `backend/contracts/openapi/schemas/ticket-validation/`) permitiram derivar cada asserção diretamente dos AC sem inventar regras; ainda assim, foi necessário julgamento humano para fechar a fronteira de isolamento do `validation-service`, a forma de passar `CORE_API_URL` sem tocar em `src/app.ts` e o formato exato esperado nos logs JSON de `AC-22` face ao `createLogger` atual de `@metro/shared/observability`.
 
+### TASK-VAL-08 — falha e recuperação NFR-2 (PR #117)
+
+Ativadas, sem alterar as asserções, as provas AC-10 (uma tentativa; `503` com `Retry-After` até 3,5 s e recuperação sem reinício) e AC-11 (commit no Core seguido de perda de resposta e repetição idempotente). O teste imprime o tempo observado do AC-10 na saída do `node:test`. **Após o merge desta preparação, é obrigatório recolher o run do CI com PostgreSQL real, o número de testes passados e o valor observado em ms.** Sem essa saída, não se afirma conclusão da demonstração NFR-2 em ambiente real.
+
 ### TASK-VAL-09 — contratos HTTP reais (PR #118)
 
 Ativado sem alterar asserções o AC-18 do `validation-service` para respostas 200, 400, 401, 403, 404, 409, 500 e 503 contra os esquemas JSON OpenAPI/Ajv2020. A prova de cumprimento depende da execução do novo CI com PostgreSQL real; o run, o número de testes passados e quaisquer skip devem ser registados após a execução, sem declarar antecipadamente a tarefa concluída.
