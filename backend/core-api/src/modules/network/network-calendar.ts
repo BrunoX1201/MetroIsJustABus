@@ -29,6 +29,15 @@ function lisbonOffset(instant: number): number {
   return Date.parse(`${lisbonLocalTimestamp(instant)}Z`) - instant;
 }
 
+export function getLisbonCivilDate(instant: Date): string {
+  return lisbonLocalTimestamp(instant.getTime()).slice(0, 10);
+}
+
+export function addCivilDays(civilDate: string, days: number): string {
+  const date = new Date(`${civilDate}T00:00:00Z`);
+  return new Date(shiftCalendarDate(date, days)).toISOString().slice(0, 10);
+}
+
 export function getDayVariant(serviceDate: string): DayVariant {
   switch (new Date(`${serviceDate}T00:00:00Z`).getUTCDay()) {
     case 0:
