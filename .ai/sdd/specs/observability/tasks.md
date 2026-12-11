@@ -1,6 +1,6 @@
 # Tarefas — Observabilidade (`observability`)
 
-**Requisitos do projeto cobertos:** NFR-6, NFR-8 · **Estado:** ordem e decisões revistas por Miguel em `review.md` (PR #53); contratos e ADR-0011 integrados (PR #55); testes HTTP de OBS-03 em revisão · 2026-12-10
+**Requisitos do projeto cobertos:** NFR-6, NFR-8 · **Estado:** decisões revistas por Miguel (PR #53), contratos integrados (PR #55), testes vermelhos integrados (PR #58), OBS-04 em revisão · 2026-12-10
 
 **Alvo mínimo:** AC-01 a AC-12, incluindo falha causal de validação (AC-08), indisponibilidade de notificações (AC-09), compra (AC-10), perturbação através de três componentes (AC-11) e bloqueio público da monitorização (AC-12). Os cenários de sistema ficam condicionados à integração dos fluxos de domínio em `main`.
 
@@ -33,6 +33,6 @@
 
 - OBS-01 foi revista por Miguel no PR #53; esta atualização de spec aplica R-07 a R-10. OBS-02 foi integrado no PR #55.
 - OBS-05 e parte de OBS-08 dependem dos fluxos reais de validação/eventos. Até lá, não se afirma que NFR-6 foi demonstrado entre serviços.
-- OBS-06 depende dos clientes reais de BD e RabbitMQ dos PRs de domínio integrados em `main`; sem eles, o teste de readiness só cobre a rota.
-- OBS-03 inclui nesta fase testes HTTP para AC-01/02/05/06. Os testes de logs, correlação entre serviços e falha de dependências serão acrescentados quando existirem os respetivos pontos de integração reais.
+- OBS-06 tem endpoints, métricas e check de PostgreSQL do Core implementados em PR. Os checks de BD/RabbitMQ dos serviços sem clientes reais em `main` dependem dos PRs de domínio; a conclusão integral de AC-06 e AC-12 depende de integração e smoke no CI/proxy.
+- OBS-03 inclui nesta fase testes HTTP para AC-01/02/05/06. OBS-04 acrescenta testes de logs e de adoção de trace interno autenticado. A correlação entre serviços e a falha de dependências serão testadas com os respetivos fluxos reais.
 - OBS-07 e a falha no dashboard dependem da stack de produção do PR #19 e de capacidade da VM. O PR #48 prepara blue-green simultâneo; a monitorização suporta também a cor inativa parada. A aprovação deste `tasks.md` não autoriza por si só ativar produção.

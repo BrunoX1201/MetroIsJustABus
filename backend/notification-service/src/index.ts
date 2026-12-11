@@ -1,3 +1,5 @@
+import { createLogger } from '@metro/shared/observability';
+const logger = createLogger('notification-service');
 import { configureAuth } from '@metro/shared/auth';
 import { configureProblem } from '@metro/shared/problem';
 import { ConfigError, loadConfig, type Config } from './config.js';
@@ -10,7 +12,7 @@ try {
   config = loadConfig();
 } catch (error) {
   if (!(error instanceof ConfigError)) throw error;
-  console.error(`notification-service: invalid configuration. ${error.message}`);
+  logger.error('Invalid configuration', { code: error.name });
   process.exit(1);
 }
 
@@ -21,7 +23,7 @@ configureProblem({ publicPathPrefix: '/api/notifications' });
 // The pool connects lazily: the HTTP server starts even when the database is down (AC-24).
 const pool = createPool({ connectionString: config.databaseUrl });
 const server = createApp({ pool }).listen(config.port, config.host, () => {
-  console.log(`notification-service listening on http://${config.host}:${config.port}`);
+  logger.info('Notification service listening');
 });
 
 // The consumer reconnects in the background, so a broker outage never stops the HTTP API (NFR-1).

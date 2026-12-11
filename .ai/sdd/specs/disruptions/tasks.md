@@ -44,7 +44,7 @@ DIS-01 (humano) ─┬─► DIS-02 ─► DIS-05 [migrações da rede] ─► D
                  └─► DIS-08 [ADR-0006] ────────────────────────────────────────────┼──────────────────────┤
 DIS-03 (humano, com o David) ──────────────────────────────────────────────────────┴──────────────────────┴─► DIS-09 [ADR-0009, accounts-access]
 DIS-09 ─┬─► DIS-10 [ADR-0009] ─┬─► DIS-13
-        │                      └─► DIS-18 (Could)
+        │                      └─► DIS-18 (Could, não se faz)
         └─► DIS-11 [ADR-0006] ─┬─► DIS-12 [endpoint da viagem, ADR-0006] ─► DIS-15 ─┐
                                ├─► DIS-14 [login] ──────────────────────────────────┴─► DIS-16
                                └─► DIS-19 (Should) [OQ-5, listas do David]
@@ -74,7 +74,7 @@ A TASK-DIS-08 (função pura) e a TASK-DIS-04 (biblioteca de eventos) não depen
 | TASK-DIS-15 | **Web: alteração na página da viagem** (David, R-19; o Miguel revê): estado, horas previstas, paragens não servidas. | REQ-DIS-15; AC-26 | `frontend/src` (página de `network-consultation`) | DIS-12; página da viagem do David | AC-26 verificado (TASK-DIS-16). |
 | TASK-DIS-16 | **Teste de sistema** em `scripts/e2e/disruptions.mjs` (AC-25, AC-26) no ambiente de dev; o AC-26 é validado em conjunto com o David (R-19); se o P-4 não existir a tempo, verificação manual com capturas registada em `validation.md`. | AC-25, AC-26 | `scripts/e2e/` | DIS-14, DIS-15; P-4 (plataforma) | O script passa em dev, ou a verificação manual está registada com data e SHA. |
 | TASK-DIS-17 | **Evidência (PL7):** `validation.md` com âmbito, rastreabilidade, comandos e resultados reais (inicial e final), uso de IA, decisões humanas e limitações. | Todos | `.ai/sdd/specs/disruptions/validation.md` | Contínua | Todos os "Pass" correspondem a comandos executados. |
-| TASK-DIS-18 | *(Could)* **Job de expiração:** publicar `disruption.ended` quando `endsAt` passa (FD-06). | FD-06 | `modules/disruptions` | DIS-10 | Só se sobrar tempo; precisa de decisão sobre o `affected` desse evento. |
+| TASK-DIS-18 | *(Could)* **Job de expiração:** publicar `disruption.ended` quando `endsAt` passa (FD-06). | FD-06 | `modules/disruptions` | DIS-10 | **Não se faz (decisão do Miguel, 2026-12-11):** mantém-se a FD-06, o REQ-DIS-09 e o AC-18 (a expiração não gera evento). Fazê-la obrigava a mudar esses três e o contrato do evento (o `disruption.ended` exige `endedAt` e versão nova; uma expirada continua alterável), mais um job com migração, sem ganho para o alvo mínimo. |
 | TASK-DIS-19 | *(Should)* **Listas com a vista efetiva** (com o David): as listas de viagens de uma linha e de uma paragem numa data chamam `effectiveFor()` (R-03). | REQ-DIS-16; AC-35 | `modules/network` (David) | DIS-11; representação HTTP acordada com o David (OQ-5); *endpoints* das listas de `network-consultation` | AC-35 passa. O David aceitou a OQ-5 (PR #41); representação HTTP assumida a 11/12, a rever por David. |
 
 ## Tarefas bloqueadas ou condicionadas
