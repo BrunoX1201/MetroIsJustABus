@@ -30,6 +30,7 @@ export function DisruptionsView() {
   const catalogue = useCatalogue();
   const network = catalogue.kind === 'ready' ? catalogue.data : null;
   const [schedules, setSchedules] = useState<Array<{ id: string; label: string }>>([]);
+  const [schedulesFailed, setSchedulesFailed] = useState(false);
   const serviceDate = form.startsAt ? form.startsAt.slice(0, 10) : lisbonDate(new Date());
   const shownLines = network ? (form.lineIds.length ? network.lines.filter((line) => form.lineIds.includes(line.id)) : network.lines) : [];
   const lineKey = shownLines.map((line) => line.id).join();
@@ -38,13 +39,15 @@ export function DisruptionsView() {
     if (!network) return;
     let live = true;
     void Promise.all(lineKey.split(',').filter(Boolean).map((id) => load<DatedPlan[]>(`/api/v1/lines/${id}/trips?date=${serviceDate}`))).then((results) => {
-      if (live) setSchedules(scheduleOptions(results.flatMap((result) => (result.kind === 'ready' ? result.data : [])), new Map(network.lines.map((line) => [line.id, line.code]))));
+      if (!live) return;
+      setSchedulesFailed(results.some((result) => result.kind === 'error'));
+      setSchedules(scheduleOptions(results.flatMap((result) => (result.kind === 'ready' ? result.data : [])), new Map(network.lines.map((line) => [line.id, line.code]))));
     });
     return () => { live = false; };
   }, [network, lineKey, serviceDate]);
   const stopOptions = network?.stops.map((stop) => ({ id: stop.id, label: `${stop.name} (${stop.code})` })) ?? [];
-  const lineOptions = network?.lines.map((line) => ({ id: line.id, label: `${line.code} · ${line.name}` })) ?? [];
-  // Not-served stops must belong to a target line (AC-06 e): offer only those stops.
+  const lineOptions = network?.lines.map((line) => ({ id: line.id, label: line.name === line.code ? line.code : `${line.code} · ${line.name}` })) ?? [];
+  // Not-served stops must belong to a target line (AC-06 d): offer only those stops.
   const routeStops = new Set(shownLines.flatMap((line) => line.patterns.flatMap((pattern) => pattern.stopIds)));
   const routeStopOptions = stopOptions.filter((stop) => routeStops.has(stop.id));
   const nameOf = new Map([...lineOptions, ...stopOptions, ...schedules].map((option) => [option.id, option.label]));
@@ -74,6 +77,11 @@ export function DisruptionsView() {
 
   function register(event: FormEvent) {
     event.preventDefault();
+    // A choice hidden by a later change of lines or date is neither sent nor dropped in silence:
+    // dropping a schedule would widen a trip cancellation to the whole line (PR #127 review).
+    const hidden = (form.type !== 'closure' && form.tripIds.some((id) => !schedules.some((option) => option.id === id)))
+      || (form.type === 'diversion' && form.notServedStopIds.some((id) => !routeStops.has(id)));
+    if (hidden) return setMessage('Há horários ou paragens escolhidos que já não estão na lista (mudaste as linhas ou a data). Escolhe-os de novo.');
     const body: Record<string, unknown> = { type: form.type, startsAt: form.startsAt ? toInstant(form.startsAt) : undefined };
     if (form.endsAt) body.endsAt = toInstant(form.endsAt);
     if (form.type === 'closure') body.stopIds = form.stopIds;
@@ -113,6 +121,7 @@ export function DisruptionsView() {
         : <>{pick('lineIds', 'Linhas', lineOptions)}{pick('tripIds', `Horários (partidas a ${serviceDate})`, schedules)}</>}
       {form.type === 'delay' && <label>Atraso (minutos) <input type="number" min={1} max={600} {...field('delayMinutes')} required /></label>}
       {form.type === 'diversion' && pick('notServedStopIds', 'Paragens não servidas', routeStopOptions, true)}
+      {schedulesFailed && <p role="alert">Não foi possível carregar todos os horários. Muda a data ou as linhas para tentar de novo.</p>}
       {catalogue.kind === 'error' && <p role="alert">{catalogue.message}</p>}
       <label>Início <input type="datetime-local" {...field('startsAt')} required /></label>
       <label>Fim previsto (opcional) <input type="datetime-local" {...field('endsAt')} /></label>
