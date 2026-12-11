@@ -1,4 +1,5 @@
 import { apiFetch } from '../auth/apiFetch.ts';
+import { lisbonTime, type DatedPlan } from '../network/networkApi.ts';
 
 // Shapes from backend/contracts/openapi/core-api.yaml (Disruption, DisruptionPage, Problem).
 export type DisruptionType = 'delay' | 'cancellation' | 'diversion' | 'closure';
@@ -76,4 +77,12 @@ export async function listDisruptions(): Promise<Disruption[]> {
 /** The list is stale after a success or a version conflict (409): reload it either way. */
 export function shouldReload(outcome: Outcome): boolean {
   return outcome.kind === 'done' || (outcome.kind === 'rejected' && outcome.status === 409);
+}
+
+/** Recurring schedules (the contract's `tripIds`, FD-02) as select options, one per schedule, by departure. */
+export function scheduleOptions(plans: DatedPlan[], lineCodes: Map<string, string>): Array<{ id: string; label: string }> {
+  const seen = new Set<string>();
+  return [...plans].sort((a, b) => a.departureAt.localeCompare(b.departureAt))
+    .filter((plan) => !seen.has(plan.scheduleId) && seen.add(plan.scheduleId))
+    .map((plan) => ({ id: plan.scheduleId, label: `${lineCodes.get(plan.lineId) ?? 'Linha'} · ${lisbonTime(plan.departureAt)} → ${plan.finalDestination}` }));
 }
