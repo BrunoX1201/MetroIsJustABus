@@ -15,7 +15,9 @@ const examples = fileURLToPath(new URL('../../../contracts/events/examples/', im
 
 test('should accept the valid contract examples and reject the extra-field one with the strict schema', () => {
   const files = readdirSync(examples).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 5);
+  // At least one valid example and the extra-field one; more examples may be added to the contract.
+  assert.ok(files.some((f) => !f.includes('extra-field')), 'no valid example');
+  assert.ok(files.some((f) => f.includes('extra-field')), 'no extra-field example');
   for (const file of files) {
     const event = JSON.parse(readFileSync(`${examples}${file}`, 'utf8'));
     if (file.includes('extra-field')) assert.throws(() => assertValidEvent(event), /does not match/, file);

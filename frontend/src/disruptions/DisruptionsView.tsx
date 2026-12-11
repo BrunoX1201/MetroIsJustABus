@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider.tsx';
-import { intentFor, listDisruptions, send, type Disruption, type DisruptionType, type Intent, type Operation, type Outcome } from './disruptionsApi.ts';
+import { intentFor, listDisruptions, send, shouldReload, type Disruption, type DisruptionType, type Intent, type Operation, type Outcome } from './disruptionsApi.ts';
 
 // Staff page "Perturbações" (REQ-DIS-14): list, register, change and end through the API.
 const typeLabel: Record<DisruptionType, string> = { delay: 'Atraso', cancellation: 'Cancelamento', diversion: 'Desvio', closure: 'Encerramento de paragem' };
@@ -45,7 +45,8 @@ export function DisruptionsView() {
     setBusy(false);
     setMessage(outcomeMessage(outcome));
     if (outcome.kind !== 'retry') setPending(null);
-    if (outcome.kind === 'done') { setEditing(null); await load(); }
+    if (outcome.kind === 'done') setEditing(null);
+    if (shouldReload(outcome)) await load();
   }
 
   function register(event: FormEvent) {

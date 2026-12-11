@@ -72,3 +72,8 @@ export async function listDisruptions(): Promise<Disruption[]> {
   } while (cursor);
   return items;
 }
+
+/** The list is stale after a success or a version conflict (409): reload it either way. */
+export function shouldReload(outcome: Outcome): boolean {
+  return outcome.kind === 'done' || (outcome.kind === 'rejected' && outcome.status === 409);
+}

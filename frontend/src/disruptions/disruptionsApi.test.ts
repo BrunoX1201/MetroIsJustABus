@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { saveSession } from '../auth/apiFetch.ts';
 import { installSessionStorage, json, stubFetch } from '../testSupport.ts';
-import { intentFor, listDisruptions, send } from './disruptionsApi.ts';
+import { intentFor, listDisruptions, send, shouldReload } from './disruptionsApi.ts';
 
 const ID = '01938a52-7c00-7000-8000-0000000000d1';
 const L1 = '01938a52-7c00-7000-8000-0000000000a1';
@@ -61,4 +61,11 @@ test('should list every page of disruptions with the token', async () => {
   const items = await listDisruptions();
   assert.equal(items.length, 2);
   assert.deepEqual(calls.map((c) => c.url), ['/api/v1/disruptions?limit=100', '/api/v1/disruptions?limit=100&cursor=c2']);
+});
+
+test('should reload the list after a success or a version conflict, not after other refusals or a retry (REQ-DIS-14)', () => {
+  assert.equal(shouldReload({ kind: 'done', disruption: created as never, replayed: false }), true);
+  assert.equal(shouldReload({ kind: 'rejected', status: 409, problem: null }), true);
+  assert.equal(shouldReload({ kind: 'rejected', status: 422, problem: null }), false);
+  assert.equal(shouldReload({ kind: 'retry' }), false);
 });
