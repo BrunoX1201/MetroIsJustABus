@@ -145,13 +145,13 @@ Alvo mínimo: a parte de consulta do teste "Consulta da operação" da 9.1, ou s
 
 ### `staff-management` — David · FR-5, FR-9 (gestão), FR-22 (consulta), FR-23 · Should
 
-**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/staff-management/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. David continua dono da funcionalidade. Miguel é o revisor proposto da PL6 consolidada. A implementação aguarda revisão humana e contratos.
+**Preparação de tarefas (10/12):** Gonçalo criou o rascunho PL6 em `.ai/sdd/specs/staff-management/`, incluindo `tasks.md`, para adiantar trabalho ainda não iniciado. David continua dono da funcionalidade. Bruno indicou Miguel como revisor formal da PL6 consolidada. A implementação aguarda revisão humana e contratos.
 
 Alvo mínimo: o pessoal altera uma viagem; a versão anterior continua consultável; um passageiro recebe `403`.
 
 | Ponto de partida | Pronto quando |
 |---|---|
-| FR-5 (cobertura parcial, Should): criar uma série e publicar revisões de horas sobre linhas, paragens, sentido e percurso existentes, preservando o histórico. Página de pessoal simples. Gestão administrativa de linhas e paragens fica fora deste mínimo. | Teste: editar uma viagem cria versão nova e a anterior continua consultável. |
+| FR-5 (cobertura parcial, Should): criar uma série e publicar revisões de horas sobre linhas, paragens, sentido e percurso existentes, preservando o histórico. Página de pessoal simples. Gestão administrativa de linhas e paragens fica fora deste mínimo. | Teste: editar uma série recorrente e publicar cria uma nova versão do horário e preserva as versões e passagens anteriores. |
 | FR-22: consulta do `audit_log` (`GET /v1/audit?entity=&entityId=`), só `staff`. | Teste: passageiro `403`; cada operação de pessoal aparece com autor e instante. |
 | FR-9 (gestão, Could): pessoal cria tipo, altera preço (nova versão), retira de venda; bilhetes emitidos não mudam (NFR-7). | Teste: AC-11 de `ticket-purchase` continua a passar depois de uma alteração feita pela API. |
 | FR-23 (extra, Could): vista de histórico de uma linha/viagem (versões + perturbações terminadas). | Teste: reconstruir o estado de uma viagem num instante passado. |

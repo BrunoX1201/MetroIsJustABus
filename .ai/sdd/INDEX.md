@@ -41,7 +41,7 @@ Valores: `—` por fazer · `rascunho` · `revisto` (findings decididos em `revi
 | `ticket-validation` | revisto | revisto | revisto | aprovado (`TASK-VAL-01` confirmada pelo Bruno a 10/12: `FD-01..09`, `DD-01..09`, `OQ-1`; código aguarda `ADR-0007` e `ADR-0009`) | — |
 | `notifications` | revisto | revisto | revisto | findings R-01..R-12 e FD decididos (9/12); FD-04 e FD-06 decididas pela equipa e FD/DD confirmadas pelo revisor (10/12) | — |
 | `occupancy-usage` | rascunho preparado por Gonçalo (10/12); decisões do João pendentes | preliminar | preliminar | pré-revisão; revisão independente pendente | — |
-| `staff-management` | consolidado (FR-5 parcial) | proposta PL6 | proposta PL6 | rascunho inicial de Gonçalo; Miguel proposto para revisão independente; FD/DD por rever | PL7 pendente |
+| `staff-management` | consolidado (FR-5 parcial) | proposta PL6 | proposta PL6 | rascunho inicial de Gonçalo; Miguel indicado para revisão independente; FD/DD por rever | PL7 pendente |
 | `observability` | revisto (PR #53) | revisto (PR #53) | ordem revista (PR #53) | revisão humana de Miguel (PR #53); R-07 a R-10 alinhados | implementação por iniciar |
 
 ## Trabalho anterior
