@@ -112,10 +112,11 @@ assert.equal(isStatus(replay, 200, 'idempotent replay').validationId, accepted.v
 const secondTicket = await buy(passenger, single.id);
 const secondBody = validationBody(secondTicket, tripId);
 const secondKey = key();
-let stopped = false;
+// Mark the stop as attempted before invoking Compose: the command may partially stop Core then fail.
+let stopAttempted = false;
 try {
+  stopAttempted = true;
   compose('stop', 'core-api');
-  stopped = true;
   const start = performance.now();
   const unavailable = await validate(staff, secondBody, secondKey);
   const elapsed = performance.now() - start;
@@ -124,7 +125,7 @@ try {
   assert.ok(Number(unavailable.headers.get('Retry-After')) >= 1, '503 must include Retry-After');
   console.log('ok outage response time ' + elapsed.toFixed(1) + 'ms');
 } finally {
-  if (stopped) compose('start', 'core-api');
+  if (stopAttempted) compose('start', 'core-api');
 }
 await until('core health after restart', async () => (await call('/api/health')).status === 200);
 // The first request after recovery succeeds, with the original operation key (zero accepted during outage).
