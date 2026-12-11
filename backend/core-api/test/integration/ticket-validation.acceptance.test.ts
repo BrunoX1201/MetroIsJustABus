@@ -1,12 +1,8 @@
 /**
- * Acceptance tests of `ticket-validation` on `core-api` (TASK-VAL-04):
+ * Acceptance tests of `ticket-validation` on `core-api` (TASK-VAL-04 / TASK-VAL-05):
  * one test per AC of `.ai/sdd/specs/ticket-validation/requirements.md` §7 covering the
  * authoritative Core transaction (`POST /v1/internal/validations`) against real PostgreSQL
  * (`metro_core`).
- *
- * Red-phase gate: set `VAL_RED=1` to run pending assertions as failing tests (exit 1);
- * without `VAL_RED=1`, pending tests still execute and log their AssertionErrors as `todo`
- * until TASK-VAL-05/06 removes each mark without changing assertions.
  */
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
@@ -29,32 +25,6 @@ import {
   VALIDATOR,
   type CoreValidationHarness,
 } from '../support/validations.js';
-
-const red = process.env.VAL_RED === '1';
-
-const pendingUntil: Record<string, string | undefined> = {
-  'AC-01': 'TASK-VAL-05',
-  'AC-02': 'TASK-VAL-05',
-  'AC-03': 'TASK-VAL-05',
-  'AC-04': 'TASK-VAL-05',
-  'AC-05': 'TASK-VAL-05',
-  'AC-06': 'TASK-VAL-05',
-  'AC-07': 'TASK-VAL-05',
-  'AC-08a': 'TASK-VAL-05/06',
-  'AC-08b': 'TASK-VAL-05/06',
-  'AC-09': 'TASK-VAL-05/06',
-  'AC-12': 'TASK-VAL-05',
-  'AC-13': 'TASK-VAL-05',
-  'AC-14': 'TASK-VAL-05',
-  'AC-15': 'TASK-VAL-05',
-  'AC-17': 'TASK-VAL-05',
-  'AC-20': 'TASK-VAL-05',
-};
-
-function options(ac: string) {
-  const task = pendingUntil[ac];
-  return { skip, todo: !red && task ? `pending ${task}` : false };
-}
 
 let h: CoreValidationHarness;
 
@@ -87,7 +57,7 @@ function internalBody(overrides: {
   };
 }
 
-test('should accept an issued single ticket, exhaust it, record audit and increment trip occupancy when core validates K1 (AC-01)', options('AC-01'), async () => {
+test('should accept an issued single ticket, exhaust it, record audit and increment trip occupancy when core validates K1 (AC-01)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
 
   const response = await h.callInternal({
@@ -138,7 +108,7 @@ test('should accept an issued single ticket, exhaust it, record audit and increm
   assert.equal(await h.getOccupancy(TRIP_1), 1);
 });
 
-test('should activate an issued day pass on TRIP_1 and accept a second validation on TRIP_2 two hours later when core validates K2 and K3 (AC-02)', options('AC-02'), async () => {
+test('should activate an issued day pass on TRIP_1 and accept a second validation on TRIP_2 two hours later when core validates K2 and K3 (AC-02)', { skip }, async () => {
   const dailyId = await h.insertTicket({ kind: 'duration', status: 'issued' });
   const expectedExpiresAt = '2026-07-11T08:00:00.000Z';
 
@@ -182,7 +152,7 @@ test('should activate an issued day pass on TRIP_1 and accept a second validatio
   assert.equal(await h.getOccupancy(TRIP_2), 1);
 });
 
-test('should reject with already-validated-on-trip and leave ticket and occupancy unchanged when an already accepted day pass is validated again on TRIP_1 (AC-03)', options('AC-03'), async () => {
+test('should reject with already-validated-on-trip and leave ticket and occupancy unchanged when an already accepted day pass is validated again on TRIP_1 (AC-03)', { skip }, async () => {
   const dailyId = await h.insertTicket({ kind: 'duration', status: 'issued' });
 
   const first = await h.callInternal({
@@ -221,7 +191,7 @@ test('should reject with already-validated-on-trip and leave ticket and occupanc
   assert.equal(audits[0]!.entity_id, second.body.validationId);
 });
 
-test('should reject exhausted, expired at boundary and missing tickets with 200 and persist all three rejections when core validates on TRIP_2 (AC-04)', options('AC-04'), async () => {
+test('should reject exhausted, expired at boundary and missing tickets with 200 and persist all three rejections when core validates on TRIP_2 (AC-04)', { skip }, async () => {
   const t1 = new Date('2026-07-11T08:00:00.000Z');
   const exhaustedId = await h.insertTicket({
     kind: 'journeys',
@@ -289,7 +259,7 @@ test('should reject exhausted, expired at boundary and missing tickets with 200 
   }
 });
 
-test('should decide expiration solely from the core UTC clock and ignore clientTime when clientTime disagrees with expires_at (AC-05)', options('AC-05'), async () => {
+test('should decide expiration solely from the core UTC clock and ignore clientTime when clientTime disagrees with expires_at (AC-05)', { skip }, async () => {
   const dailyId = await h.insertTicket({
     kind: 'duration',
     status: 'active',
@@ -343,7 +313,7 @@ test('should decide expiration solely from the core UTC clock and ignore clientT
   assert.equal(await h.getOccupancy(TRIP_2), 1);
 });
 
-test('should replay the original validation snapshot with Idempotency-Replayed without duplicating effects when repeating canonical K1, later-mutated K2 or a rejected key (AC-06)', options('AC-06'), async () => {
+test('should replay the original validation snapshot with Idempotency-Replayed without duplicating effects when repeating canonical K1, later-mutated K2 or a rejected key (AC-06)', { skip }, async () => {
   // (a) Repeat K1 with canonically equivalent payload (uppercase UUIDs, .000Z clientTime).
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
   const originalK1 = await h.callInternal({
@@ -421,7 +391,7 @@ test('should replay the original validation snapshot with Idempotency-Replayed w
   assert.equal((await h.getAuditRows(originalRej.body.validationId)).length, 1);
 });
 
-test('should return 409 idempotency-key-reused without side effects when STAFF_1 alters the payload or STAFF_2 reuses K1 (AC-07)', options('AC-07'), async () => {
+test('should return 409 idempotency-key-reused without side effects when STAFF_1 alters the payload or STAFF_2 reuses K1 (AC-07)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
   const otherTicketId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
 
@@ -453,7 +423,7 @@ test('should return 409 idempotency-key-reused without side effects when STAFF_1
   assert.equal(await h.getOccupancy(TRIP_2), 0);
 });
 
-test('should accept exactly one request and reject the other as ticket-exhausted when two concurrent requests validate T_single on different trips (AC-08a)', options('AC-08a'), async () => {
+test('should accept exactly one request and reject the other as ticket-exhausted when two concurrent requests validate T_single on different trips (AC-08a)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
 
   const [first, second] = await Promise.all([
@@ -478,7 +448,7 @@ test('should accept exactly one request and reject the other as ticket-exhausted
   assert.equal((await h.getOccupancy(TRIP_1)) + (await h.getOccupancy(TRIP_2)), 1);
 });
 
-test('should accept exactly one request and reject the other as already-validated-on-trip when two concurrent requests validate T_daily on the same trip (AC-08b)', options('AC-08b'), async () => {
+test('should accept exactly one request and reject the other as already-validated-on-trip when two concurrent requests validate T_daily on the same trip (AC-08b)', { skip }, async () => {
   const dailyId = await h.insertTicket({ kind: 'duration', status: 'issued' });
 
   const [first, second] = await Promise.all([
@@ -504,7 +474,7 @@ test('should accept exactly one request and reject the other as already-validate
   assert.equal(await h.getOccupancy(TRIP_1), 1);
 });
 
-test('should return the same validationId with a single consumption and occupancy increment when two concurrent requests share K9 (AC-09)', options('AC-09'), async () => {
+test('should return the same validationId with a single consumption and occupancy increment when two concurrent requests share K9 (AC-09)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
   const body = internalBody({ ticketId: singleId, tripId: TRIP_1 });
 
@@ -525,7 +495,7 @@ test('should return the same validationId with a single consumption and occupanc
   assert.equal(await h.getOccupancy(TRIP_1), 1);
 });
 
-test('should return 404 trip-not-found without modifying the ticket or recording a validation when tripId does not exist (AC-12)', options('AC-12'), async () => {
+test('should return 404 trip-not-found without modifying the ticket or recording a validation when tripId does not exist (AC-12)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
 
   const response = await h.callInternal({
@@ -541,7 +511,7 @@ test('should return 404 trip-not-found without modifying the ticket or recording
   assert.equal((await h.getAuditRows()).length, 0);
 });
 
-test('should accept validation and increment occupancy from 100 to 101 when trip occupancy is already high (AC-13)', options('AC-13'), async () => {
+test('should accept validation and increment occupancy from 100 to 101 when trip occupancy is already high (AC-13)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
   await h.db.pool.query(
     'INSERT INTO trip_occupancy (id, trip_id, accepted_validations) VALUES ($1, $2, 100)',
@@ -558,7 +528,7 @@ test('should accept validation and increment occupancy from 100 to 101 when trip
   assert.equal(await h.getOccupancy(TRIP_1), 101);
 });
 
-test('should return 401 unauthenticated and roll back all changes when staffAccountId does not exist in accounts (AC-14)', options('AC-14'), async () => {
+test('should return 401 unauthenticated and roll back all changes when staffAccountId does not exist in accounts (AC-14)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
 
   const response = await h.callInternal({
@@ -576,7 +546,7 @@ test('should return 401 unauthenticated and roll back all changes when staffAcco
   assert.equal(await h.getOccupancy(TRIP_1), 0);
 });
 
-test('should return 401 unauthenticated without adopting supplied X-Trace-Id or modifying data when internal route is called without valid SERVICE_TOKEN (AC-15)', options('AC-15'), async () => {
+test('should return 401 unauthenticated without adopting supplied X-Trace-Id or modifying data when internal route is called without valid SERVICE_TOKEN (AC-15)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
   const suppliedTrace = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   const body = internalBody({ ticketId: singleId, tripId: TRIP_1 });
@@ -608,7 +578,7 @@ test('should return 401 unauthenticated without adopting supplied X-Trace-Id or 
   assert.equal(await h.getOccupancy(TRIP_1), 0);
 });
 
-test('should return generic 500 Problem Details and roll back ticket, validation, occupancy and audit_log when a database failure occurs mid-transaction (AC-17)', options('AC-17'), async () => {
+test('should return generic 500 Problem Details and roll back ticket, validation, occupancy and audit_log when a database failure occurs mid-transaction (AC-17)', { skip }, async () => {
   const singleId = await h.insertTicket({ kind: 'journeys', status: 'issued' });
 
   // Simulate a PostgreSQL failure inside the transaction after consumeForValidation and ticket_validations insert.
@@ -645,7 +615,7 @@ test('should return generic 500 Problem Details and roll back ticket, validation
   }
 });
 
-test('should enforce FD-03 precedence for missing trip over missing ticket and anti-passback over expired pass when multiple conditions coexist (AC-20)', options('AC-20'), async () => {
+test('should enforce FD-03 precedence for missing trip over missing ticket and anti-passback over expired pass when multiple conditions coexist (AC-20)', { skip }, async () => {
   // (a) Missing trip + missing ticket -> 404 trip-not-found (step 2 precedes step 4).
   const missingTripResp = await h.callInternal({
     key: keyFor(18),

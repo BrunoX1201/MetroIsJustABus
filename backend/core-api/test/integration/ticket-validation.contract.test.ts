@@ -23,7 +23,6 @@ import {
   VALIDATOR,
 } from '../support/validations.js';
 
-const red = process.env.VAL_RED === '1';
 const validators = createCoreContractValidators();
 
 test('should validate valid contract examples and reject invalid payloads using Ajv2020 with manual uuid and date-time formats (AC-18)', () => {
@@ -146,7 +145,7 @@ test('should validate valid contract examples and reject invalid payloads using 
 
 test(
   'should produce internal validation responses and headers matching the published JSON schemas for 200, 400, 401, 404, 409, 500 and 503 (AC-18)',
-  { skip, todo: red ? false : 'pending TASK-VAL-05/09' },
+  { skip },
   async () => {
     const h = await startCoreValidationHarness('val04corec');
     try {

@@ -1,8 +1,16 @@
 import type { Pool } from 'pg';
+import { validate as validateUuid } from 'uuid';
+import type { Tx } from '../../infra/db.js';
 import { getCivilDayBounds } from './network-calendar.js';
 import { createNetworkMaterialization, type NetworkPlan } from './network-materialization.js';
-import { listLinePlanKeys, listStopPlanKeys } from './network-plans.repository.js';
+import { hasTripRow, listLinePlanKeys, listStopPlanKeys } from './network-plans.repository.js';
 import { networkReader } from './network.reader.js';
+
+/** Checks whether a concrete trip exists inside the caller's transaction without managing COMMIT/ROLLBACK. */
+export async function tripExists(tx: Tx, tripId: string): Promise<boolean> {
+  if (!validateUuid(tripId)) return false;
+  return hasTripRow(tx, tripId);
+}
 
 const effectiveView = { status: 'scheduled', delayMinutes: null, notServedStopIds: [], applied: [] } as const;
 
