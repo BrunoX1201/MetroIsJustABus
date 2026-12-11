@@ -12,7 +12,25 @@ Depois de integrar o workflow, testar a recuperação e confirmar o runner onlin
 
 ## Deploy e recuperação
 
-O job de produção descarrega a mesma tag `sha-<commit>` que passou em desenvolvimento, arranca a infraestrutura se necessário, guarda dumps das três bases em `/srv/metro/backups` (últimos 10 por base), corre as migrações do `core-api` e do `notification-service` uma vez cada (`dist/migrate.js`, ADR-0010; se falharem, a cor inativa não arranca e o proxy não muda), arranca a cor inativa e verifica os serviços antes de a ligar ao proxy. Depois de trocar o proxy na porta 80, verifica novamente e mantém a cor anterior ativa. O commit instalado fica em `/srv/metro/state/installed-commit`.
+O job de produção descarrega a mesma tag `sha-<commit>` que passou em desenvolvimento, arranca a infraestrutura se necessário e guarda os dumps das três bases em `/srv/metro/backups` (últimos 10 por base). Corre as migrações do Core e de notificações como passos dedicados (ADR-0010). Depois instala o catálogo Metrobus com a imagem alvo do Core e a sua `DATABASE_URL` de `metro_core`, antes de arrancar e verificar a cor alvo. Só após o handoff dos workers, quando aplicável, promove a cor alvo no proxy. O commit instalado fica em `/srv/metro/state/installed-commit`.
+
+### Instalação do catálogo Metrobus
+
+O comando do Core compilado é `node backend/core-api/dist/seed-network.js`. Em produção, o deploy chama-o uma vez na sequência que se segue às migrações:
+
+```bash
+app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps core-api node backend/core-api/dist/seed-network.js
+```
+
+Uma primeira instalação escreve o catálogo numa transação. Uma repetição compatível verifica o catálogo e conserva UUIDs, vigência e alterações legítimas sem escritas. Se o seed falhar, o deploy regista `failed-before-switch` e termina antes de arrancar a cor alvo, transferir os workers ou promover o proxy. A tag e o commit ativos mantêm-se. O rollback de imagem conserva as migrações e os dados confirmados, sem invocar o seed.
+
+Em desenvolvimento com Compose, o Core corre a migração, o seed e depois o serviço. Uma falha da migração ou do seed impede o arranque do Core alvo. Na recuperação da tag anterior, o script de desenvolvimento usa `CORE_NETWORK_SEED=off`, mantendo a migração e o arranque compatíveis mesmo com imagens anteriores ao comando. Os dados já confirmados permanecem na base. Para executar manualmente o seed contra a BD local, depois de aplicar as migrações e construir a imagem do Core:
+
+```bash
+docker compose --profile container run --rm --no-deps core-api node backend/core-api/dist/seed-network.js
+```
+
+Com `npm run dev`, aguardar a preparação da infraestrutura e as migrações locais. Depois de `npm run build`, usar a `DATABASE_URL` local de `metro_core` no ambiente do comando `node backend/core-api/dist/seed-network.js`, a partir da raiz do repositório. As suites com fixtures isoladas continuam a preparar os seus próprios dados.
 
 ## Workers de eventos (ADR-0014)
 
