@@ -2,9 +2,9 @@
 
 > **Rascunho de 2026-12-11** (sessão S-20261211-M06), para juntar ao relatório da equipa. A divisão das secções segue `Documentation/plans/2026-12-05-plano-equipa.md` ("Relatório final"). Não encontrei no repositório um ficheiro do relatório nem um formato combinado, por isso as secções ficam aqui, em Markdown, com a numeração do enunciado por fixar.
 >
-> Marcas usadas: **[David]** = parte que o David escreve ou completa; **[a rever: nome]** = decisão tomada sem essa pessoa (indisponível até 12/12), que ela deve confirmar.
+> Marcas usadas: **[David]** = parte que o David escreve ou completa; **[a rever: nome]** = decisão tomada sem essa pessoa (indisponível até 12/12), que ela deve confirmar; **[Gonçalo]**, **[Bruno]**, **[João]** = parte que essa pessoa preenche.
 >
-> Estado da implementação conferido a 11/12 às 07:20 UTC com `gh pr list --state all`, `git log origin/main` (`6b4350f`) e `gh run list` (sessão S-20261211-M08); ver §2.7.
+> Estado da implementação conferido a 11/12 às 11:30 UTC com `gh pr list`, `git log origin/main` (`7cbd7ec`) e `gh run list` (sessão S-20261211-M14); ver §2.7.
 
 ---
 
@@ -132,25 +132,24 @@ Os três primeiros foram redigidos por um agente a partir das decisões da M1 (D
 
 ### 2.7. Estado da implementação
 
-Conferido a 11/12 às 07:20 UTC: `origin/main` em `6b4350f` (merge do PR #72). Produção: o último *deploy* com sucesso é o de `846e59b` (10/12, 02:36 UTC); o job `deploy-production` do run 48709329981 (`6b4350f`) estava `pending` desde as 04:09 UTC à espera do *runner* `metro-prod`, e os runs de `ce2d32e`, `91724f0`, `cf9f974` e `d3c722f` foram cancelados por serem substituídos pelo seguinte. As imagens `sha-6b4350f` foram publicadas e verificadas, e passaram em `deploy-development` e `system-tests-development` no mesmo run.
+Conferido a 11/12 às 11:30 UTC com `git log origin/main`, `gh pr list` e `gh run list` (sessão S-20261211-M14). `origin/main` está em `7cbd7ec` (merge do PR #52). A produção corre `90cb19e` (PR #79), o último *deploy* de produção com sucesso (11/12, 09:23 UTC). O run 48760229142 (`75d2c39`, PR #73) está à espera de aprovação do ambiente `production` e prende o grupo de concorrência `production`. Por isso o `deploy-production` do run 48770314674 (`7cbd7ec`) está `pending`, embora tenha passado em `deploy-development` e em `system-tests-development`. **[Miguel: atualizar o SHA de produção depois da aprovação e antes de submeter.]**
 
-| Peça | Estado a 11/12 | Evidência |
+| Peça | Estado em `main` (`7cbd7ec`) | Evidência |
 |---|---|---|
-| `@metro/shared/events` (envelope, `publish`, `consume`) | Em `main`; ainda não em produção | PR #68 (`ce2d32e`) |
-| `notification-service` (subscrições, preferências, caixa, consumidor) | Em `main`; ainda não em produção; quando entrar, consumidor desligado (`WORKERS: "off"` em `deploy/prod/app.compose.yaml`, ADR-0014) | PR #69 (`91724f0`); `notifications/validation.md` |
-| Passo `migrate` do `notification-service` no `deploy-production.sh` | Em `main` (feito pelo Bruno no TASK-TP-13) | PR #70 (`b4a0ffe`) |
-| Contrato OpenAPI de NOT (TASK-NOT-02) | PR aberto, aprovado pelo Bruno (08:14 UTC) | PR #75 (`2e6501b`) |
-| Contrato OpenAPI de DIS (TASK-DIS-02) e vista efetiva (TASK-DIS-08) | Incluídos no PR #76 (sem PR próprio) | PR #76; branches `docs/disruptions-openapi`, `feat/disruptions-effective-view` |
-| Tabelas, registo, *outbox* e *relay* de DIS (TASK-DIS-05..07, 09..11) | PR aberto, aprovado pelo Bruno (08:14 UTC); R-21..R-24 aprovados por mim (R-21 e R-24(a) a rever pelo David) | PR #76 (`520cbde`) |
-| Testes AC-27..34, 36, 37 e TASK-DIS-12..19 | Por fazer (em curso noutra sessão a 11/12) | — |
-| Páginas web de notificações (TASK-NOT-12) | PR aberto, aprovado pelo Bruno; sem verificação no browser | PR #78 (depende do #75) |
+| `@metro/shared/events` (envelope, `publish`, `consume`) | Em `main` e em produção | PR #68 (`ce2d32e`) |
+| `notification-service` (subscrições, preferências, caixa, consumidor) | Em `main` e em produção; consumidor desligado (`WORKERS: "off"` em `deploy/prod/app.compose.yaml`, ADR-0014) | PR #69 (`91724f0`); `notifications/validation.md` |
+| Passo `migrate` do `notification-service` nos *deploys* | Em `main` (Bruno, TASK-TP-13) | PR #70 (`cf9f974`) |
+| Contrato OpenAPI de NOT (TASK-NOT-02) | Em `main` e em produção | PR #75 (`44a9259`) |
+| Contrato OpenAPI de DIS, tabelas, registo, *outbox*, *relay*, API HTTP e vista efetiva (TASK-DIS-02, 05..11) | Em `main` e em produção; *relay* desligado em produção (`WORKERS: "off"`) | PR #76 (`72792da`) |
+| Fecho de OQ-1, OQ-3 e TASK-DIS-03; salvaguarda de vigência (DD-14) | Em `main` e em produção; DD-14 a rever pelo David | PR #77 (`52eb532`) |
+| Páginas web de notificações (TASK-NOT-12) | Em `main` e em produção; sem verificação no browser | PR #78 (`d7fd2cf`) |
+| Testes AC-27..34, 36, 37 e TASK-DIS-12..19 | Fora de `main`: branch `feat/disruptions-tail`, sem PR a 11:30 UTC | — |
 | Teste de sistema de NFR-1 (TASK-NOT-13, `scripts/e2e/`) | Não existe | — |
-| Contentores de *worker* e passagem entre cores (ADR-0014) | Por integrar | PR #65 (aberto) |
-| Fecho de OQ-1, OQ-3 e TASK-DIS-03; salvaguarda de vigência (DD-14) | PR aberto, aprovado pelo Bruno; DD-14 a rever pelo David | PR #77 |
+| `/worker-health` e drenagem em SIGTERM (pré-requisitos do PR #65) | Não existem em `main` | — |
+| Contentores de *worker* e passagem entre cores (ADR-0014) | PR aberto, sem aprovação | PR #65 |
+| Módulo `network` do Core (`NetworkReader`, `GET /v1/lines`, `/v1/stops`) | Não existe em `main`; só a spec e o plano (PRs #73 e #74, documentação) | `.ai/sdd/specs/network-consultation/` |
 
-Estado dos PRs atualizado às 08:34 UTC (o resto da tabela é das 07:20).
-
-**Limite da demonstração:** o `core-api` arranca sem leitor de rede (`createApp({ pool })` usa sempre o `networkNotAvailable`), por isso qualquer registo de perturbação dá `422` em todos os ambientes em execução, incluindo dev e `npm run dev` (R-21 de DIS), e em produção o *relay* e o consumidor estão desligados (`WORKERS: "off"`) até ao PR #65. Sem `GET /v1/lines` e `/v1/stops` em `main`, a página de alertas também não consegue subscrever linhas. O fluxo perturbação → evento → notificação só se demonstra nos testes de aceitação (rede em memória, PostgreSQL e RabbitMQ reais), até o módulo de rede implementar o `NetworkReader`.
+**Limite da demonstração:** o `core-api` arranca sem leitor de rede (`createApp({ pool })` em `src/index.ts` usa sempre o `networkNotAvailable`). Por isso qualquer registo de perturbação dá `422` em todos os ambientes em execução: produção, dev e `npm run dev` (R-21 de DIS). Em produção, o *relay* e o consumidor também estão desligados (`WORKERS: "off"`) até ao PR #65. Sem `GET /v1/lines` e `/v1/stops`, a página de alertas não consegue subscrever linhas. O fluxo perturbação → evento → notificação só se demonstra nos testes de aceitação (rede em memória, PostgreSQL e RabbitMQ reais) até o módulo de rede implementar o `NetworkReader`. O vídeo mostra este fluxo pelos testes e diz-o explicitamente (guião das cenas 4 e 5 em `Documentation/plans/2026-12-11-guiao-video-miguel.md`). **[a rever: David]**, dono de `network-consultation`.
 
 ---
 
@@ -210,3 +209,23 @@ O padrão: os testes e a revisão própria apanham defeitos **dentro** do que o 
 ### 3.6. Sessões registadas em pormenor
 
 `Documentation/evidence/sessions/`: `2026-12-10-dis-not-autonomo.md` (S-20261210-30), `2026-12-10-rebase-notificacoes.md` (M01), `2026-12-10-decisoes-contratos.md` (M02), `2026-12-10-estado-revisoes.md` (M05) e `2026-12-11-disruptions-persistencia.md` (S-20261211-M03, esboço).
+
+---
+
+## 4. Contribuições da equipa
+
+> Rascunho de 11/12 (sessão S-20261211-M14). Os números foram tirados de `origin/main` (`7cbd7ec`) às 11:30 UTC. Commits: `git shortlog -sne --no-merges origin/main` (o Bruno aparece como "Bruno Sampaio" e como "SampYuno", com o mesmo email: estão somados). PRs com merge: `gh pr list --state merged`, por autor. Sessões e esforço: `Documentation/evidence/ai-sessions.csv`, coluna `member` ("David" e "David Gregório" somados) e soma da coluna `effort_min`. O esforço é o que cada pessoa registou; a IA não o estima. Cada pessoa confirma ou corrige a sua linha.
+
+| Membro | Funcionalidades (dono, `.ai/sdd/INDEX.md`) | Outras tarefas principais | Commits em `main` | PRs com merge | Sessões no CSV | `effort_min` registado |
+|---|---|---|---|---|---|---|
+| Bruno Sampaio | `accounts-access` (ACC), `ticket-purchase` (TP) | **[Bruno]** (ex.: ADR-0007/0009/0012/0013, migrações nos *deploys* TASK-TP-13, web de login e bilhetes, revisões) | 53 | 22 | 21 | 915 min |
+| David Gregório | `network-consultation` (NET), `staff-management` (STF) | **[David]** | 18 | 4 | 27 | **por preencher (27 linhas vazias)** |
+| Gonçalo Silva | `observability` (OBS) | **[Gonçalo]** (plataforma, pipeline e *deploy*: confirmar) | 36 | 15 | 28 | **por preencher (28 linhas vazias)** |
+| João Santos | `ticket-validation` (VAL), `occupancy-usage` (OCC) | **[João]** | 11 | 3 | 7 | 335 min |
+| Miguel Pereira | `disruptions` (DIS), `notifications` (NOT) | ADR-0003, 0005 e 0008; biblioteca de eventos (`@metro/shared/events`); `notification-service`; revisões dos PRs da equipa (pares David↔Miguel e Miguel↔Gonçalo); coordenação da entrega | 103 | 19 | 33 | 1085 min (1 linha vazia) |
+
+Cuidados de leitura:
+
+- Os commits contam o trabalho que entrou em `main`, não o esforço. Os PRs de documentação e de *specs* têm poucos commits e muito trabalho de análise.
+- Os PRs abertos a 11/12 (#32, #64, #65 e #67, todos do Gonçalo) não entram na contagem.
+- A soma de `effort_min` só compara quem preencheu a coluna. Sem os valores do David e do Gonçalo, não há total da equipa. **[David] [Gonçalo]**: preencher `effort_min` nas vossas linhas antes de submeter.
