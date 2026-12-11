@@ -94,6 +94,10 @@ Diretório de trabalho e pré-requisitos: raiz do repositório (`MetroIsJustABus
 - **`npm run lint`, `npm run typecheck` e `npm run build`:** todos **exit 0** nos 5 workspaces (`@metro/shared`, `@metro/frontend`, `@metro/core-api`, `@metro/validation-service`, `@metro/notification-service`).
 - **Comandos finais pendentes:** prova 20× de concorrência (`TASK-VAL-06`), implementação e testes do `validation-service` (`TASK-VAL-07`/`08`/`09`), verificação Nginx/demo (`TASK-VAL-10`/`12`) e página web (`TASK-VAL-11`).
 
+### TASK-VAL-07 — serviço público de validação
+
+Foi implementada a rota `POST /v1/validations` no `validation-service`, com autenticação `staff`, validação estrita do pedido, registo técnico idempotente em `metro_validation` e uma única chamada HTTP limitada por `CORE_TIMEOUT_MS` ao Core. Os testes de aceitação AC-01, AC-06, AC-07, AC-14, AC-16, AC-17, AC-21 e AC-22 foram ativados sem alterar asserções. Os cenários AC-10/11 de falha/recuperação e o contrato vivo AC-18 permanecem para VAL-08/09. A execução com PostgreSQL real e o CI do PR desta tarefa ainda estão pendentes nesta fase; o Docker local não estava disponível.
+
 ## Uso de IA e decisões humanas
 
 - **Ferramenta/modelo e instrução representativa:** Antigravity / Gemini 4 Neon (High). Instrução: ler specs de `ticket-validation`, `AGENTS.md`, `conventions.md` e testes existentes; propor os testes de `TASK-VAL-04` (um teste por AC, PostgreSQL real, `Ajv2020` com formatos `uuid`/`date-time` manuais) e parar para aprovação antes de escrever, executar a vermelho e criar `validation.md`.
