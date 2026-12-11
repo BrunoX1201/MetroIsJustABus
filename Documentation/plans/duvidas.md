@@ -1,4 +1,4 @@
-# Dúvidas por decidir
+# Dúvidas e decisões (DV-01 a DV-20)
 
 > **Estado a 7/12:** as 16 dúvidas estão decididas, a partir dos comentários do PR #15 (prazo: domingo 6/12, 23h; quem não respondeu conta como tendo aceitado a recomendação). A DV-08 e a DV-11 foram fechadas pelo Miguel. Na DV-11, o desempate cabia ao David, que não respondeu: ele confirma ao rever este PR. As specs citam a decisão pelo `DV-nn`.
 
@@ -243,7 +243,7 @@ Em ambas: sem registo de saídas (só sobe), e o contador sobe na mesma transaç
 
 As DV-17, DV-18 e DV-19 foram propostas pelo Bruno a 8/12, sem consulta prévia à equipa, para não atrasar os contratos do Dia 0 (`auth-token.md` e `tickets.md`); a DV-20 ficou para o João decidir. A equipa confirmou as quatro no PR #24 a 9/12.
 
-**Como responder:** igual às Partes A e B. Comentário na linha **Decisão** de cada dúvida no PR destas decisões, ou 👍 num comentário com que concordem. Prazo: **quarta 9/12 às 12h**. Quem não comentou concorda com a decisão provisória. Sem maioria, desempata quem está na coluna "Desempata" do resumo.
+**Como responder (histórico: o prazo já passou e as quatro estão decididas):** igual às Partes A e B. Comentário na linha **Decisão** de cada dúvida no PR destas decisões, ou 👍 num comentário com que concordem. Prazo: **quarta 9/12 às 12h**. Quem não comentou concorda com a decisão provisória. Sem maioria, desempata quem está na coluna "Desempata" do resumo.
 
 ### DV-17 — Token de serviço entre backends
 **Origem:** `backend/contracts/README.md` ("Por resolver" do `auth-token.md`).
