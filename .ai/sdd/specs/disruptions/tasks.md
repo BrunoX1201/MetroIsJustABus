@@ -88,6 +88,8 @@ A TASK-DIS-08 (função pura) e a TASK-DIS-04 (biblioteca de eventos) não depen
 - **TASK-DIS-07:** o ADR-0005 está aceite (PR #33); espera só pelas TASK-DIS-04 e 06.
 - **TASK-DIS-08 e TASK-DIS-11:** o ADR-0006 está aceite (PR #20; R-04); a TASK-DIS-08 pode começar.
 - **TASK-DIS-09 e TASK-DIS-10:** precisam de `audit.record` e `requireRole` (`accounts-access`) e do **ADR-0009** (Bruno, por escrever; R-04).
-- **TASK-DIS-12:** bloqueada pelo endpoint da viagem de `network-consultation` (David; ADR-0006 aceite). Está no alvo mínimo.
+- **TASK-DIS-12:** feita pelo #110 (NET-14/20; código do David, `effectiveFor()` do Miguel), em `main` `701236f`. Já não está bloqueada.
+- **TASK-DIS-15:** feita pelo #106 (página da viagem) + #110 (vista efetiva no detalhe).
+- **TASK-DIS-16:** AC-26 verificado à mão no browser (sessão `S-20261211-M26`, `validation.md`); AC-25 pela página e o *script* `scripts/e2e/disruptions.mjs` por fazer.
 - **TASK-DIS-14:** bloqueada pelo login web de `accounts-access`.
 - **TASK-DIS-19:** OQ-5 aceite pelo David; representação HTTP assumida a 11/12 (a mesma `effectiveView` por item, `expectedAt` só em `delayed`), a rever por David.
