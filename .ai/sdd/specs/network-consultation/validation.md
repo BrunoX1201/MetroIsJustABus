@@ -371,7 +371,38 @@ David autorizou a execução após a integração de `186cb18` (PR #84), em `tes
 
 O Core ainda não monta as rotas do catálogo. Dez casos falharam na asserção de status e dois na de tipo de media. As asserções posteriores de conteúdo, ordenação e códigos específicos ficam para o Green. A primeira tentativa no sandbox Windows terminou com exit 1 por falhas de ambiente no `initdb` e no arranque do `tsx`. A repetição com permissões de execução local produziu os resultados acima. A ativação e o URL de teste foram removidos em `finally`, e o cluster temporário foi encerrado e removido.
 
-**NET-08 concluída em Red.** AC-01 e AC-13 continuam por comprovar em Green. A NET-09 deve montar as rotas e remover a ativação temporária.
+**NET-08 concluída em Red.** Na sessão D15, AC-01 e AC-13 ficaram por comprovar em Green.
+
+## TASK-NET-09 — Catálogo Green
+
+David autorizou implementar as quatro rotas da matriz aprovada em D12, com prova Red em D15 (`594d295`, exit 1, 12 falhas funcionais). `createApp` monta `network-catalog.routes.ts`, que usa `createRouter`, `publicRoute` e `sendProblem` segundo ADR-0012. `network-catalog.service.ts` expõe as operações de consulta. `network-catalog.repository.ts` reutiliza o pool do Core e lê apenas `lines`, `stops` e `line_stops`. O detalhe agrupa por sentido e número de percurso e ordena apenas o array de paragens por `position`. Os esquemas `Line`, `LineDetail`, `LinePattern`, `Stop` e `Problem` orientam a implementação. As migrações, o seed, as fixtures e as asserções aprovadas foram preservados.
+
+| Caso de `network-catalog.test.ts` | Rastreabilidade | Resultado Green |
+|---|---|---|
+| Listagem pública de linhas | AC-01, REQ-NET-01/02 | Passou. `200`, U1/U2/U3. |
+| Detalhe público de U2 | AC-01, REQ-NET-01/02 | Passou. `200`, dois percursos completos na ordem de passagem. |
+| Listagem pública de paragens | AC-01, REQ-NET-01/02 | Passou. `200`, inclui Loja de Cidadão. |
+| Detalhe público de Loja de Cidadão | AC-01, REQ-NET-01/02 | Passou. `200`, dados iguais aos da listagem. |
+| Linha, UUID malformado | FD-05 | Passou. `400 invalid-id`. |
+| Linha, UUID v4 | FD-05 | Passou. `400 invalid-id`. |
+| Linha, bits v7 com variante RFC inválida | FD-05 | Passou. `400 invalid-id`. |
+| Paragem, UUID malformado | FD-05 | Passou. `400 invalid-id`. |
+| Paragem, UUID v4 | FD-05 | Passou. `400 invalid-id`. |
+| Paragem, bits v7 com variante RFC inválida | FD-05 | Passou. `400 invalid-id`. |
+| Linha ausente, UUID v7 | AC-13, REQ-NET-06 / FD-05 | Passou. `404 line-not-found`. |
+| Paragem ausente, UUID v7 | AC-13, REQ-NET-06 / FD-05 | Passou. `404 stop-not-found`. |
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-catalog.test.ts` com `NET_CATALOG_RED=1` | Exit 0, 12/12, antes da remoção da ativação temporária. |
+| Mesmo comando sem a variável de ativação, com `CI=true` e `TEST_DATABASE_URL` | Exit 0, 12/12, zero skips ou todos. |
+| Mesmo comando em modo local sem `CI` nem `TEST_DATABASE_URL` | Exit 0, 12 ignorados com motivo explícito e sem preparar a BD. |
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0, 26/26, zero skips ou todos. |
+| `npm.cmd test` | Exit 0. 327 casos: 291 sucessos, 35 ignorados por falta de RabbitMQ, 1 todo no Core, zero falhas ou cancelamentos. Os 12 casos de catálogo foram executados pelo comando normal do Core. |
+| Diagnóstico HTTP do Core compilado, `node --input-type=module` | Exit 0. Com erros de BD simulados, ligação recusada e dois tipos de timeout deram `503 service-unavailable` com `Retry-After: 5`. Um erro SQL inesperado deu `500 internal-error`. O diagnóstico verificou tipo de media, URI, `instance` e ausência dos detalhes internos. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build`, `git diff --check` | Exit 0 em cada comando na verificação final. O primeiro typecheck encontrou quatro parâmetros implícitos nas duas rotas de listagem. Foram anotados como `Request` e `Response`. |
+
+As provas com BD usaram PostgreSQL 17.2 em clusters temporários na interface loopback, com limpeza das variáveis e dos clusters no fim. O ensaio com `CI=true` reproduziu a seleção dos testes do catálogo, localmente. AC-01 e a componente de linhas/paragens do AC-13 ficaram comprovados pelos testes HTTP com a fixture reduzida. Os erros de viagens e horários pertencem às tarefas posteriores. A prova do catálogo operacional de cinco linhas no ambiente de entrega continua em NET-16.
 
 ## Uso de IA
 

@@ -7,8 +7,8 @@ import { configureAuth } from '@metro/shared/auth';
 import { configureProblem } from '@metro/shared/problem';
 import { createTestDatabase, type TestDatabase } from '../support/database.js';
 
-const enabled = process.env.NET_CATALOG_RED === '1';
-const options = { skip: enabled ? false : 'NET catalogue Red requires NET_CATALOG_RED=1 and NET-07' };
+const connectionString = process.env.TEST_DATABASE_URL;
+const skip = !connectionString && !process.env.CI ? 'Set TEST_DATABASE_URL to run PostgreSQL integration tests' : false;
 const fixedUuid = (suffix: number) => `01900000-0000-7000-8000-${String(suffix).padStart(12, '0')}`;
 const uuidV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const problemBase = 'https://metroisjustabus.example/problems/';
@@ -68,7 +68,7 @@ async function prepareCatalogue(database: TestDatabase) {
     WHERE table_schema = $1 AND table_type = 'BASE TABLE'
       AND table_name IN ('lines', 'stops', 'line_stops')
     ORDER BY table_name`, [schema]);
-  if (existing.length !== 3) throw new Error('NET-07 catalogue migrations are required before running NET catalogue Red');
+  if (existing.length !== 3) throw new Error('NET-07 catalogue migrations are required before running the catalogue tests');
 
   await pool.query(`
     INSERT INTO lines (id, source_code, name, line_type)
@@ -109,13 +109,12 @@ async function prepareCatalogue(database: TestDatabase) {
   assert.deepEqual(counts, [{
     lines: 3, stops: 22, patterns: 6, positions: 74,
     missing_line_present: false, missing_stop_present: false,
-  }], 'catalogue Red fixture precondition');
+  }], 'catalogue fixture precondition');
 }
 
 before(async () => {
-  if (!enabled) return;
-  const connectionString = process.env.TEST_DATABASE_URL;
-  if (!connectionString) throw new Error('NET catalogue Red requires TEST_DATABASE_URL for disposable PostgreSQL');
+  if (skip) return;
+  assert.ok(connectionString, 'TEST_DATABASE_URL is required in CI');
 
   db = await createTestDatabase(connectionString, 'network_catalog');
   await prepareCatalogue(db);
@@ -192,14 +191,14 @@ async function expectProblem(path: string, status: number, code: string) {
   assert.equal(problem.instance, `/api${path}`);
 }
 
-test('should list the three reference lines without authentication (AC-01)', options, async () => {
+test('should list the three reference lines without authentication (AC-01)', { skip }, async () => {
   const catalogue = asArray(await get('/v1/lines', 200, 'application/json')).map(readLine);
   for (const line of lines) {
     assert.deepEqual(catalogue.find(({ id }) => id === line.id), line);
   }
 });
 
-test('should return both complete U2 paths without authentication (AC-01)', options, async () => {
+test('should return both complete U2 paths without authentication (AC-01)', { skip }, async () => {
   const body = await get(`/v1/lines/${u2.id}`, 200, 'application/json');
   assert.deepEqual(readLine(body), u2);
   const patterns = asArray(asObject(body).patterns).map(readPattern);
@@ -215,12 +214,12 @@ test('should return both complete U2 paths without authentication (AC-01)', opti
   }
 });
 
-test('should include Loja de Cidadão in the public stops list (AC-01)', options, async () => {
+test('should include Loja de Cidadão in the public stops list (AC-01)', { skip }, async () => {
   const catalogue = asArray(await get('/v1/stops', 200, 'application/json')).map(readStop);
   assert.deepEqual(catalogue.find(({ id }) => id === loja.id), loja);
 });
 
-test('should return the same Loja de Cidadão data in the public detail and list (AC-01)', options, async () => {
+test('should return the same Loja de Cidadão data in the public detail and list (AC-01)', { skip }, async () => {
   const detail = readStop(await get(`/v1/stops/${loja.id}`, 200, 'application/json'));
   assert.deepEqual(detail, loja);
   const catalogue = asArray(await get('/v1/stops', 200, 'application/json')).map(readStop);
@@ -235,16 +234,16 @@ const invalidIds = [
 
 for (const resource of ['lines', 'stops']) {
   for (const [label, id] of invalidIds) {
-    test(`should reject ${label} in the ${resource} detail (NET-08)`, options, async () => {
+    test(`should reject ${label} in the ${resource} detail (NET-08)`, { skip }, async () => {
       await expectProblem(`/v1/${resource}/${id}`, 400, 'invalid-id');
     });
   }
 }
 
-test('should report line-not-found for an absent line with a valid UUID (AC-13)', options, async () => {
+test('should report line-not-found for an absent line with a valid UUID (AC-13)', { skip }, async () => {
   await expectProblem(`/v1/lines/${lineNotFoundId}`, 404, 'line-not-found');
 });
 
-test('should report stop-not-found for an absent stop with a valid UUID (AC-13)', options, async () => {
+test('should report stop-not-found for an absent stop with a valid UUID (AC-13)', { skip }, async () => {
   await expectProblem(`/v1/stops/${stopNotFoundId}`, 404, 'stop-not-found');
 });
