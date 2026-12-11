@@ -57,6 +57,7 @@ export function AlertsView() {
   const [subscriptionsError, setSubscriptionsError] = useState('');
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [preferencesError, setPreferencesError] = useState('');
+  const [savingPreferences, setSavingPreferences] = useState(false);
   const [inbox, setInbox] = useState<NotificationPage | null>(null);
   const [inboxError, setInboxError] = useState(false);
 
@@ -93,12 +94,15 @@ export function AlertsView() {
   }
 
   async function toggle(key: keyof Preferences) {
-    if (!preferences) return;
+    if (!preferences || savingPreferences) return;
     setPreferencesError('');
+    setSavingPreferences(true); // a second PUT from the same state would undo the first
     try {
       setPreferences(await savePreferences({ ...preferences, [key]: !preferences[key] }));
     } catch {
       setPreferencesError('Não foi possível guardar as preferências. Tenta de novo.');
+    } finally {
+      setSavingPreferences(false);
     }
   }
 
@@ -128,7 +132,7 @@ export function AlertsView() {
           <div className="panel-header"><div><span className="eyebrow">PREFERÊNCIAS</span><h2 id="preferences-title">Tipos de aviso</h2></div></div>
           {preferencesError && <p className="form-error" role="alert">{preferencesError}</p>}
           {preferences && (Object.keys(preferenceLabels) as Array<keyof Preferences>).map((key) => <div className="subscription-row" key={key}><div><strong>{preferenceLabels[key]}</strong></div>
-            <button className={preferences[key] ? 'toggle on' : 'toggle'} role="switch" aria-checked={preferences[key]} aria-label={`Avisos de ${preferenceLabels[key].toLocaleLowerCase('pt-PT')}`} onClick={() => void toggle(key)}><i /></button></div>)}
+            <button className={preferences[key] ? 'toggle on' : 'toggle'} role="switch" aria-checked={preferences[key]} disabled={savingPreferences} aria-label={`Avisos de ${preferenceLabels[key].toLocaleLowerCase('pt-PT')}`} onClick={() => void toggle(key)}><i /></button></div>)}
         </div>
       </div>
     </div>
