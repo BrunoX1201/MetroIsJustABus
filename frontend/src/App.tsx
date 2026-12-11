@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { departures, disruptions, lines, type Departure, type Line } from './demoData';
+import { useEffect, useState } from 'react';
 import { useAuth } from './auth/AuthProvider.tsx';
 import { LoginPage } from './auth/LoginPage.tsx';
 import { RegisterPage } from './auth/RegisterPage.tsx';
 import { TicketsView } from './tickets/TicketsView.tsx';
 import { DisruptionsView } from './disruptions/DisruptionsView.tsx';
 import { AlertsView, NetworkLineAlerts } from './notifications/AlertsView.tsx';
+import { NetworkView, ServiceNotices, useLoad } from './network/NetworkView.tsx';
+import type { Line, Stop } from './network/networkApi.ts';
+import type { Disruption } from './disruptions/disruptionsApi.ts';
 
 type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas' | 'perturbacoes';
 type ConnectionState = 'a verificar' | 'ligado' | 'indisponível';
@@ -19,20 +21,8 @@ const menu: { id: View; title: string; icon: string }[] = [
 ];
 const staffMenu = [{ id: 'perturbacoes' as const, title: 'Perturbações', icon: '⚠' }];
 
-function LineBadge({ line, small = false }: { line: Line; small?: boolean }) {
-  return <span className={small ? 'line-badge small' : 'line-badge'} style={{ '--line-color': line.color } as CSSProperties}>{line.number}</span>;
-}
-
-function Occupancy({ level }: { level: Departure['occupancy'] }) {
-  const labels = { low: 'Muitos lugares', medium: 'Lugares disponíveis', high: 'Quase cheio' };
-  return <span className={`occupancy ${level}`}><i />{labels[level]}</span>;
-}
-
 export default function App() {
   const [view, setView] = useState<View>('inicio');
-  const [selectedLine, setSelectedLine] = useState('todas');
-  const [query, setQuery] = useState('');
-  const [favorites, setFavorites] = useState<string[]>(['7', '12']);
   const [coreState, setCoreState] = useState<ConnectionState>('a verificar');
   const auth = useAuth();
 
@@ -49,21 +39,25 @@ export default function App() {
     return () => controller.abort();
   }, []);
 
-  const filteredLines = useMemo(() => lines.filter((line) => {
-    const text = `${line.number} ${line.name} ${line.stops.join(' ')}`.toLocaleLowerCase('pt-PT');
-    return (selectedLine === 'todas' || selectedLine === line.number) &&
-      text.includes(query.trim().toLocaleLowerCase('pt-PT'));
-  }), [query, selectedLine]);
-  const visibleDepartures = departures.filter((item) => selectedLine === 'todas' || item.line === selectedLine);
-  const today = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const lines = useLoad<Line[]>('/api/v1/lines');
+  const stops = useLoad<Stop[]>('/api/v1/stops');
+  const notices = useLoad<{ items: Disruption[] }>('/api/v1/disruptions?limit=100');
+  const count = (state: { kind: string; data?: unknown }) => state.kind === 'empty' ? 0 : Array.isArray(state.data) ? state.data.length : (state.data as { items?: unknown[] } | undefined)?.items?.length ?? '—';
 
-  function toggle(value: string, items: string[], update: (next: string[]) => void) {
-    update(items.includes(value) ? items.filter((item) => item !== value) : [...items, value]);
-  }
+  // Network pages live in the URL hash (#/linhas/...), so a reload or a shared link opens them (DD-05).
+  useEffect(() => {
+    const follow = () => { if (location.hash.startsWith('#/')) setView('linhas'); };
+    follow();
+    addEventListener('hashchange', follow);
+    return () => removeEventListener('hashchange', follow);
+  }, []);
+  const today = new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   // Navigating away closes the Entrar/Registar pages.
   function go(next: View) {
     auth.showScreen(null);
+    if (next === 'linhas') location.hash = '#/linhas';
+    else if (location.hash) history.pushState(null, '', location.pathname + location.search);
     setView(next);
   }
 
@@ -88,23 +82,19 @@ export default function App() {
     <div className="main-column">
       <header className="topbar"><span className="mobile-brand">metro<span>bus</span></span><span className="location">⌖ &nbsp;Coimbra, Portugal</span><div className="topbar-right"><span className="demo-tag">AMBIENTE DE DEMONSTRAÇÃO</span>{auth.me ? <span className="account-box"><span className="account-email">{auth.me.email}<small>Sessão até {auth.session ? new Date(auth.session.expiresAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : ''} (15 minutos)</small></span><button className="text-link" onClick={auth.logout}>Sair</button></span> : <span className="account-box"><button className="text-link" onClick={() => auth.showScreen('login')}>Entrar</button><button className="text-link" onClick={() => auth.showScreen('register')}>Registar</button></span>}</div></header>
       <main className="content">
-        <div className="page-heading"><div><p className="date-label">{today}</p><h1>{view === 'inicio' ? 'Bom dia, Mariana.' : [...menu, ...staffMenu].find((item) => item.id === view)?.title}</h1><p>{view === 'inicio' ? 'Tudo o que precisas para te mover pela cidade.' : 'Explora os dados e interações de demonstração.'}</p></div><span className="live-pill"><i /> Dados de exemplo</span></div>
+        <div className="page-heading"><div><p className="date-label">{today}</p><h1>{view === 'inicio' ? 'Bom dia.' : [...menu, ...staffMenu].find((item) => item.id === view)?.title}</h1><p>{view === 'inicio' ? 'Tudo o que precisas para te mover pela cidade.' : 'Consulta a rede, os bilhetes e os alertas.'}</p></div><span className="live-pill"><i /> Dados da rede</span></div>
 
         {auth.screen === 'login' && <LoginPage />}
         {auth.screen === 'register' && <RegisterPage />}
 
         {!auth.screen && view === 'inicio' && <>
           <section className="hero" aria-labelledby="hero-title"><div className="hero-copy"><span>A TUA CIDADE, À TUA MANEIRA</span><h2 id="hero-title">A próxima viagem<br />começa aqui<b>.</b></h2><p>Encontra a tua linha, consulta as próximas partidas e segue viagem com tranquilidade.</p><button onClick={() => go('linhas')}>Ver linhas e horários ↗</button></div><div className="hero-art" aria-hidden="true"><div className="orbit one" /><div className="orbit two" /><div className="art-route" /><i className="art-stop first" /><i className="art-stop second" /><i className="art-stop third" /><span className="art-bus">M</span><span className="art-label">EM MOVIMENTO</span></div></section>
-          <div className="stats-grid"><div className="stat-card"><span className="stat-icon peach">≋</span><div><strong>{lines.length}</strong><span>Linhas na rede</span></div></div><div className="stat-card"><span className="stat-icon lavender">◷</span><div><strong>{departures.length}</strong><span>Partidas de exemplo</span></div></div><div className="stat-card"><span className="stat-icon mint">◉</span><div><strong>{disruptions.length}</strong><span>Alterações de exemplo</span></div></div></div>
+          <div className="stats-grid"><div className="stat-card"><span className="stat-icon peach">≋</span><div><strong>{count(lines)}</strong><span>Linhas na rede</span></div></div><div className="stat-card"><span className="stat-icon lavender">◷</span><div><strong>{count(stops)}</strong><span>Paragens</span></div></div><div className="stat-card"><span className="stat-icon mint">◉</span><div><strong>{count(notices)}</strong><span>Avisos de serviço</span></div></div></div>
         </>}
 
         {!auth.screen && (view === 'inicio' || view === 'linhas') && <>
-          <section className="section-block" aria-labelledby="lines-title">
-            <div className="section-header"><div><span className="eyebrow">A REDE</span><h2 id="lines-title">{view === 'inicio' ? 'Linhas em destaque' : 'Linhas e paragens'}</h2><p>Pesquisa uma linha ou paragem e consulta o percurso ordenado.</p></div>{view === 'inicio' && <button className="text-link" onClick={() => go('linhas')}>Ver todas ↗</button>}</div>
-            <div className="filter-row"><label className="search-field"><span aria-hidden="true">⌕</span><span className="sr-only">Pesquisar linha ou paragem</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar linha ou paragem..." /></label><div className="filter-chips" aria-label="Filtrar linhas"><button className={selectedLine === 'todas' ? 'chip selected' : 'chip'} onClick={() => setSelectedLine('todas')}>Todas</button>{lines.map((line) => <button key={line.number} className={selectedLine === line.number ? 'chip selected' : 'chip'} onClick={() => setSelectedLine(line.number)}>{line.number}</button>)}</div></div>
-            <div className="line-grid">{filteredLines.slice(0, view === 'inicio' ? 3 : undefined).map((line) => <article className="line-card" key={line.number}><div className="line-card-top"><LineBadge line={line} /><button className={favorites.includes(line.number) ? 'favorite on' : 'favorite'} aria-label={`${favorites.includes(line.number) ? 'Remover' : 'Adicionar'} linha ${line.number} ${favorites.includes(line.number) ? 'dos' : 'aos'} favoritos`} aria-pressed={favorites.includes(line.number)} onClick={() => toggle(line.number, favorites, setFavorites)}>☆</button></div><h3>{line.name}</h3><div className="route"><span>{line.stops[0]}</span><i /><span>{line.stops.at(-1)}</span></div><p className="line-meta">{line.stops.length} paragens <span>·</span> {line.frequency}</p>{view === 'linhas' && <div className="stop-list"><small>PARAGENS</small>{line.stops.map((stop, index) => <div key={stop}><i />{stop}<small>{index === 0 ? 'Início' : index === line.stops.length - 1 ? 'Fim' : ''}</small></div>)}</div>}</article>)}{filteredLines.length === 0 && <p className="empty-state">Não há linhas de exemplo que correspondam à pesquisa.</p>}</div>
-          </section>
-          <div className="lower-grid"><section className="panel" aria-labelledby="departures-title"><div className="panel-header"><div><span className="eyebrow">PLANEIA A VIAGEM</span><h2 id="departures-title">Próximas partidas</h2></div><small>Horários ilustrativos</small></div><div className="departure-list">{visibleDepartures.map((item) => <div className="departure" key={item.id}><div className="departure-time"><strong>{item.time}</strong><span>{item.delay ? `+${item.delay} min` : 'Pontual'}</span></div><LineBadge line={lines.find((line) => line.number === item.line)!} small /><div className="departure-route"><strong>{item.destination}</strong><span>Via {item.via}</span></div><Occupancy level={item.occupancy} /></div>)}{visibleDepartures.length === 0 && <p className="empty-state">Sem partidas de exemplo para esta linha.</p>}</div></section><section className="panel alert-panel" aria-labelledby="operations-title"><div className="panel-header"><div><span className="eyebrow">ESTADO DA REDE</span><h2 id="operations-title">Avisos de serviço</h2></div><button className="text-link" onClick={() => go('alertas')}>Ver todos ↗</button></div>{disruptions.map((item) => <article className="mini-alert" key={item.id}><span className={`alert-icon ${item.severity}`}>!</span><div><small>{item.type} · Linha {item.line}</small><h3>{item.title}</h3><p>{item.summary}</p></div></article>)}</section></div>
+          <NetworkView compact={view === 'inicio'} />
+          <div className="lower-grid single"><ServiceNotices notices={notices} /></div>
         </>}
 
         {!auth.screen && view === 'linhas' && <NetworkLineAlerts />}
@@ -115,7 +105,7 @@ export default function App() {
 
         {!auth.screen && view === 'alertas' && <AlertsView />}
 
-        <footer className="page-footer"><span>MetroIsJustABus · Protótipo de demonstração</span><span>Linhas e avisos de serviço fictícios; bilhetes e alertas ligados às APIs.</span><span title={buildSha}>Versão: {buildSha.slice(0, 12)}</span></footer>
+        <footer className="page-footer"><span>MetroIsJustABus · Protótipo de demonstração</span><span>Linhas, horários, avisos, bilhetes e alertas ligados às APIs.</span><span title={buildSha}>Versão: {buildSha.slice(0, 12)}</span></footer>
       </main>
     </div>
   </div>;
