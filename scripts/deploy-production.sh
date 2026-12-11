@@ -118,6 +118,7 @@ if ! SMOKE_BASE_URL=http://127.0.0.1 node scripts/smoke.mjs; then
 fi
 
 printf '%s\n' "$target_color" > "$state_dir/active-color"
+node scripts/monitoring-targets.mjs "$target_color" "$monitoring_targets"
 printf '%s\n' "$IMAGE_TAG" > "$state_dir/active-tag"
 printf '%s\n' "$GITHUB_SHA" > "$state_dir/installed-commit"
 if [[ -n $active_tag ]]; then
