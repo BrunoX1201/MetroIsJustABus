@@ -10,16 +10,21 @@
 // CORE_DATABASE_URL  when set, the event is published again (outbox `published_at = NULL`) to check that a
 //                redelivery does not create a second notification.
 // STAFF_EMAIL / STAFF_PASSWORD  the staff account (`npm run create-staff --workspace backend/core-api`); read from .env.
+//                Without them the scenario needs the local `container` stack (E2E_COMPOSE=on, as in the CI
+//                `container-smoke` job) and creates a throwaway staff account there; otherwise it is skipped.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
-const base = (process.env.E2E_BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
+const host = process.env.FRONTEND_BIND_ADDRESS && process.env.FRONTEND_BIND_ADDRESS !== '0.0.0.0'
+  ? process.env.FRONTEND_BIND_ADDRESS : '127.0.0.1';
+const base = (process.env.E2E_BASE_URL || `http://${host}:8080`).replace(/\/$/, '');
 const core = `${base}/api`;
 const notifications = `${base}/api/notifications`;
+const ownsStack = process.env.E2E_COMPOSE === 'on';
 const outage = process.env.E2E_OUTAGE !== 'off';
 // Line U1 of the Metrobus seed (backend/core-api/seed/metrobus).
 const lineId = process.env.E2E_LINE_ID || '01900000-0000-7000-8000-000000000101';
@@ -50,7 +55,7 @@ async function login(email, password) {
 }
 
 function compose(...args) {
-  const run = spawnSync('docker', ['compose', ...args], { stdio: 'inherit' });
+  const run = spawnSync('docker', ['compose', '--profile', 'container', ...args], { stdio: 'inherit' });
   assert.equal(run.status, 0, `docker compose ${args.join(' ')} failed`);
 }
 
@@ -70,8 +75,22 @@ async function inbox(token, disruptionId) {
   return page.items.filter((item) => item.disruptionId === disruptionId);
 }
 
-const { STAFF_EMAIL, STAFF_PASSWORD } = process.env;
-assert.ok(STAFF_EMAIL && STAFF_PASSWORD, 'STAFF_EMAIL and STAFF_PASSWORD are required');
+let { STAFF_EMAIL, STAFF_PASSWORD } = process.env;
+if (!(STAFF_EMAIL && STAFF_PASSWORD)) {
+  if (!ownsStack) {
+    // The development VM runs this from system-tests without staff credentials or control of the stack.
+    console.log('SKIP notifications-nfr1: needs STAFF_EMAIL/STAFF_PASSWORD or E2E_COMPOSE=on (local container stack)');
+    process.exit(0);
+  }
+  STAFF_EMAIL = `staff-e2e-${randomUUID()}@example.com`;
+  STAFF_PASSWORD = randomBytes(18).toString('base64url');
+  compose('exec', '-T', '-e', `STAFF_EMAIL=${STAFF_EMAIL}`, '-e', `STAFF_PASSWORD=${STAFF_PASSWORD}`,
+    'core-api', 'node', 'backend/core-api/dist/scripts/create-staff.js');
+}
+if (outage && !ownsStack && !existsSync('.env')) {
+  console.log('SKIP notifications-nfr1: the outage needs the local container stack (E2E_COMPOSE=on or a .env)');
+  process.exit(0);
+}
 const staff = await login(STAFF_EMAIL, STAFF_PASSWORD);
 
 const passengerEmail = `p1-${randomUUID()}@example.test`;
