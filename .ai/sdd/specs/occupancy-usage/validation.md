@@ -1,6 +1,6 @@
 # Validação — Ocupação e utilização (`occupancy-usage`)
 
-**Estado:** parcial. Fase 1, sem dependência de `ticket-validation`: `TASK-OCC-02` (contrato), a parte unitária e de processo de `TASK-OCC-03` e a parte de configuração e função pura de `TASK-OCC-04`. Sessão `S-20261211-B01`, branch `feat/occ-read-foundation` cortado de `origin/main` em `66a5016`. Os endpoints, a parte de `modules/validations`, os testes de integração e de contrato (`AC-01..AC-10`, `AC-12`, `AC-13`) e a web (`AC-14`) **não foram feitos nem executados** nesta fase.
+**Estado:** parcial. Fase 1 (PR #105, sessão `S-20261211-B01`): contrato, parte unitária de `TASK-OCC-03` e configuração/função pura de `TASK-OCC-04`. Fase 2 (sessão `S-20261211-B02`, branch `feat/occ-read-endpoints` de `origin/main` em `00d1343`, §6 a §9): testes de integração `AC-03..AC-10` e parte local de `AC-12`, `GET /v1/trips/{id}/occupancy` (`TASK-OCC-04`) e `GET /v1/validations` + índice de leitura (`TASK-OCC-05`). **Não feitos:** `AC-01`/`AC-02` (precisam da escrita da `VAL-05`, `TASK-OCC-06`), teste de contrato `AC-13` com `ajv`, parte `X-Trace-Id` e de logs de `AC-12`, web (`AC-14`, `TASK-OCC-07`).
 
 ## 1. Âmbito desta fase
 
@@ -72,3 +72,61 @@ As 2 falhas da suíte completa são preexistentes e alheias a esta alteração (
 ## 5. Uso de IA
 
 Sessão `S-20261211-B01` (Claude Code, Claude Opus 5.5), a pedido do Bruno Sampaio. O agente escreveu o contrato, os testes e a implementação, correu os comandos acima e parou antes do *commit*. Decisões humanas: âmbito da fase 1 e corte às 21h00 (Bruno); aprovação da alteração de `config.test.ts` pendente (§2).
+
+---
+
+# Fase 2 — leituras (`S-20261211-B02`)
+
+## 6. Desvio à spec aprovado: leituras em `modules/occupancy` (`DD-01`, `R-01`)
+
+A spec põe as leituras de `trip_occupancy` e `ticket_validations` e a rota `GET /v1/validations` em `modules/validations/` (`DD-01`, `R-01`). Esse módulo está a ser escrito pelo João na `TASK-VAL-05`, noutro branch, e ainda não está em `main`. Para não colidir, nesta fase **nada foi criado nem editado em `modules/validations/`**: as leituras (`occupancy.repository.ts`, só leitura, nunca seleciona `request_hash` nem `response_body`), o esquema estrito da *query* e do cursor (`occupancy.schemas.ts`), o serviço e as duas rotas (`occupancy.routes.ts`) ficam em `modules/occupancy/`, montados em `app.ts` com uma linha. A existência da viagem usa o serviço já existente da rede, `createNetworkMaterialization(...).readPersistedPlan(tripId)` (`null` quando não existe), em vez de um `networkService.tripExists` que ainda não existe; nada foi criado em `modules/network/`.
+
+**Aprovação humana:** Bruno Sampaio, 2026-12-11, nesta sessão, antes de escrever código. **Seguimento:** quando a `VAL-05` entrar em `main`, mover `findAcceptedValidations`/`findValidationsPage` para `validations.repository.ts` (o comentário `shortcut:` em `occupancy.repository.ts` assinala-o).
+
+## 7. Âmbito desta fase
+
+| Tarefa | Feito | Ficheiros |
+|---|---|---|
+| `TASK-OCC-03` (integração) | 10 testes sobre PostgreSQL real, um por AC (`AC-03` a `AC-10`, e `AC-12` em dois: `503` e `500`). As linhas de `ticket_validations`/`trip_occupancy` são inseridas diretamente no *setup* (sem a escrita da VAL); cada viagem é criada como a materialização a deixa (`trips` + `trip_versions` corrente + uma passagem). | `backend/core-api/test/integration/occupancy-usage.acceptance.test.ts` |
+| `TASK-OCC-04` (rota) | `GET /v1/trips/{id}/occupancy`: `optionalAuth()`, `400 invalid-id` para não-UUID v7, `404 trip-not-found`, `0/low` sem linha (sem `INSERT`), `{ level }` para visitante/`passenger` e `{ acceptedValidations, capacity, level }` para `staff`; *query params* ignorados. | `src/modules/occupancy/occupancy.{repository,service,routes,schemas}.ts`, `src/app.ts` |
+| `TASK-OCC-05` | `GET /v1/validations` (`requireRole('staff')`), `zod` estrito (vazios, repetidos, desconhecidos e `offset` → `400 invalid-request`), `limit` `1..100` omissão `20`, cursor `base64url` com `validated_at` em microssegundos (`to_char ... US`) e vinculado aos filtros; `LIMIT limit + 1`. Migração *expand-only* `idx_ticket_validations_validated_at`. | `src/modules/occupancy/*`, `migrations/1797019242265_ticket-validations-read-index.sql` |
+
+## 8. Comandos e resultados (fase 2)
+
+Ambiente: Windows 11, Node 24, `npm ci` no worktree, PostgreSQL 17 do `compose.yaml` (`docker compose up -d --wait postgres`), `TEST_DATABASE_URL=postgres://metro_core:…@127.0.0.1:55432/metro_core`.
+
+### 8.1. Vermelho
+
+```
+npx tsx --test test/integration/occupancy-usage.acceptance.test.ts   (sem rotas)
+→ tests 10 · pass 0 · fail 10
+```
+
+8 falharam por `AssertionError` (corpo HTML `Cannot GET ...` em vez do esperado). `AC-08` e `AC-10` falharam primeiro por erro dos **dados de teste** (`23505 uq_ticket_validations_accepted_trip`: o mesmo bilhete aceite duas vezes na mesma viagem, o que o anti-passback DV-01 proíbe). Corrigiram-se os dados (registos repetidos passam a `rejected`/`already-validated-on-trip`, sem mudar o AC) e o vermelho destes dois repetiu-se com a linha `app.use(occupancyRouter(...))` comentada: `AC-10` → `AssertionError` (`assert.ok(cursor)`); `AC-08` → primeiro `TypeError` (lia `items` de um corpo HTML), depois de acrescentar `assert.equal(status, 200)` ao *helper* → `AssertionError` (corpo `Cannot GET /v1/validations`).
+
+### 8.2. Verde
+
+```
+npx tsx --test test/integration/occupancy-usage.acceptance.test.ts
+→ tests 10 · pass 10 · fail 0
+
+npm run lint       → exit 0
+npm run typecheck  → exit 0
+npm run build      → exit 0
+
+TEST_DATABASE_URL=… npm test --workspace backend/core-api
+→ tests 276 · pass 268 · fail 2 · skipped 5
+```
+
+As 2 falhas são de `src/index.test.ts` (processo filho), alheias a esta fase (`index.ts` não foi alterado): `AC-39` (SIGTERM, falha também isolado, Windows, como em §4) e `AC-19` *AUTH_JWT_SECRET is missing* (timeout de 10 s com a suíte toda em paralelo; isolado passa: `index.test.ts` → pass 6, fail 1 = só `AC-39`). Os 5 saltados não foram analisados.
+
+Um defeito encontrado pelos testes durante a implementação: `readPersistedPlan` lança erro quando a viagem não tem passagens; os dados de teste passaram a criar uma passagem, como a materialização real faz.
+
+## 9. Limitações da fase 2
+
+- `AC-01`/`AC-02` (contagem através da escrita real da VAL e *replay* idempotente) não correram: dependem da `VAL-05` (`TASK-OCC-06`).
+- `AC-13` (contrato com `ajv`) não foi feito: os esquemas JSON derivados de `core-api.yaml` continuam por preparar. A forma das respostas foi verificada só pelos `deepEqual` dos testes de aceitação.
+- `AC-12`: só a parte local `503`/`500`. Não verificados: logs sem `Authorization`/JWT/emails e `X-Trace-Id`.
+- `AC-04(d)` está coberto para os 6 tokens inválidos (estado `401` e `WWW-Authenticate: Bearer`), mas o corpo não é comparado com `auth-token.md` §4.
+- A consulta usa `($n IS NULL OR coluna = $n)`; com muitos registos o planeador pode não escolher o índice certo. Não medido.
+- O CI (Linux) não correu nesta sessão.
