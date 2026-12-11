@@ -4,6 +4,7 @@ import { useAuth } from './auth/AuthProvider.tsx';
 import { LoginPage } from './auth/LoginPage.tsx';
 import { RegisterPage } from './auth/RegisterPage.tsx';
 import { TicketsView } from './tickets/TicketsView.tsx';
+import { AlertsView, NetworkLineAlerts } from './notifications/AlertsView.tsx';
 
 type View = 'inicio' | 'linhas' | 'bilhetes' | 'alertas';
 type ConnectionState = 'a verificar' | 'ligado' | 'indisponível';
@@ -30,7 +31,6 @@ export default function App() {
   const [selectedLine, setSelectedLine] = useState('todas');
   const [query, setQuery] = useState('');
   const [favorites, setFavorites] = useState<string[]>(['7', '12']);
-  const [subscriptions, setSubscriptions] = useState<string[]>(['7']);
   const [coreState, setCoreState] = useState<ConnectionState>('a verificar');
   const auth = useAuth();
 
@@ -75,7 +75,6 @@ export default function App() {
       <nav className="main-nav" aria-label="Navegação principal">
         {menu.map((item) => <button key={item.id} className={view === item.id ? 'nav-item active' : 'nav-item'} aria-current={view === item.id ? 'page' : undefined} onClick={() => go(item.id)}>
           <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.title}
-          {item.id === 'alertas' && <span className="nav-count">{disruptions.length}</span>}
         </button>)}
       </nav>
       <div className="sidebar-bottom">
@@ -106,11 +105,13 @@ export default function App() {
           <div className="lower-grid"><section className="panel" aria-labelledby="departures-title"><div className="panel-header"><div><span className="eyebrow">PLANEIA A VIAGEM</span><h2 id="departures-title">Próximas partidas</h2></div><small>Horários ilustrativos</small></div><div className="departure-list">{visibleDepartures.map((item) => <div className="departure" key={item.id}><div className="departure-time"><strong>{item.time}</strong><span>{item.delay ? `+${item.delay} min` : 'Pontual'}</span></div><LineBadge line={lines.find((line) => line.number === item.line)!} small /><div className="departure-route"><strong>{item.destination}</strong><span>Via {item.via}</span></div><Occupancy level={item.occupancy} /></div>)}{visibleDepartures.length === 0 && <p className="empty-state">Sem partidas de exemplo para esta linha.</p>}</div></section><section className="panel alert-panel" aria-labelledby="operations-title"><div className="panel-header"><div><span className="eyebrow">ESTADO DA REDE</span><h2 id="operations-title">Avisos de serviço</h2></div><button className="text-link" onClick={() => go('alertas')}>Ver todos ↗</button></div>{disruptions.map((item) => <article className="mini-alert" key={item.id}><span className={`alert-icon ${item.severity}`}>!</span><div><small>{item.type} · Linha {item.line}</small><h3>{item.title}</h3><p>{item.summary}</p></div></article>)}</section></div>
         </>}
 
+        {!auth.screen && view === 'linhas' && <NetworkLineAlerts />}
+
         {!auth.screen && view === 'bilhetes' && <TicketsView />}
 
-        {!auth.screen && view === 'alertas' && <section className="section-block"><div className="section-header"><div><span className="eyebrow">MANTÉM-TE INFORMADA</span><h2>Alertas e subscrições</h2><p>Acompanha alterações e escolhe as linhas que queres seguir.</p></div></div><div className="alerts-layout"><div className="panel"><div className="panel-header"><div><span className="eyebrow">OPERAÇÃO</span><h2>Alterações de serviço</h2></div></div>{disruptions.map((item) => <article className="detail-alert" key={item.id}><div className="detail-alert-head"><span className={`alert-icon ${item.severity}`}>!</span><div><small>{item.type} · Linha {item.line}</small><h3>{item.title}</h3></div></div><p>{item.detail}</p><span>{item.period}</span></article>)}</div><div className="panel subscriptions"><div className="panel-header"><div><span className="eyebrow">PREFERÊNCIAS</span><h2>As tuas linhas</h2></div></div><p>Ativa os avisos para as linhas que te interessam. Esta escolha fica apenas nesta sessão.</p>{lines.map((line) => <div className="subscription-row" key={line.number}><LineBadge line={line} small /><div><strong>Linha {line.number}</strong><span>{line.name}</span></div><button className={subscriptions.includes(line.number) ? 'toggle on' : 'toggle'} role="switch" aria-checked={subscriptions.includes(line.number)} aria-label={`Avisos da linha ${line.number}`} onClick={() => toggle(line.number, subscriptions, setSubscriptions)}><i /></button></div>)}</div></div></section>}
+        {!auth.screen && view === 'alertas' && <AlertsView />}
 
-        <footer className="page-footer"><span>MetroIsJustABus · Protótipo de demonstração</span><span>Linhas e alertas fictícios; bilhetes ligados ao Core API.</span><span title={buildSha}>Versão: {buildSha.slice(0, 12)}</span></footer>
+        <footer className="page-footer"><span>MetroIsJustABus · Protótipo de demonstração</span><span>Linhas e avisos de serviço fictícios; bilhetes e alertas ligados às APIs.</span><span title={buildSha}>Versão: {buildSha.slice(0, 12)}</span></footer>
       </main>
     </div>
   </div>;

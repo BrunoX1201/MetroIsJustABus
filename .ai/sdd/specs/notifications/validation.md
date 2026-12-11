@@ -6,7 +6,7 @@
 ## Âmbito e rastreabilidade
 
 Cenário selecionado: o alvo mínimo de `tasks.md` (AC-01, AC-06, AC-07, AC-09, AC-14, AC-15 ao nível do serviço) e todos os outros AC que não precisam da web nem do sistema em dev.
-Tarefas feitas (sem revisão humana ainda): TASK-NOT-02 (branch `docs/notifications-openapi`), TASK-NOT-03 a TASK-NOT-11 (branch `feat/notifications-service`, empilhado em `feat/shared-events`, que traz a TASK-DIS-04). `@metro/shared/auth` e `@metro/shared/problem` são os de `main` (PR #59, TASK-ACC-03/04). Por fazer: TASK-NOT-12, TASK-NOT-13, TASK-NOT-15 (*Could*).
+Tarefas feitas (sem revisão humana ainda): TASK-NOT-02 (branch `docs/notifications-openapi`), TASK-NOT-03 a TASK-NOT-11 (branch `feat/notifications-service`, empilhado em `feat/shared-events`, que traz a TASK-DIS-04). `@metro/shared/auth` e `@metro/shared/problem` são os de `main` (PR #59, TASK-ACC-03/04). TASK-NOT-12 no branch `feat/notifications-web` (sessão `S-20261211-M10`, sem revisão humana). Por fazer: TASK-NOT-13, TASK-NOT-15 (*Could*).
 
 | Requisito / cenário | Tarefa | Localização no código | Identificador do teste | Resultado final |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ Tarefas feitas (sem revisão humana ainda): TASK-NOT-02 (branch `docs/notificati
 | DD-06 / textos | TASK-NOT-09 | `message-text.ts` | `message-text.test.ts` (9 testes) | Pass |
 | REQ-NOT-09 / configuração e arranque | TASK-NOT-11 | `compose.yaml`, `scripts/dev.mjs`, `backend/Dockerfile`, `.github/workflows/pipeline.yml` | *smoke* local em contentores (ver abaixo) | ver "TASK-NOT-11" |
 | REQ-NOT-09 / AC-16 | TASK-NOT-13 | — | — | Not run (precisa de `disruptions` e `ticket-validation` em dev) |
-| REQ-NOT-10 / AC-17 | TASK-NOT-12 | — | — | Blocked (login web de `accounts-access`) |
+| REQ-NOT-10 / AC-17 | TASK-NOT-12 | `frontend/src/notifications/` | `notificationsApi.test.ts` (9 testes, `fetch` simulado) | Pass (unidade); AC-17 por verificar no browser (TASK-NOT-13) |
 
 ## Evidência de execução
 
@@ -89,6 +89,15 @@ Revisão do PR #69 (sessão `S-20261210-M03`, 2026-12-10): `CONSUMER_ENABLED=tru
 - `npm run lint`: exit 0. `npm run typecheck`: exit 0.
 - `npm test --workspace backend/notification-service` com `TEST_DATABASE_URL`/`TEST_AMQP_URL` locais: exit 0, `tests 57, pass 53, fail 0, todo 4`.
 - Não corrido: *smoke* em contentores e o *pipeline* do GitHub antes do *push* (o CI corre no PR).
+
+### TASK-NOT-12 (sessão `S-20261211-M10`, 2026-12-11)
+
+Branch `feat/notifications-web`, cortado de `main` depois do PR #72 (login web). Contrato: `notification-service.yaml` do branch `docs/notifications-openapi` (TASK-NOT-02, ainda fora de `main`). Rota P-5 já existe: o proxy do Vite e o `frontend/nginx.conf` encaminham `/api/notifications/*` para o `notification-service` sem o prefixo; nenhuma mudança de infraestrutura.
+
+- Vermelho: `npx tsx --test src/notifications/notificationsApi.test.ts` (em `frontend/`) com um módulo vazio: `tests 9, pass 0, fail 9` (8 por asserção; o do `DELETE` por `calls[0]` indefinido, porque o módulo vazio não chama o `fetch`).
+- Verde: o mesmo comando, `tests 9, pass 9, fail 0`.
+- Raiz: `npm run lint`, `npm run typecheck`, `npm test` e `npm run build` com código 0 (frontend `tests 25, pass 25`; testes de integração dos backends *skipped*, sem base de teste).
+- Não verificado: o browser com os serviços a correr (AC-17 e a parte web de AC-16 ficam para a TASK-NOT-13). Os nomes dos alvos vêm de `GET /api/v1/lines` e `/api/v1/stops`, que estão no contrato do Core mas ainda não existem em `main`: até lá a página mostra "Linha" e um ID curto, e o painel "Subscrever uma linha" diz que a lista não está disponível. As páginas de linha, paragem e viagem do frontend ainda usam dados de demonstração sem IDs, por isso o botão "Subscrever" está só no painel de linhas da rede; o de paragem e viagem entra com as páginas de `network-consultation` (o componente `SubscribeButton` já aceita os três tipos).
 
 ## Uso de IA e decisões humanas
 
