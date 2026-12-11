@@ -94,6 +94,10 @@ Diretório de trabalho e pré-requisitos: raiz do repositório (`MetroIsJustABus
 - **`npm run lint`, `npm run typecheck` e `npm run build`:** todos **exit 0** nos 5 workspaces (`@metro/shared`, `@metro/frontend`, `@metro/core-api`, `@metro/validation-service`, `@metro/notification-service`).
 - **Comandos finais pendentes:** prova 20× de concorrência (`TASK-VAL-06`), implementação e testes do `validation-service` (`TASK-VAL-07`/`08`/`09`), verificação Nginx/demo (`TASK-VAL-10`/`12`) e página web (`TASK-VAL-11`).
 
+### TASK-VAL-06 — concorrência repetida
+
+O script `scripts/test-val-concurrency.sh` executa `AC-08a`, `AC-08b` e `AC-09` em 20 processos de teste consecutivos contra PostgreSQL real, exigindo três sucessos e zero falhas em cada iteração. O job `source-checks` chama o script com o serviço PostgreSQL de CI depois da suite geral. A prova de 20/20 e o run serão registados quando o CI do PR desta tarefa terminar; o Docker local não estava disponível nesta sessão, pelo que não se afirma execução local com PostgreSQL.
+
 ## Uso de IA e decisões humanas
 
 - **Ferramenta/modelo e instrução representativa:** Antigravity / Gemini 4 Neon (High). Instrução: ler specs de `ticket-validation`, `AGENTS.md`, `conventions.md` e testes existentes; propor os testes de `TASK-VAL-04` (um teste por AC, PostgreSQL real, `Ajv2020` com formatos `uuid`/`date-time` manuais) e parar para aprovação antes de escrever, executar a vermelho e criar `validation.md`.
