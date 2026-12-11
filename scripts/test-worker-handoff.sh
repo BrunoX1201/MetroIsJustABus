@@ -70,7 +70,7 @@ run_case() {
   export POSTGRES_PASSWORD="$(printf '%064d' 0)" CORE_DB_PASSWORD="$(printf '%064d' 0)"
   export VALIDATION_DB_PASSWORD="$(printf '%064d' 0)" NOTIFICATIONS_DB_PASSWORD="$(printf '%064d' 0)"
   export RABBITMQ_PASSWORD="$(printf '%064d' 0)" AUTH_JWT_SECRET="$(printf '%064d' 1)" SERVICE_TOKEN="$(printf '%064d' 2)"
-  export EVENT_WORKERS_ENABLED=on
+  export EVENT_WORKERS_ENABLED=on STAFF_EMAIL=staff@example.com STAFF_PASSWORD=test-only-password
   if PATH="$test_root/bin:$PATH" bash "$root/deploy.sh"; then result=0; else result=$?; fi
 
   local migration notifications_migration seed started
@@ -95,8 +95,11 @@ run_case() {
     return
   fi
 
+  local staff
   started=$(command_line ' -f deploy/prod/app.compose.yaml up -d --no-build --wait' "$root/commands.log")
-  [[ $seed -lt $started ]]
+  staff=$(command_line 'run --rm --no-deps -e STAFF_EMAIL -e STAFF_PASSWORD core-api node backend/core-api/dist/scripts/create-staff.js' "$root/commands.log")
+  [[ $seed -lt $staff && $staff -lt $started ]]
+  assert_no_command 'test-only-password' "$root/commands.log"
   if [[ $fail == 0 && $public_fail == 0 ]]; then
     [[ $result == 0 && $(<"$root/state/active-color") == green ]]
     [[ $(<"$root/state/active-tag") == "$IMAGE_TAG" ]]
@@ -196,14 +199,14 @@ if [[ ! -s $TEST_DEV_CORE_COMMAND_FILE ]]; then
 fi
 
 run_development_case() {
-  local name=$1 seed_fail=$2 migration_fail=$3 root="$test_root/$1" result
+  local name=$1 seed_fail=$2 migration_fail=$3 staff_email=${4:-} root="$test_root/$1" result
   local target_tag previous_tag migration seed start smoke
   target_tag="sha-$(printf '%040d' 2)"
   previous_tag="sha-$(printf '%040d' 1)"
   mkdir -p "$root/state/metroisjustabus"
   printf '%s\n' "$previous_tag" > "$root/state/metroisjustabus/development-image-tag"
 
-  if PATH="$test_root/bin:$PATH" XDG_STATE_HOME="$root/state" TEST_COMMAND_LOG="$root/commands.log" \
+  if PATH="$test_root/bin:$PATH" XDG_STATE_HOME="$root/state" TEST_COMMAND_LOG="$root/commands.log" STAFF_EMAIL="$staff_email" \
       TEST_DEV_TARGET_TAG="$target_tag" TEST_FAIL_SEED="$seed_fail" TEST_FAIL_DEV_MIGRATION="$migration_fail" \
       TEST_FAIL_PUBLIC_SMOKE=0 IMAGE_TAG="$target_tag" bash scripts/deploy-development.sh; then
     result=0
@@ -218,6 +221,13 @@ run_development_case() {
     start=$(command_line 'node backend/core-api/dist/index.js' "$root/commands.log")
     smoke=$(command_line 'node scripts/smoke.mjs' "$root/commands.log")
     [[ $migration -lt $seed && $seed -lt $start && $start -lt $smoke ]]
+    if [[ $staff_email ]]; then
+      local staff
+      staff=$(command_line 'exec -T -e STAFF_EMAIL -e STAFF_PASSWORD core-api node backend/core-api/dist/scripts/create-staff.js' "$root/commands.log")
+      [[ $start -lt $staff && $staff -lt $smoke ]]
+    else
+      assert_no_command 'create-staff.js' "$root/commands.log"
+    fi
     assert_no_command "development core $previous_tag" "$root/commands.log"
   else
     [[ $result != 0 && $(<"$root/state/metroisjustabus/development-image-tag") == "$previous_tag" ]]
@@ -239,6 +249,7 @@ run_development_case() {
 }
 
 run_development_case development_success 0 0
+run_development_case development_success_with_staff 0 0 staff@example.com
 run_development_case development_failed_seed 1 0
 run_development_case development_failed_migration 0 1
 echo 'Production and development seed order, worker handoff, rollback and recovery verified.'

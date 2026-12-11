@@ -40,7 +40,7 @@ export async function submitValidation(intent: ValidationIntent): Promise<Valida
         replayed: response.headers.get('Idempotency-Replayed') === 'true',
       };
     }
-    if (response.status === 503 || response.status >= 500) return { kind: 'unknown', status: response.status };
+    if (response.status >= 500) return { kind: 'unknown', status: response.status };
     const problem = await response.json().catch(() => null) as { detail?: string; title?: string } | null;
     return { kind: 'error', status: response.status, detail: problem?.detail ?? problem?.title ?? 'Pedido recusado.' };
   } catch {
