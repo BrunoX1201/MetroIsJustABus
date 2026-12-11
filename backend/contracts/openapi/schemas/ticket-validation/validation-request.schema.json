@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metroisjustabus.local/contracts/openapi/schemas/ticket-validation/validation-request.schema.json",
+  "title": "ValidationRequest",
+  "description": "Derived from backend/contracts/openapi/validation-service.yaml (POST /v1/validations request body; REQ-VAL-12, DD-07, R-06). Register formats 'uuid' and 'date-time' manually in Ajv2020.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ticketId",
+    "tripId",
+    "validatorId",
+    "clientTime"
+  ],
+  "properties": {
+    "ticketId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tripId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "validatorId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_:-]{1,64}$"
+    },
+    "clientTime": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    }
+  }
+}

@@ -88,5 +88,6 @@ Cada endpoint novo tem o seu OpenAPI escrito na fase de spec da funcionalidade, 
 
 Ficheiros OpenAPI já escritos:
 
-- `openapi/core-api.yaml`: `core-api` (`ticket-purchase`, TASK-TP-02).
-- `openapi/notification-service.yaml`: `notification-service` (`notifications`, TASK-NOT-02): subscrições, preferências e caixa de notificações; a web chega-lhe por `/api/notifications`.
+- `openapi/core-api.yaml`: `core-api` (`ticket-purchase`, TASK-TP-02; `accounts-access`, TASK-ACC-02; `disruptions`, TASK-DIS-02; `network-consultation`, PL6; `observability`, TASK-OBS-02; `ticket-validation`, TASK-VAL-02 — `POST /v1/internal/validations`).
+- `openapi/notification-service.yaml`: `notification-service` (`notifications`, TASK-NOT-02; `observability`, TASK-OBS-02): subscrições, preferências e caixa de notificações; a web chega-lhe por `/api/notifications`.
+- `openapi/validation-service.yaml`: `validation-service` (`observability`, TASK-OBS-02; `ticket-validation`, TASK-VAL-02 — `POST /v1/validations`); a web chega-lhe por `/api/validation`. Os esquemas JSON derivados (draft 2020-12) para validação com `ajv` sem dependências adicionais ficam em `openapi/schemas/ticket-validation/`.

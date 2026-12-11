@@ -2,18 +2,60 @@ openapi: 3.1.0
 info:
   title: MetroIsJustABus validation-service
   version: 0.1.0
+  summary: HTTP contract of the validation-service (public validator entry point and operational paths).
   description: |
-    Internal operational routes for the validation-service (TASK-OBS-02). Domain paths are
-    added by ticket-validation before their implementation. All responses return X-Trace-Id;
-    public supplied IDs are ignored (`backend/contracts/observability.md`, ADR-0011).
+    OpenAPI file of the validation-service (`backend/contracts/README.md`). Domain paths are added
+    here before writing code (contract-first, principle 4). Pull `main` before editing.
+
+    Paths are written as the validation-service mounts them (`/v1/...`). The browser reaches them
+    through the Nginx/Vite proxy under `/api/validation` (for example
+    `POST /api/validation/v1/validations`), which strips that prefix (FD-07; `.ai/steering/conventions.md`,
+    "HTTP routes").
+
+    Conventions that apply to every operation:
+    - errors use Problem Details (RFC 9457, `application/problem+json`), with no stack traces,
+      SQL or table names;
+    - instants are ISO 8601 in UTC with `Z`; identifiers are UUIDs (UUID v7 for created records);
+    - domain operations require `Authorization: Bearer <JWT>` with `role = staff`
+      (`backend/contracts/auth-token.md`, DV-20); `staffAccountId` comes only from the token
+      (`sub`), never from the request body;
+    - every response returns an effective `X-Trace-Id`; at the public boundary the service always
+      generates a fresh ID and ignores any client-supplied `X-Trace-Id`
+      (`backend/contracts/observability.md`, ADR-0011);
+    - `/metrics` and `/ready` are internal operational paths (TASK-OBS-02), reachable only on
+      the Docker network; the public proxy must return `404` for `/api/validation/metrics` and
+      `/api/validation/ready`.
+
+    Features covered so far:
+    - `observability` (TASK-OBS-02): internal `/metrics` and `/ready` routes.
+    - `ticket-validation` (TASK-VAL-02): `POST /v1/validations` (`.ai/sdd/specs/ticket-validation/`,
+      `requirements.md` REQ-VAL-01 to REQ-VAL-12, `design.md` §4).
+  license:
+    name: Academic project, not licensed for reuse
+    identifier: LicenseRef-Proprietary
 servers:
+  - url: /api/validation
+    description: Browser-facing prefix (Nginx in containers, Vite proxy in development).
   - url: /
-    description: Direct Docker-network access. The public proxy must block monitor paths.
+    description: Direct access to the validation-service, as mounted by Express.
+security:
+  - bearerAuth: []
+tags:
+  - name: validations
+    description: Ticket validation entry point for operational staff (`ticket-validation`).
+  - name: observability
+    description: Internal operational endpoints (`observability`, TASK-OBS-02).
 paths:
   /metrics:
     get:
+      tags: [observability]
       operationId: getValidationMetrics
       summary: Internal Prometheus metrics
+      description: Docker-network access only; never exposed through the public `/api/validation/metrics` proxy path (ADR-0011).
+      servers:
+        - url: /
+          description: Direct Docker-network access only.
+      security: []
       responses:
         '200':
           description: Prometheus exposition text with normalized route labels and no personal data.
@@ -26,8 +68,14 @@ paths:
               example: "# HELP http_requests_total Total HTTP requests.\nhttp_requests_total{service=\"validation-service\",method=\"POST\",route=\"/v1/validations\",status_code=\"200\"} 1\n"
   /ready:
     get:
+      tags: [observability]
       operationId: getValidationReadiness
       summary: Internal dependency readiness
+      description: Docker-network access only; `/health` remains a separate liveness check (ADR-0011).
+      servers:
+        - url: /
+          description: Direct Docker-network access only.
+      security: []
       responses:
         '200':
           description: Real dependencies used by this service are responsive.
@@ -49,7 +97,198 @@ paths:
               schema:
                 $ref: '#/components/schemas/Readiness'
               example: {status: not_ready, service: validation-service, dependencies: [core-api]}
+  /v1/validations:
+    post:
+      tags: [validations]
+      operationId: createValidation
+      summary: Validate a ticket on a concrete trip (staff, idempotent)
+      description: |
+        Entry point for operational staff and the simulated validator (REQ-VAL-01, DV-06, DV-20).
+        Requires `Authorization: Bearer <JWT>` with `role = staff` (`requireRole('staff')`).
+        Always generates a fresh `X-Trace-Id` at the public boundary (ignoring any client-supplied
+        value), records the technical attempt in `metro_validation` (`validation_attempts`, without
+        ever regressing a `completed` operation; DD-03), and forwards a single synchronous call to
+        `POST /v1/internal/validations` on `core-api` with `SERVICE_TOKEN`, `Idempotency-Key`,
+        `staffAccountId` (from `req.auth.accountId`), and `X-Trace-Id`.
+
+        Failure and timeout policy (NFR-2, DV-05, ADR-0001):
+        - exactly one synchronous attempt with timeout `CORE_TIMEOUT_MS` (default 3000 ms), no
+          automatic retry and no circuit breaker;
+        - if `core-api` is unavailable or times out, or if `metro_validation` / `metro_core` is
+          unavailable, returns `503 Service Unavailable` with `Retry-After` and zero local
+          acceptances;
+        - once connectivity is restored, the first valid request succeeds without restarting
+          services.
+
+        Business decision and idempotency (FD-01 to FD-06, FD-09, D-08):
+        - both `accepted` and business `rejected` outcomes (`already-validated-on-trip`,
+          `ticket-not-found`, `ticket-exhausted`, `ticket-expired`) return `200 OK`, are persisted
+          in `metro_core`, and replay identically with `Idempotency-Replayed: true`;
+        - `ticket` is the updated ticket snapshot when `accepted`, and `null` when `rejected`;
+        - `clientTime` and `validatedAt` (authoritative Core UTC clock, DV-02) are returned
+          normalized via `toISOString()` (`YYYY-MM-DDTHH:mm:ss.sssZ`);
+        - the canonical `request_hash` covers `{ clientTime, staffAccountId, ticketId, tripId,
+          validatorId }` (UUIDs lower-cased, `clientTime` normalized via `toISOString()`);
+          reusing an `Idempotency-Key` with a different canonical payload or by a different `staff`
+          operator (including after a `404` recorded in `validation_attempts`) returns `409`
+          (`idempotency-key-reused`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidationRequest'
+            examples:
+              singleJourney:
+                summary: Validate a single journey ticket on a concrete trip
+                value:
+                  ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a69
+                  tripId: 01900000-0000-7000-8001-202607100100
+                  validatorId: VAL-01
+                  clientTime: '2026-07-10T08:00:00Z'
+              dayPass:
+                summary: Validate a day pass with millisecond precision clientTime
+                value:
+                  ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a70
+                  tripId: 01900000-0000-7000-8001-202607100100
+                  validatorId: VAL-01
+                  clientTime: '2026-07-10T08:00:00.000Z'
+      responses:
+        '200':
+          description: |
+            Authoritative validation decision from `core-api` (`accepted` or business `rejected`),
+            or the exact original decision on an idempotent replay (with `Idempotency-Replayed: true`).
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResult'
+              examples:
+                acceptedSingle:
+                  $ref: '#/components/examples/ValidationAcceptedSingle'
+                acceptedDayPass:
+                  $ref: '#/components/examples/ValidationAcceptedDayPass'
+                rejectedAlreadyValidated:
+                  $ref: '#/components/examples/ValidationRejectedAlreadyValidated'
+                rejectedTicketNotFound:
+                  $ref: '#/components/examples/ValidationRejectedTicketNotFound'
+                rejectedTicketExhausted:
+                  $ref: '#/components/examples/ValidationRejectedTicketExhausted'
+                rejectedTicketExpired:
+                  $ref: '#/components/examples/ValidationRejectedTicketExpired'
+        '400':
+          description: |
+            Missing or invalid `Idempotency-Key` (FD-05), or invalid body: non-UUID `ticketId` or
+            `tripId`, `validatorId` outside FD-06, `clientTime` not ISO 8601 UTC with `Z`, or any
+            unknown property such as `staffAccountId` (REQ-VAL-03, AC-16). `core-api` is not called.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                missingIdempotencyKey:
+                  summary: Missing Idempotency-Key header
+                  value:
+                    type: https://metroisjustabus.example/problems/invalid-request
+                    title: Invalid request
+                    status: 400
+                    detail: The Idempotency-Key header is required and must be 8 to 128 characters of [A-Za-z0-9_-].
+                    instance: /api/validation/v1/validations
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                invalidBody:
+                  summary: Invalid body or unknown property
+                  value:
+                    type: https://metroisjustabus.example/problems/invalid-request
+                    title: Invalid request
+                    status: 400
+                    detail: The request body is invalid.
+                    instance: /api/validation/v1/validations
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: |
+            The concrete trip `tripId` does not exist in `trips` (FD-02, REQ-VAL-04, AC-12).
+            No validation is recorded in `metro_core`; the attempt remains linked to its original
+            `request_hash` in `metro_validation` (DD-03).
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                tripNotFound:
+                  value:
+                    type: https://metroisjustabus.example/problems/trip-not-found
+                    title: Trip not found
+                    status: 404
+                    detail: The requested concrete trip does not exist.
+                    instance: /api/validation/v1/validations
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '409':
+          description: |
+            This `Idempotency-Key` was already used with a different canonical payload or by a
+            different `staff` operator, including reuse after a `404` recorded in
+            `validation_attempts` (FD-05, DD-03, REQ-VAL-08, AC-07). Nothing changes in domain
+            state and a `completed` attempt never regresses.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                keyReused:
+                  value:
+                    type: https://metroisjustabus.example/problems/idempotency-key-reused
+                    title: Idempotency key reused
+                    status: 409
+                    detail: This Idempotency-Key was already used with a different request.
+                    instance: /api/validation/v1/validations
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        HS256 JWT with `sub` (account UUID), `role` and `exp` (`backend/contracts/auth-token.md`).
+        `POST /v1/validations` requires `role = staff` (DV-20); `SERVICE_TOKEN` is rejected with
+        `401` on this public boundary.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Chosen by the validator client once per validation operation and reused on every retry of
+        that operation. Globally unique (`operation_id`); 8 to 128 characters of `[A-Za-z0-9_-]`
+        (FD-05, D-08).
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[A-Za-z0-9_-]{8,128}$'
+      example: 019b1234-0000-7000-8000-000000000001
   headers:
     TraceId:
       description: Effective request correlation ID, generated or accepted under ADR-0011.
@@ -57,6 +296,105 @@ components:
         type: string
         pattern: '^(?!0{32}$)[0-9a-f]{32}$'
       example: 4bf92f3577b34da6a3ce929d0e0e4736
+    IdempotencyReplayed:
+      description: |
+        Present, with the value `true`, only when the response repeats the result of an earlier
+        completed validation with the same key and canonical payload (FD-05). Absent on the first
+        response.
+      schema:
+        type: string
+        enum: ['true']
+    RetryAfter:
+      description: Seconds to wait before repeating the request with the same `Idempotency-Key`.
+      schema:
+        type: integer
+        minimum: 1
+      example: 5
+    WwwAuthenticate:
+      description: Authentication scheme expected by the API.
+      schema:
+        type: string
+        const: Bearer
+  responses:
+    Unauthenticated:
+      description: |
+        Missing, malformed, wrongly signed or expired JWT, `SERVICE_TOKEN` sent on the public
+        boundary (`auth-token.md` §5), or a valid `staff` JWT whose `sub` does not exist in
+        `accounts` (`FD-09`/`FD-12`, AC-14). The body is the same in every case (`auth-token.md` §4).
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+        WWW-Authenticate:
+          $ref: '#/components/headers/WwwAuthenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            unauthenticated:
+              value:
+                type: https://metroisjustabus.example/problems/unauthenticated
+                title: Authentication required
+                status: 401
+                detail: A valid access token is required.
+                instance: /api/validation/v1/validations
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    Forbidden:
+      description: Valid JWT whose `role` is not `staff` (e.g., `passenger`; `auth-token.md` §4, DV-20, AC-14).
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            forbidden:
+              value:
+                type: https://metroisjustabus.example/problems/forbidden
+                title: Forbidden
+                status: 403
+                detail: This account cannot perform this operation.
+                instance: /api/validation/v1/validations
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    InternalError:
+      description: |
+        Unexpected internal server error (for example, a database failure mid-transaction in
+        `core-api`, rolled back atomically; AC-17). Stack traces, SQL and table names are never
+        returned; details are only in the logs under `traceId` (`conventions.md`, R-08).
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            internalError:
+              value:
+                type: https://metroisjustabus.example/problems/internal-error
+                title: Internal error
+                status: 500
+                detail: An unexpected error occurred.
+                instance: /api/validation/v1/validations
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ServiceUnavailable:
+      description: |
+        `core-api` is unreachable or exceeded `CORE_TIMEOUT_MS` (3000 ms, NFR-2, ADR-0001, AC-10),
+        or `metro_validation` / `metro_core` is temporarily unavailable (AC-21). Zero local
+        acceptances occur; the client may repeat the request with the same `Idempotency-Key`.
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            coreOrDatabaseDown:
+              $ref: '#/components/examples/ServiceUnavailableProblem'
   schemas:
     Readiness:
       type: object
@@ -69,3 +407,261 @@ components:
           description: Generic names of unavailable dependencies; present on a 503 response.
           items: {type: string}
       additionalProperties: false
+    Problem:
+      type: object
+      description: Problem Details (RFC 9457) plus the `traceId` extension (`conventions.md`, "Errors").
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Stable problem type; `about:blank` when the status code is enough.
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        traceId:
+          type: string
+          pattern: '^(?!0{32}$)[0-9a-f]{32}$'
+          description: Effective correlation ID of the request (`observability.md`, ADR-0011).
+    Uuid:
+      type: string
+      format: uuid
+      description: UUID (UUID v7 for generated identifiers).
+    ValidatorId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_:-]{1,64}$'
+      description: Non-empty validator identifier, 1 to 64 characters of `[A-Za-z0-9_:-]` (FD-06).
+    ValidationClientTime:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$'
+      description: |
+        Client-reported instant in ISO 8601 UTC with `Z` (with or without fractional seconds; FD-06).
+        Recorded for traceability only and never used to decide validity (DV-02).
+    NormalizedUtcInstant:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+      description: UTC instant normalized via `Date.prototype.toISOString()` (R-08).
+    ValidationRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Strict public validation request body: any unknown property (such as `staffAccountId` or
+        `userId`) is rejected with `400` (REQ-VAL-03, AC-16).
+      required: [ticketId, tripId, validatorId, clientTime]
+      properties:
+        ticketId:
+          $ref: '#/components/schemas/Uuid'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        validatorId:
+          $ref: '#/components/schemas/ValidatorId'
+        clientTime:
+          $ref: '#/components/schemas/ValidationClientTime'
+    ValidationRejectionReason:
+      type: string
+      description: Stable business rejection reason (`tickets.md` §3, FD-01, FD-03).
+      enum:
+        - already-validated-on-trip
+        - ticket-not-found
+        - ticket-exhausted
+        - ticket-expired
+    ValidatedTicket:
+      type: object
+      additionalProperties: false
+      description: Updated ticket state returned by `ticketsService.consumeForValidation` when `outcome = accepted` (`tickets.md` §3).
+      required: [id, status, journeysUsed, activatedAt, expiresAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [active, exhausted]
+        journeysUsed:
+          type: integer
+          minimum: 1
+        activatedAt:
+          $ref: '#/components/schemas/NormalizedUtcInstant'
+        expiresAt:
+          description: Present for activated duration passes (`activatedAt + durationMinutes`); `null` for journey tickets.
+          oneOf:
+            - $ref: '#/components/schemas/NormalizedUtcInstant'
+            - type: 'null'
+    ValidationAcceptedResult:
+      type: object
+      additionalProperties: false
+      required:
+        - validationId
+        - outcome
+        - reason
+        - ticketId
+        - tripId
+        - validatorId
+        - clientTime
+        - validatedAt
+        - ticket
+      properties:
+        validationId:
+          $ref: '#/components/schemas/Uuid'
+        outcome:
+          type: string
+          const: accepted
+        reason:
+          type: 'null'
+        ticketId:
+          $ref: '#/components/schemas/Uuid'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        validatorId:
+          $ref: '#/components/schemas/ValidatorId'
+        clientTime:
+          $ref: '#/components/schemas/NormalizedUtcInstant'
+        validatedAt:
+          $ref: '#/components/schemas/NormalizedUtcInstant'
+        ticket:
+          $ref: '#/components/schemas/ValidatedTicket'
+    ValidationRejectedResult:
+      type: object
+      additionalProperties: false
+      required:
+        - validationId
+        - outcome
+        - reason
+        - ticketId
+        - tripId
+        - validatorId
+        - clientTime
+        - validatedAt
+        - ticket
+      properties:
+        validationId:
+          $ref: '#/components/schemas/Uuid'
+        outcome:
+          type: string
+          const: rejected
+        reason:
+          $ref: '#/components/schemas/ValidationRejectionReason'
+        ticketId:
+          $ref: '#/components/schemas/Uuid'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        validatorId:
+          $ref: '#/components/schemas/ValidatorId'
+        clientTime:
+          $ref: '#/components/schemas/NormalizedUtcInstant'
+        validatedAt:
+          $ref: '#/components/schemas/NormalizedUtcInstant'
+        ticket:
+          type: 'null'
+    ValidationResult:
+      description: Authoritative validation decision returned with HTTP `200 OK` (FD-01, REQ-VAL-06, R-08).
+      oneOf:
+        - $ref: '#/components/schemas/ValidationAcceptedResult'
+        - $ref: '#/components/schemas/ValidationRejectedResult'
+      discriminator:
+        propertyName: outcome
+        mapping:
+          accepted: '#/components/schemas/ValidationAcceptedResult'
+          rejected: '#/components/schemas/ValidationRejectedResult'
+  examples:
+    ValidationAcceptedSingle:
+      summary: Single journey ticket accepted and exhausted (AC-01)
+      value:
+        validationId: 019b1234-5678-7abc-8def-0123456789aa
+        outcome: accepted
+        reason: null
+        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a69
+        tripId: 01900000-0000-7000-8001-202607100100
+        validatorId: VAL-01
+        clientTime: '2026-07-10T08:00:00.000Z'
+        validatedAt: '2026-07-10T08:00:01.000Z'
+        ticket:
+          id: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a69
+          status: exhausted
+          journeysUsed: 1
+          activatedAt: '2026-07-10T08:00:01.000Z'
+          expiresAt: null
+    ValidationAcceptedDayPass:
+      summary: Day pass accepted and activated for 24 h (AC-02)
+      value:
+        validationId: 019b1234-5678-7abc-8def-0123456789ab
+        outcome: accepted
+        reason: null
+        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a70
+        tripId: 01900000-0000-7000-8001-202607100100
+        validatorId: VAL-01
+        clientTime: '2026-07-10T08:00:00.000Z'
+        validatedAt: '2026-07-10T08:00:01.000Z'
+        ticket:
+          id: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a70
+          status: active
+          journeysUsed: 1
+          activatedAt: '2026-07-10T08:00:01.000Z'
+          expiresAt: '2026-07-11T08:00:01.000Z'
+    ValidationRejectedAlreadyValidated:
+      summary: Rejected by anti-passback on the same trip (AC-03)
+      value:
+        validationId: 019b1234-9999-7abc-8def-0123456789cd
+        outcome: rejected
+        reason: already-validated-on-trip
+        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a70
+        tripId: 01900000-0000-7000-8001-202607100100
+        validatorId: VAL-01
+        clientTime: '2026-07-10T08:02:00.000Z'
+        validatedAt: '2026-07-10T08:02:01.000Z'
+        ticket: null
+    ValidationRejectedTicketNotFound:
+      summary: Rejected because ticket does not exist (AC-04)
+      value:
+        validationId: 019b1234-9999-7abc-8def-0123456789ce
+        outcome: rejected
+        reason: ticket-not-found
+        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5aff
+        tripId: 01900000-0000-7000-8001-202607100200
+        validatorId: VAL-01
+        clientTime: '2026-07-10T08:03:00.000Z'
+        validatedAt: '2026-07-10T08:03:01.000Z'
+        ticket: null
+    ValidationRejectedTicketExhausted:
+      summary: Rejected because ticket has no remaining journeys (AC-04)
+      value:
+        validationId: 019b1234-9999-7abc-8def-0123456789cf
+        outcome: rejected
+        reason: ticket-exhausted
+        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a69
+        tripId: 01900000-0000-7000-8001-202607100200
+        validatorId: VAL-01
+        clientTime: '2026-07-10T08:04:00.000Z'
+        validatedAt: '2026-07-10T08:04:01.000Z'
+        ticket: null
+    ValidationRejectedTicketExpired:
+      summary: Rejected because pass has expired on the Core clock (AC-04, AC-05)
+      value:
+        validationId: 019b1234-9999-7abc-8def-0123456789d0
+        outcome: rejected
+        reason: ticket-expired
+        ticketId: 01a2591c-3d40-7b21-8f3a-6c1e2d4b5a70
+        tripId: 01900000-0000-7000-8001-202607100200
+        validatorId: VAL-01
+        clientTime: '2026-07-11T08:00:00.000Z'
+        validatedAt: '2026-07-11T08:00:01.000Z'
+        ticket: null
+    ServiceUnavailableProblem:
+      value:
+        type: https://metroisjustabus.example/problems/service-unavailable
+        title: Service unavailable
+        status: 503
+        detail: The validation authority is temporarily unavailable. Try again later with the same Idempotency-Key.
+        instance: /api/validation/v1/validations
+        traceId: 4bf92f3577b34da6a3ce929d0e0e4736

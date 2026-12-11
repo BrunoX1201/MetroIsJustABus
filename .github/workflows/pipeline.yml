@@ -273,6 +273,10 @@ jobs:
         run: |
           shopt -s nullglob
           scenarios=(scripts/e2e/*.mjs)
+          if ((${#scenarios[@]} == 0)); then
+            echo 'No scripts/e2e/*.mjs scenarios found; system gate cannot pass on smoke alone.' >&2
+            exit 1
+          fi
           for scenario in "${scenarios[@]}"; do node "$scenario"; done
 
   deploy_production:

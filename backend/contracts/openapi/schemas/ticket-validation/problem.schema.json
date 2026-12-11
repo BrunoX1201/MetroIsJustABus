@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metroisjustabus.local/contracts/openapi/schemas/ticket-validation/problem.schema.json",
+  "title": "Problem",
+  "description": "Derived from backend/contracts/openapi/validation-service.yaml and core-api.yaml (RFC 9457 Problem Details for 400, 401, 403, 404, 409, 500, 503; ADR-0012, R-06, R-08). Compatible with Ajv2020 strict mode without ajv-formats.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "title",
+    "status"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "pattern": "^(about:blank|https?://[^\\s]+)$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "integer",
+      "minimum": 400,
+      "maximum": 599
+    },
+    "detail": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instance": {
+      "type": "string",
+      "pattern": "^/[^\\s]*$"
+    },
+    "traceId": {
+      "type": "string",
+      "pattern": "^(?!0{32}$)[0-9a-f]{32}$"
+    }
+  }
+}
