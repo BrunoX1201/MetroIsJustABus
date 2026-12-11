@@ -24,7 +24,6 @@ import {
   VALIDATOR,
 } from '../support/validations.js';
 
-const red = process.env.VAL_RED === '1';
 const validators = createValidationServiceContractValidators();
 
 test('should validate valid public contract examples and reject invalid payloads using Ajv2020 with manual uuid and date-time formats (AC-18)', () => {
@@ -121,7 +120,7 @@ test('should validate valid public contract examples and reject invalid payloads
 
 test(
   'should produce public validation responses and headers matching the published JSON schemas for 200, 400, 401, 403, 404, 409, 500 and 503 (AC-18)',
-  { skip, todo: red ? false : 'pending TASK-VAL-07/09' },
+  { skip },
   async () => {
     const h = await startValidationServiceHarness('val04svcc');
     try {
