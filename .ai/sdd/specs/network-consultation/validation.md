@@ -652,6 +652,25 @@ Branch `test/net-plans` sincronizada com `origin/main` em `66a5016`. O merge pre
 
 A suite global da D24 e a reprodução da falha AC-39 no commit base mantêm o registo acima. A D25 repetiu a suite dirigida e a regressão NET/DIS. O estado local das tarefas mantém-se sujeito à revisão e à integração do PR.
 
+### Seguimento da revisão do PR #104 — S-20261211-D26
+
+David Gregório aprovou explicitamente nesta sessão a alteração da asserção de Lobazes no cenário J, que passou a exigir as duas previsões provenientes do serviço de quinta-feira. **A aprovação humana foi posterior à execução Green da D24.** O registo histórico de D24 mantém a cronologia original.
+
+A revisão aprovada do Miguel ([PR #104, sessão M25](https://github.com/BrunoX1201/MetroIsJustABus/pull/104#pullrequestreview-6305082381)) identificou transações desnecessárias para candidatos de variantes inaplicáveis. A parte publicada da consulta passa a filtrar pela variante semanal DV-11 de `civilDate - day_offset`. O ramo dos planos concretos mantém a seleção pela passagem UTC. O `UNION` mantém a deduplicação por horário/data e a escolha do plano aplicável continua na resolução NET.
+
+O caso M exige apenas os pares aplicáveis. Cobre Lobazes no sábado civil com serviços de sexta e sábado, Portagem ao domingo com exclusão de variantes de dia útil e sábado, e o feriado de 8/12 com variante de dia útil e desvio de um dia. Antes da alteração, `npx.cmd tsx --test --test-name-pattern 'NET-10 M:' backend/core-api/test/integration/network-plans.test.ts` falhou por asserção, com cinco candidatos indevidos em Portagem ao domingo. Após a alteração, `npx.cmd tsx --test backend/core-api/test/integration/network-plans.test.ts` passou com 13 aprovações, 0 falhas e 0 ignorados. A regressão NET/DIS com a mesma seleção de D24 passou com 141 aprovações, 0 falhas e um ignorado por OQ-11. Os clusters descartáveis foram encerrados e removidos. `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check` terminaram com exit 0.
+
+#### Medição local em Portagem
+
+O mesmo pedido `GET /v1/stops/01900000-0000-7000-8000-000000000433/passages?date=2026-12-10` foi executado seis vezes sequenciais por versão, em Windows com PostgreSQL 17.2 em loopback, esquema novo, seed operacional completo e relógio do Core fixo em `2026-12-11T12:00:00Z`. O primeiro pedido materializou os planos e os cinco seguintes leram o estado resultante. A instrumentação temporária contou as chamadas a `pg.Client.prototype.query`, incluindo transações, e mediu com `performance.now()` do envio HTTP até à leitura do JSON. As duas séries devolveram 304 passagens e a mesma impressão digital SHA-256 após excluir os IDs concretos gerados independentemente em cada esquema.
+
+| Pedido | Queries antes | Queries depois | Latência antes | Latência depois |
+|---|---:|---:|---:|---:|
+| Primeiro | 5 744 | 3 042 | 999 ms | 782 ms |
+| Cinco seguintes, mediana | 3 008 | 306 | 372 ms | 131 ms |
+
+As cinco latências seguintes foram 374, 405, 372, 361 e 328 ms antes, e 137, 133, 131, 125 e 126 ms depois. São tempos locais observados. A comparação reproduz o cenário do Miguel com instrumentação e ambiente próprios, sem impor um objetivo de latência.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
