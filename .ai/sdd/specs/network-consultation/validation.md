@@ -88,6 +88,40 @@ As primeiras chamadas a `npx` e `npm` pelos ficheiros `.ps1` foram bloqueadas pe
 - **NET-17/18, serviço e repositório com PostgreSQL.** Provar a janela de materialização aplicada à data de serviço e o cenário misto de passagens persistidas e projetadas sem duplicação (AC-18).
 - **OQ-11.** A passagem de `01:50` local para `01:50Z`, seguida de `02:10` local para `01:10Z` em 29 de março, continua pendente como prova integrada. A equipa ainda tem de confirmar a proposta de manter a ordem por posição. As conversões individuais seguem DV-11.
 
+## TASK-NET-05 — Calendário Green
+
+Base limpa `test/net-calendar` em `53b7aa7` (Red, `S-20261211-D05`). David Gregório aprovou as quatro assinaturas e os sete cenários na NET-04 e autorizou a remoção da infraestrutura Red na NET-05. Foram mantidos os valores esperados e as asserções funcionais. Na revisão do PR #46 e na `main` consultada, OQ-11 continua pendente.
+
+O módulo `backend/core-api/src/modules/network/network-calendar.ts` usa aritmética de calendário com campos UTC, aplica os offsets de `Europe/Lisbon` com `Intl.DateTimeFormat` e devolve instantes ao segundo. A reconversão para Lisboa determina a data civil e permite escolher o primeiro instante no outono e avançar a hora local na lacuna de março. Os limites civis resultam da conversão independente de duas meias-noites consecutivas. O módulo mantém as conversões individuais de DV-11.
+
+| Teste em `network-calendar.test.ts` (NET-04/05) | REQ / AC | Operações | Resultado Green |
+|---|---|---|---|
+| Variante semanal | REQ-NET-03 / AC-02 | `getDayVariant` | Passou nos sete dias. |
+| Feriado e sazonalidade | REQ-NET-03/04 / AC-03 | `getDayVariant`, `resolvePassageTime` | Passou na variante e nos instantes de inverno e verão. |
+| Lacuna de março | REQ-NET-04 / AC-11 | `resolvePassageTime` | Passou com `02:20:15` locais e `2026-03-29T01:20:15Z`. |
+| Repetição de outubro | REQ-NET-04 / AC-12 | `resolvePassageTime` | Passou com a primeira ocorrência, `2026-10-25T00:20:15Z`. |
+| Horas estendidas | REQ-NET-03/05 / AC-18 | `splitExtendedTime`, `getDayVariant`, `resolvePassageTime` | Passou nas três horas, com variante de sexta e passagem civil no sábado. |
+| Intervalos civis em Lisboa | REQ-NET-05 / suporte a AC-18 | `getCivilDayBounds` | Passou nos limites semiabertos e nas durações de 24, 23 e 25 horas. |
+| Independência de `TZ` | REQ-NET-04/05 / suporte a AC-03/11/12/18 | `resolvePassageTime` | Passou em `UTC`, `America/New_York` e `Asia/Tokyo`. Cada subprocesso confirmou o fuso predefinido, importou a implementação real, executou cinco conversões e terminou com exit 0. Os 15 resultados coincidiram com os valores literais esperados. |
+
+### Execução e regressão
+
+Node `24.14.0`, Windows PowerShell. A execução com `tsx` decorreu fora da sandbox, conforme documentado na NET-04.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/src/modules/network/network-calendar.test.ts`, sem a variável de ativação | Exit 0. Sete passaram, zero falhas, zero ignorados e zero `todo`. O Red original em `53b7aa7` registou sete asserções por operações ausentes, exit 1. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0 em todas as workspaces. |
+| `npm.cmd test` | Exit 0. 269 testes: 221 passaram, zero falharam, 35 ignorados, 13 `todo`. |
+| `npm.cmd run build` | Exit 0 em todas as workspaces. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1. O pipe do daemon Docker Desktop não estava disponível. |
+| `git diff --check` | Exit 0. |
+
+Para `npm.cmd test`, foi usado PostgreSQL 17.2 descartável. Foi inicializado com `initdb.exe -D $netData -U metro_net_test --auth=trust --encoding=UTF8 --no-locale` e iniciado com `pg_ctl.exe -D $netData -l $netLog -o "-h 127.0.0.1 -p $netPort" -w start` numa porta local dinâmica. `TEST_DATABASE_URL` apontou apenas à base `postgres` dessa instância. A instância foi parada com `pg_ctl.exe -D $netData -m fast -w stop` e a pasta temporária foi removida após a execução. Os 35 ignorados dependiam de RabbitMQ (`TEST_AMQP_URL` ausente): sete em Shared, dois no Core e 26 em Notifications. Os 13 `todo` existentes pertencem a OBS: cinco no Core, quatro em Validation e quatro em Notifications. As asserções pendentes de OBS continuam a aparecer na saída do runner sob `todo`.
+
+NET-10/11 mantêm as provas HTTP e PostgreSQL, incluindo as viagens U1 e a passagem de madrugada. NET-17/18 mantêm a prova de materialização por data de serviço e a combinação de passagens persistidas e projetadas. A inversão temporal integrada de OQ-11 e a execução desta suite em Linux ficam por verificar.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03) e `S-20261211-D05` (calendário Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red) e `S-20261211-D06` (calendário Green). A aprovação humana original da PL6 está ligada em [review.md](review.md).
