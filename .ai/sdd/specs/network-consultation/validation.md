@@ -164,6 +164,58 @@ Em todos os casos da matriz, as migrações da branch aplicaram com sucesso e a 
 - **João, VAL/OCC.** VAL-03 requer o esquema NET-07 com `trips.id` estável e as identidades concretas fixas da fixture. As tabelas `ticket_validations` e `trip_occupancy` referenciam essa identidade. OCC-03 depende também da entrega de VAL.
 - **NET-16, NET-17/18, NET-22 e STF.** Continuam pendentes o catálogo por HTTP no ambiente de entrega, a materialização, o duplo corte temporal de revisão (OQ-13), a corrida entre publicação e materialização e a auditoria operacional. OQ-11 continua aberta. As provas de serviço e transação complementam as garantias declarativas de armazenamento.
 
+## TASK-NET-07 — Migrações e seed Green
+
+Base limpa `test/net-storage` em `983d56f` (Red, `S-20261211-D07`). A comparação com a `main` remota, 18 commits à frente da base local `7cbd7ec`, não indicava alterações nas migrações ou no contrato NET. No PR #81, Gonçalo aprovou o calendário e assinalou um conflito com `main`; Miguel pediu validação do formato de hora antes da decomposição. A branch manteve a base existente. David autorizou a NET-07 e aprovou a correção da leitura das colunas ordenadas de `UNIQUE` no catálogo. As expectativas e os controlos SQLSTATE mantiveram-se.
+
+`1797000000002_network.sql` acrescenta as oito tabelas NET, as relações e os índices aprovados, na sequência de DIS/outbox e segundo ADR-0006/0010. `network-seed.ts` valida as origens antes de escrever, aplica o mapa fixo e usa a transação partilhada. O bloqueio transacional da tabela `lines` serializa a decisão de primeira instalação por esquema. A repetição compatível verifica as identidades, a publicação inicial e as passagens sem executar DML. A fixture de integração D0/D1 prepara diretamente o subconjunto aprovado com o calendário NET-05.
+
+| Originais em `backend/core-api/seed/metrobus/` | SHA-256 igual à fonte local |
+|---|---|
+| `stops.json` | `ee1ec83f47b7365983db9c7a205ed30941fd8b6a6e13fa2788a83f126baa5442` |
+| `trips-DU.json` | `54da021ed0e832e3594e41f46475eee9912425ee3d757a138607ffe14f10caf1` |
+| `trips-Sab.json` | `14dcbd572b69af5c1faf741e79e7d16173ce37f54af3391aa4da41064845c73c` |
+| `trips-Dom.json` | `123fa341ec3564f8c2c57550ca9b8f9072f01b322647f16446e7b766fd8dd331` |
+
+| Teste NET-06/07 em `test/integration/network-storage.test.ts` | Rastreabilidade | Código e resultado Green |
+|---|---|---|
+| A · Esquema e índices | AC-07/15/20 (suporte) | Migração NET. Passaram tipos, defaults, chaves, FKs, ordens e predicados dos índices. |
+| A · Restrições e controlos | REQ-NET-07 / AC-07/20 local | Migração NET. Passaram FKs compostas, unicidades, `CHECK`, nulabilidade e controlos positivos. |
+| B · Histórico | REQ-NET-07 / AC-07 | Migração NET e fixture SQL. O UUID concreto manteve-se, com duas revisões, passagens anteriores intactas e FK exata para cada horário. |
+| C · Instalação operacional | REQ-NET-09 / AC-15 | Seed NET. 5 linhas, 39 paragens, 18 percursos com 412 entradas, 1 025 horários, 16 162 passagens e zero ocorrências concretas. Os 18 668 identificadores previstos, incluindo as identidades lógicas, são distintos e o conteúdo persistido coincide com o mapa. A distribuição corresponde a 459/7 461 em DU, 302/4 654 em Sab e 264/4 047 em Dom. |
+| D · Partidas simultâneas | REQ-NET-09 / AC-15 | Seed NET. Os dois horários S1 das 07:30:00 mantiveram UUIDs e percursos distintos, com 25 e 32 passagens. |
+| E · Fixture D0/D1 | REQ-NET-09 / AC-15 | Fixture SQL independente e calendário NET-05. 3 linhas, 22 paragens, 6 percursos com 74 entradas, 18 versões recorrentes e 222 passagens. 12 viagens, 12 versões concretas e 148 passagens concretas, com 6/74 por data. |
+| F · Repetição | REQ-NET-09 / AC-15 | Seed NET. Preservou vigência, alterações legítimas e revisão posterior. A sequência de observação ficou por chamar sob triggers que detetariam mesmo um `INSERT ... ON CONFLICT DO NOTHING`. |
+| G · Incompatibilidades | REQ-NET-09 / AC-15 | Seed NET. A colisão de identidade e a passagem inicial alterada foram rejeitadas, sem mudança do estado. A correção das entradas permitiu a instalação ou verificação. |
+| G · Rollback após escrita | REQ-NET-09 / AC-15 | Transação partilhada. O trigger posterior ao `INSERT` marcou a sequência e lançou o erro. Outra ligação observou as oito tabelas no estado inicial. |
+| H · Concorrência | REQ-NET-09 / AC-15 | Seed NET. O observador confirmou os bloqueios enquanto a instalação estava suspensa. As duas chamadas terminaram com um único catálogo íntegro e vigência da primeira. |
+| I · Retenção | REQ-NET-07 / AC-20 local | Migração NET. As FKs impediram apagar ou alterar chaves referenciadas e o histórico ficou preservado. |
+
+### Execução
+
+Windows PowerShell, Node `24.14.0`, PostgreSQL `17.2`, com `TEST_DATABASE_URL` a apontar apenas à instância local descartável, inicializada e parada pelo mesmo procedimento da NET-06. A execução com `tsx` decorreu fora da sandbox.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| `npx.cmd tsx --test backend/core-api/test/integration/network-storage.test.ts` | Green final, exit 0. 11 passaram, zero falhas, zero ignorados e zero `todo`. O Red de `983d56f` registou 11 falhas de catálogo, exit 1. |
+| `node --import tsx --input-type=module` com diagnóstico de catálogo e cópias temporárias das origens | Exit 0. Confirmou `UNIQUE (line_id, direction, pattern_no, "position")`. Rejeitou `ab`, `1:2:3`, `07:60:00` e `07:30:60` antes de escrever. Aceitou `26:29:28` como `02:29:28` com desvio 1. Os originais não foram alterados. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd test` | Exit 0. 280 testes: 232 passaram, zero falhas, 35 ignorados e 13 `todo`. |
+| `npm.cmd run build` | Exit 0. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1. O pipe do daemon Docker Desktop não estava disponível. |
+| `git diff --check` e validação do CSV | Exit 0. 120 sessões, 18 colunas, IDs únicos, registos anteriores preservados e `effort_min` vazio na nova sessão. |
+
+A primeira execução Green teve 10 sucessos e uma falha devido às aspas de `position` na representação textual da restrição. A primeira regressão teve a mesma falha. A leitura corrigida usa `pg_constraint.conkey` e `pg_attribute.attname`. O teste de rollback produziu um aviso de depreciação do cliente `pg` e passou.
+
+Na regressão final, sete testes de Shared, dois do Core e 26 de Notifications ficaram ignorados por ausência de `TEST_AMQP_URL`. Os 13 `todo` existentes pertencem a OBS (cinco no Core, quatro em Validation e quatro em Notifications). A execução em Linux e a instalação no ambiente de entrega continuam por verificar.
+
+### Entrega e provas pendentes
+
+- **Miguel, DIS.** Estão disponíveis as tabelas de catálogo e horário necessárias às FKs adiadas e a migração NET aplica depois de DIS/outbox. Integrar as FKs e a âncora na revisão 1 por migração aditiva coordenada, com verificação dos dados existentes. A ligação do `NetworkReader` requer as consultas NET.
+- **João, VAL/OCC.** Está disponível `trips.id` estável para as FKs de VAL-03 e o mapa concreto D0/D1 para testes. OCC-03 continua dependente das tabelas de VAL. A fixture NET é exclusiva de testes.
+- **NET-16, NET-17/18, NET-22 e STF.** Continuam pendentes o catálogo por HTTP após instalação no ambiente de entrega, a materialização a pedido, a prova de publicação e revisão por duplo corte, as corridas publicação/materialização e a auditoria operacional. OQ-11 continua aberta. A ordem por posição conserva-se.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green) e `S-20261211-D07` (persistência e seed Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red) e `S-20261211-D08` (migrações e seed Green). A aprovação humana original da PL6 está ligada em [review.md](review.md).

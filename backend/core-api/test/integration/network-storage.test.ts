@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import pg from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { getDayVariant, resolvePassageTime } from '../../src/modules/network/network-calendar.js';
+import { installNetworkSeed } from '../../src/modules/network/network-seed.js';
 import { createTestDatabase, type TestDatabase } from '../support/database.js';
 
 const tables = [
@@ -64,10 +65,9 @@ const foreignKeys = [
 ];
 
 const options = {
-  skip: !process.env.TEST_DATABASE_URL && !process.env.CI && process.env.NET_STORAGE_RED !== '1'
+  skip: !process.env.TEST_DATABASE_URL && !process.env.CI
     ? 'Set TEST_DATABASE_URL to run the PostgreSQL tests'
     : false,
-  todo: process.env.NET_STORAGE_RED === '1' ? false : 'pending TASK-NET-07',
 };
 
 async function assertNetworkSchema(pool: pg.Pool, schema: string) {
@@ -96,9 +96,7 @@ async function expectSqlState(operation: Promise<unknown>, code: string) {
   await assert.rejects(operation, { code });
 }
 
-const sourceDirectory = process.env.NET_STORAGE_RED === '1' && process.env.NET_STORAGE_SOURCE_DIRECTORY
-  ? resolve(process.env.NET_STORAGE_SOURCE_DIRECTORY)
-  : fileURLToPath(new URL('../../seed/metrobus/', import.meta.url));
+const sourceDirectory = fileURLToPath(new URL('../../seed/metrobus/', import.meta.url));
 
 type Day = 'DU' | 'Sab' | 'Dom';
 type SourceStop = { id: string; code: string; name: string };
@@ -144,20 +142,6 @@ async function readOriginals() {
     [[459, 7461], [302, 4654], [264, 4047]]);
   assert.equal(stops.length, 39);
   return { stops, trips: days.flat() };
-}
-
-type SeedInstaller = (pool: pg.Pool, options: { sourceDirectory: string; now: () => Date }) => Promise<unknown>;
-
-async function loadInstaller(): Promise<SeedInstaller> {
-  const url = new URL('../../src/modules/network/network-seed.ts', import.meta.url);
-  const exists = await access(url).then(() => true, (error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw error;
-    return false;
-  });
-  assert.equal(exists, true, 'NET-07 network-seed module must exist');
-  const operation = (await import(url.href) as Partial<{ installNetworkSeed: SeedInstaller }>).installNetworkSeed;
-  assert.ok(typeof operation === 'function', 'NET-07 installNetworkSeed export must exist');
-  return operation;
 }
 
 function readNetworkState(pool: pg.Pool | pg.PoolClient) {
@@ -357,9 +341,12 @@ storageTest('should apply the NET tables, columns, keys and query indexes (A, AC
   }
 
   const constraints = await pool.query<{
-    table_name: Table; kind: string; definition: string; on_delete: string; on_update: string;
+    table_name: Table; kind: string; definition: string; key_columns: string; on_delete: string; on_update: string;
   }>(`
     SELECT t.relname AS table_name, c.contype AS kind, pg_get_constraintdef(c.oid) AS definition,
+      (SELECT string_agg(a.attname, ', ' ORDER BY k.ordinality)
+       FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ordinality)
+       JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum) AS key_columns,
       c.confdeltype AS on_delete, c.confupdtype AS on_update
     FROM pg_constraint c
     JOIN pg_class t ON t.oid = c.conrelid
@@ -368,8 +355,8 @@ storageTest('should apply the NET tables, columns, keys and query indexes (A, AC
   for (const table of tables) {
     const definitions = constraints.rows.filter((row) => row.table_name === table);
     assert.deepEqual(definitions.filter((row) => row.kind === 'p').map((row) => row.definition), ['PRIMARY KEY (id)']);
-    const unique = definitions.filter((row) => row.kind === 'u').map((row) => row.definition);
-    for (const key of keys[table]) assert.ok(unique.includes(`UNIQUE (${key})`), `${table}: ${key}`);
+    const unique = definitions.filter((row) => row.kind === 'u').map((row) => row.key_columns);
+    for (const key of keys[table]) assert.ok(unique.includes(key), `${table}: ${key}`);
   }
 
   const fks = constraints.rows.filter((row) => row.kind === 'f').map((row) => {
@@ -532,7 +519,6 @@ storageTest('should retain both plan revisions and their exact schedules (B, AC-
 });
 
 storageTest('should install the complete operational network from the four originals (C, AC-15)', async ({ pool }) => {
-  const installNetworkSeed = await loadInstaller();
   const expected = expectedNetwork(await readOriginals());
   await installNetworkSeed(pool, { sourceDirectory, now: () => firstInstall });
   await assertOperationalState(pool, expected);
@@ -551,7 +537,6 @@ storageTest('should install the complete operational network from the four origi
 });
 
 storageTest('should preserve both simultaneous S1 departures and their full paths (D, AC-15)', async ({ pool }) => {
-  const installNetworkSeed = await loadInstaller();
   const expected = expectedNetwork(await readOriginals());
   await installNetworkSeed(pool, { sourceDirectory, now: () => firstInstall });
   for (const [id, suffix, length, origin, lastTime] of [
@@ -598,7 +583,6 @@ storageTest('should preserve the independent D0/D1 reference fixture (E, AC-15)'
 });
 
 storageTest('should preserve compatible state without attempting writes (F, AC-15)', async ({ pool }) => {
-  const installNetworkSeed = await loadInstaller();
   const expected = expectedNetwork(await readOriginals());
   await installNetworkSeed(pool, { sourceDirectory, now: () => firstInstall });
   await assertOperationalState(pool, expected);
@@ -638,7 +622,6 @@ storageTest('should preserve compatible state without attempting writes (F, AC-1
 
 storageTest('should reject incompatible stable identities and immutable initial times (G, AC-15)', async (db) => {
   const { pool, url } = db;
-  const installNetworkSeed = await loadInstaller();
   const expected = expectedNetwork(await readOriginals());
   const conflicting = { ...expected.lines[0], id: uuidv7() };
   await insertFixtureRows(pool, 'lines', [conflicting]);
@@ -668,7 +651,6 @@ storageTest('should reject incompatible stable identities and immutable initial 
 });
 
 storageTest('should roll back writes already reached when installation fails (G, AC-15)', async ({ pool }) => {
-  const installNetworkSeed = await loadInstaller();
   await pool.query(`
     CREATE SEQUENCE net_test_insert_reached;
     CREATE FUNCTION fail_net_test_after_insert() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -710,7 +692,6 @@ async function waitForBlock(observer: pg.PoolClient, waiter: number, blocker: nu
 }
 
 storageTest('should leave one complete network after two concurrent installations (H, AC-15)', async ({ pool, url }) => {
-  const installNetworkSeed = await loadInstaller();
   const expected = expectedNetwork(await readOriginals());
   const gate = 12_061_926;
   await pool.query(`
