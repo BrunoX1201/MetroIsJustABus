@@ -101,6 +101,9 @@ jobs:
         run: docker compose --profile container up -d --no-build --wait
       - name: Check every service and the frontend proxy
         run: node scripts/smoke.mjs
+      - name: Verify the available end-to-end flows in ephemeral containers
+        run: |
+          for scenario in scripts/e2e/*.mjs; do node "$scenario"; done
       - name: Stop the temporary stack
         if: always()
         run: docker compose --profile container down --volumes
