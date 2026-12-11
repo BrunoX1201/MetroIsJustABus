@@ -12,11 +12,32 @@ const workspaces = [
 ];
 
 // Local development only: the credentials come from backend/infra/postgres/init.sql (design §7).
+const notificationsDatabaseUrl =
+  process.env.NOTIFICATIONS_DATABASE_URL ??
+  'postgres://metro_notifications:metro_notifications_dev@127.0.0.1:55432/metro_notifications';
+
 const workspaceEnv = {
   'backend/core-api': {
     DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://metro_core:metro_core_dev@127.0.0.1:55432/metro_core',
   },
+  'backend/notification-service': {
+    DATABASE_URL: notificationsDatabaseUrl,
+    RABBITMQ_URL: process.env.RABBITMQ_URL ?? 'amqp://metro:metro_dev@127.0.0.1:5672',
+  },
 };
+
+/** Runs `npm run <script> --workspace <workspace>` once and resolves with its exit code. */
+function runOnce(workspace, script) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('npm', ['run', script, '--workspace', workspace], {
+      env: { ...process.env, ...workspaceEnv[workspace] },
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    child.once('error', reject);
+    child.once('close', (code) => resolve(code ?? 1));
+  });
+}
 
 const children = new Map();
 let composeProcess;
@@ -106,6 +127,10 @@ try {
   composeStarted = true;
   const code = await runCompose(['up', '-d', '--wait']);
   if (code !== 0) throw new Error(`Docker Compose terminou com código ${code}`);
+
+  // Development only: production runs migrations as a separate deployment step (ADR-0010).
+  const migrated = await runOnce('backend/notification-service', 'migrate');
+  if (migrated !== 0) throw new Error(`As migrações do notification-service terminaram com código ${migrated}`);
 
   if (!shutdownTask) {
     for (const workspace of workspaces) {
