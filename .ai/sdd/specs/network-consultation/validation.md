@@ -122,6 +122,32 @@ Para `npm.cmd test`, foi usado PostgreSQL 17.2 descartável. Foi inicializado co
 
 NET-10/11 mantêm as provas HTTP e PostgreSQL, incluindo as viagens U1 e a passagem de madrugada. NET-17/18 mantêm a prova de materialização por data de serviço e a combinação de passagens persistidas e projetadas. A inversão temporal integrada de OQ-11 e a execução desta suite em Linux ficam por verificar.
 
+## TASK-NET-17 — Materialização Red
+
+David Gregório aprovou a matriz local, as três capacidades de serviço, as fixtures, a concorrência, o rollback e a ativação temporária. Corrigiu os casos 5 e 11 da proposta para usarem `u1-Sab-0-512` em `2027-01-09` (`saturday`, sufixos `407` e `507`). O horário tem 15 passagens, de `2027-01-09T06:05:00Z` a `2027-01-09T06:22:53Z`. A previsão de `2026-12-07` usa `u1-DU-0-854`. Os dois planos têm vigência a partir de `2026-12-06`. O caso de materialização obrigatória confirma primeiro a previsão completa do sábado e só depois exige o UUID concreto.
+
+| Casos preparados em `test/integration/network-materialization.test.ts` | Rastreabilidade local | Asserções preparadas |
+|---|---|---|
+| A · Limites inclusivos e domingo | AC-16, REQ-NET-03/04/08, FD-01/02/06, DD-03/04 | Criação em `2026-12-08`, `2027-01-08` e no domingo `2026-12-13`. UUID v7 concreto, igualdade de IDs, revisão exata e passagens completas. |
+| B · Repetição e concorrência | AC-16, REQ-NET-08, FD-06, DD-03/06 | UUID estável, uma revisão corrente por ocorrência e passagens sem duplicados. Duas ligações de trabalho distintas, bloqueio observado por uma terceira, prazos limitados e libertação em `finally`. |
+| C · Rollback após escrita | AC-16, REQ-NET-08, DD-03/06 | O trigger posterior à inserção de uma passagem avança uma sequência e lança o erro identificável. Uma ligação independente confirma o rollback integral; a nova tentativa persiste o plano completo. |
+| D · Previsão e ausência | AC-17, REQ-NET-04/06/08, FD-05/06 | Previsões com os dois IDs nulos nos dois lados da janela e ausência de plano antes da vigência. Triggers ao nível da instrução e sequência detetam tentativas de escrita mesmo se revertidas. |
+| E · Preservação histórica | AC-17, REQ-NET-04/08, FD-06, DD-02/03 | Fora da janela, ambas as chaves devolvem o UUID, a revisão original e todas as passagens. A segunda versão preparada em SQL serve apenas para testar precedência do histórico. |
+| F · Horas estendidas e pares mistos | AC-18, REQ-NET-03/05/08, FD-01/02/03/06 | Lobazes em `2026-07-11`, incluindo `2026-07-10T23:00:20Z` para o serviço de sexta. Verificação local dos pares persistido, previsto e elegível, com janela por data de serviço e sem duplicação de ocorrências. |
+| G · Resolução concreta requerida | AC-22 local e AC-17, REQ-NET-02/06/08, FD-06 | UUID concreto confirmado numa segunda ligação sem consulta HTTP prévia. `materialization-window-exceeded` para o sábado com plano aplicável mas fora da janela, sem escritas. |
+| H · Inversão de março | OQ-11/R-06, FD-02, DD-04 | Caso separado, ignorado até confirmação formal. Posições 1 e 2 conservam `01:50Z` e `01:10Z`, respetivamente. |
+
+O relógio principal fica em `2026-12-09T00:30:00Z`. Os vetores de horas e posições esperados foram fixados a partir da fixture de referência e dos horários originais do PR #84. O teste não chama o calendário de produção para calcular os resultados esperados. Foi preparada a projeção recorrente de inverno em SQL de teste e, para julho, a utilização do instalador da NET-07 depois de integrado. As três capacidades são locais ao Core. A assinatura partilhada com VAL continua em OQ-12.
+
+| Comando efetivo | Resultado observado |
+|---|---|
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0 em todas as workspaces. A primeira tentativa deu exit 2 por alargamento do tipo da opção `skip`, corrigido antes da reexecução. |
+| `npx.cmd tsx --conditions=development --test backend/core-api/test/integration/network-materialization.test.ts` com `CI=true`, sem `NET_MATERIALIZATION_RED` e sem `TEST_DATABASE_URL` | Exit 0. 13 casos ignorados explicitamente: 12 pela ativação e pré-requisito NET-07 e um pela confirmação de OQ-11. Zero executados, zero falhas, sem preparação da BD. |
+| `git diff --check` e validação do CSV | Exit 0. Cabeçalho e 18 colunas preservados, IDs únicos e `effort_min` vazio para a nova sessão. |
+
+A branch `test/net-materialization` partiu de `35864f6`. A NET-07 não estava integrada nesta base. **A execução Red, a preparação PostgreSQL e todas as provas funcionais acima permanecem pendentes.** Após integração, executar a suite com `NET_MATERIALIZATION_RED=1` e `TEST_DATABASE_URL` exclusivamente descartável. Falhas de fixture, ligação ou importação não contam como Red. As provas HTTP de coleção, intervalo civil e deduplicação ficam em NET-10/11. As provas de publicação e de integração VAL ficam nas tarefas próprias, incluindo NET-22.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red) e `S-20261211-D06` (calendário Green). A aprovação humana original da PL6 está ligada em [review.md](review.md).
