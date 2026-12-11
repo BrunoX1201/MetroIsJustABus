@@ -144,11 +144,13 @@ async function readOriginals() {
   return { stops, trips: days.flat() };
 }
 
-function readNetworkState(pool: pg.Pool | pg.PoolClient) {
-  return Promise.all(tables.map(async (table) => {
+async function readNetworkState(pool: pg.Pool | pg.PoolClient) {
+  const state: Row[][] = [];
+  for (const table of tables) {
     const { rows } = await pool.query<{ row: Row }>(`SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY t.id`);
-    return rows.map(({ row }) => row);
-  }));
+    state.push(rows.map(({ row }) => row));
+  }
+  return state;
 }
 
 async function compareRows(pool: pg.Pool, table: Table, expected: Row[]) {

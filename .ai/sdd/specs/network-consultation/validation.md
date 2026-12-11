@@ -216,6 +216,54 @@ Na regressão final, sete testes de Shared, dois do Core e 26 de Notifications f
 - **João, VAL/OCC.** Está disponível `trips.id` estável para as FKs de VAL-03 e o mapa concreto D0/D1 para testes. OCC-03 continua dependente das tabelas de VAL. A fixture NET é exclusiva de testes.
 - **NET-16, NET-17/18, NET-22 e STF.** Continuam pendentes o catálogo por HTTP após instalação no ambiente de entrega, a materialização a pedido, a prova de publicação e revisão por duplo corte, as corridas publicação/materialização e a auditoria operacional. OQ-11 continua aberta. A ordem por posição conserva-se.
 
+## TASK-NET-07 — Comando de instalação operacional
+
+A auditoria de `111fbcc` encontrou três lacunas de entrega: faltava um ponto de entrada para o instalador, o estágio final do Dockerfile omitia os JSON e o deploy não chamava o seed. David Gregório aprovou o comando e o empacotamento, autorizou serializar as consultas do observador de teste e reservou a integração do deploy para coordenação com Gonçalo (PR #65, aberto à data da verificação). A fixture D0/D1 permanece isolada do instalador.
+
+`backend/core-api/src/seed-network.ts` valida `DATABASE_URL`, reutiliza `createPool`, resolve os JSON relativamente ao módulo compilado, chama `installNetworkSeed` com o relógio real e aguarda `pool.end()` em `finally`. Os diagnósticos usam mensagens fixas para evitar divulgar credenciais. O comando existe separadamente do migrador e do arranque do Core. O Dockerfile partilhado prepara um conjunto de artefactos por serviço. Só o Core recebe os quatro JSON em `/app/backend/core-api/seed/metrobus/`.
+
+### Procedimento de instalação
+
+Em local, disponibilizar PostgreSQL, definir `DATABASE_URL` para a base do Core e executar, a partir da raiz:
+
+```sh
+npm run build
+node backend/core-api/dist/migrate.js
+node backend/core-api/dist/seed-network.js
+```
+
+Uma base local que já tenha as migrações aplicadas pode executar só o último comando depois do build. O caminho dos originais é calculado a partir do módulo, permitindo invocar o processo com o caminho absoluto do ficheiro compilado a partir de outro diretório. `npm run dev` e o arranque dos contentores permanecem separados da instalação do catálogo.
+
+Em CI, `npm test` executa os testes do comando com um esquema descartável, compilando o ponto de entrada isoladamente antes do build global. Se o smoke de contentores passar a exigir o catálogo, deve arrancar a infraestrutura, aplicar as migrações do Core e executar `docker compose --profile container run --rm --no-deps core-api node backend/core-api/dist/seed-network.js` antes da prova. A prova de catálogo por HTTP de NET-16 ainda está pendente.
+
+Após coordenação com Gonçalo, a chamada proposta para `scripts/deploy-production.sh` é:
+
+```bash
+app_compose "$target_color" "$IMAGE_TAG" run --rm --no-deps core-api node backend/core-api/dist/seed-network.js
+```
+
+Inserir após a migração bem-sucedida do Core e antes do arranque da cor alvo, na sequência que aborta em caso de falha. Os backups, o migrador dedicado e o encaminhamento para a cor antiga seguem ADR-0010. A chamada usa apenas o processo one-shot e deixa a transição da cor proprietária dos workers para a sequência do ADR-0014. O script de produção ficou por alterar e não foi executado qualquer deployment.
+
+Para VAL-04, a interface a coordenar com João é um auxiliar de teste do tipo `prepareNetworkReferenceFixture(pool)`, com as datas D0/D1, as identidades concretas e a preparação SQL em esquema isolado. O auxiliar permanece privado ao teste NET nesta entrega. OQ-11 continua aberta.
+
+### Verificação da correção
+
+O Red foi executado antes de criar `seed-network.ts`. `npx.cmd tsx --test backend/core-api/test/integration/seed-network.integration.test.ts` terminou com exit 1. Os dois testes ficaram bloqueados pela mesma asserção de preparação, que verificava a existência do ponto de entrada operacional. As verificações funcionais correm em subprocessos Node reais no Green.
+
+Nos testes de armazenamento, `readNetworkState` passou a aguardar cada consulta na ligação do observador, na mesma ordem e com as mesmas comparações. O trigger, a sequência e os advisory locks dos testes de rollback e concorrência foram preservados.
+
+| Comando ou verificação | Resultado observado |
+|---|---|
+| `node backend/core-api/dist/migrate.js` com `DATABASE_URL` a apontar apenas ao PostgreSQL descartável | Exit 0. |
+| `node <caminho absoluto>/backend/core-api/dist/seed-network.js`, a partir de outro diretório e com a mesma base descartável | Primeira instalação e repetição em subprocessos reais, ambas com exit 0. |
+| `npx.cmd tsx --test backend/core-api/test/integration/network-storage.test.ts backend/core-api/test/integration/seed-network.integration.test.ts` | Exit 0. 13 passaram, zero falhas, zero ignorados e zero `todo`. O comando compilado confirmou contagens, UUIDs, vigência, repetição sem tentativas de escrita e saída 1 para dados incompatíveis e URL ausente ou inválido, sem expor credenciais. O aviso de depreciação de `pg` deixou de surgir. |
+| `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` | Exit 0 em cada comando. |
+| `npm.cmd test` | Exit 0. 282 testes, 234 passaram, zero falhas, 35 ignorados (RabbitMQ indisponível) e 13 `todo` existentes de OBS. O aviso de `pg` não surgiu. |
+| SHA-256 dos quatro JSON no checkout, `git diff --check` e validação do CSV | Os quatro hashes mantêm a correspondência com os originais. Verificação de diff sem erros. CSV com 121 sessões, 18 colunas, IDs únicos, histórico preservado e `effort_min` vazio na nova linha. |
+| `docker info --format '{{.ServerVersion}}'` | Exit 1, pipe do daemon indisponível. Construção das três imagens, hashes no runtime e ensaio blue-green por executar. |
+
+A primeira tentativa Green teve dois erros de preparação (`TS5112` do TypeScript 6 ao receber simultaneamente um ficheiro e encontrar o `tsconfig.json`) e 11 sucessos de armazenamento. A configuração temporária passou a estender o `tsconfig.json` do Core e a selecionar apenas o ponto de entrada. As asserções funcionais mantiveram-se. O PostgreSQL 17.2 foi iniciado em loopback, numa porta dinâmica, e desligado e removido após o ensaio. A execução foi verificada em Windows com Node 24.14.0.
+
 ## Uso de IA
 
-Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red) e `S-20261211-D08` (migrações e seed Green). A aprovação humana original da PL6 está ligada em [review.md](review.md).
+Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green) e `S-20261211-D09` (instalação operacional). A aprovação humana original da PL6 está ligada em [review.md](review.md).
