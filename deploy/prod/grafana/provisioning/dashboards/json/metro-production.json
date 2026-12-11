@@ -188,7 +188,7 @@
     },
     {
       "id": 6,
-      "title": "Both colors: process uptime (s)",
+      "title": "Both colors: process start time",
       "type": "timeseries",
       "gridPos": {
         "h": 8,
