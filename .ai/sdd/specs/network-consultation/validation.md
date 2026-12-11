@@ -642,6 +642,16 @@ Ambiente Windows, Node 24, PostgreSQL nativo 17.2 descartável. `psql` confirmou
 As quatro operações estão disponíveis para o frontend local através do prefixo público `/api/v1`. A implementação frontend, os ensaios de entrega e a integração por PR continuam pendentes.
 
 
+### Revalidação após sincronização — S-20261211-D25
+
+Branch `test/net-plans` sincronizada com `origin/main` em `66a5016`. O merge preservou as entradas do CSV de ambos os ramos. A revisão do diff confirmou as quatro operações do OpenAPI, a resolução de planos existente, o `NetworkReader` do PR #99 e os 12 pares de referência segundo o contrato. As expectativas corrigidas de Portagem e Lobazes mantêm a prova de passagem e de calendário.
+
+- `npx.cmd tsx --test backend/core-api/test/integration/network-plans.test.ts` em PostgreSQL 17.2 descartável. 12 aprovados, 0 falhas, 0 ignorados, exit 0.
+- Regressão NET/DIS com a mesma seleção de D24. 140 aprovados, 0 falhas, 1 ignorado por OQ-11, exit 0. O cluster foi encerrado e removido.
+- `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` e `git diff --check origin/main...HEAD` terminaram com exit 0.
+
+A suite global da D24 e a reprodução da falha AC-39 no commit base mantêm o registo acima. A D25 repetiu a suite dirigida e a regressão NET/DIS. O estado local das tarefas mantém-se sujeito à revisão e à integração do PR.
+
 ## Uso de IA
 
 Sessões `S-20261211-D02` (PL6), `S-20261211-D03` (auditoria e execução da NET-02), `S-20261211-D04` (encerramento da NET-03), `S-20261211-D05` (calendário Red), `S-20261211-D06` (calendário Green), `S-20261211-D07` (persistência e seed Red), `S-20261211-D08` (migrações e seed Green), `S-20261211-D09` (instalação operacional), `S-20261211-D10` (terceira revisão do PR #81), `S-20261211-D11` (cobertura permanente das horas no seed), `S-20261211-D12` (preparação do catálogo Red) e `S-20261211-D15` (execução do catálogo Red). A aprovação humana original da PL6 está ligada em [review.md](review.md).
