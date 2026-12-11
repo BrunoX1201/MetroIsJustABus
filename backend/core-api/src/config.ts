@@ -9,6 +9,8 @@ export interface Config {
   port: number;
   host: string;
   databaseUrl: string;
+  /** Standard capacity of every trip, DEFAULT_TRIP_CAPACITY (occupancy-usage FD-01, DD-04). */
+  defaultTripCapacity: number;
 }
 
 export class ConfigError extends Error {
@@ -28,6 +30,16 @@ function readPort(value: string | undefined): number {
   return port;
 }
 
+// Up to 2147483647 (PostgreSQL integer) so that 85 * capacity stays an exact integer (FD-01).
+function readTripCapacity(value: string | undefined): number {
+  if (value === undefined || value.trim() === '') return 50;
+  const capacity = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(capacity >= 1 && capacity <= 2147483647)) {
+    throw new ConfigError(`DEFAULT_TRIP_CAPACITY must be a decimal integer between 1 and 2147483647 (got "${value}")`);
+  }
+  return capacity;
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const missing = REQUIRED.filter((name) => !env[name]?.trim());
   if (missing.length > 0) {
@@ -38,6 +50,7 @@ export function loadConfig(env: Env = process.env): Config {
     port: readPort(env.PORT),
     host: env.HOST?.trim() || '127.0.0.1',
     databaseUrl: env.DATABASE_URL!.trim(),
+    defaultTripCapacity: readTripCapacity(env.DEFAULT_TRIP_CAPACITY),
   };
 }
 

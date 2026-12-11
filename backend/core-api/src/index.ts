@@ -29,7 +29,7 @@ const pool = createPool({ connectionString: config.databaseUrl });
 // The outbox relay runs only where WORKERS=on (ADR-0014; disruptions DD-07).
 const relay = workers.enabled ? startOutboxRelay({ pool, amqpUrl: workers.amqpUrl, pollMs: workers.outboxPollMs }) : undefined;
 
-const server = createApp({ pool, network: networkReader, workers: relay }).listen(config.port, config.host, () => {
+const server = createApp({ pool, network: networkReader, workers: relay, defaultTripCapacity: config.defaultTripCapacity }).listen(config.port, config.host, () => {
   logger.info('Core API listening');
 });
 
