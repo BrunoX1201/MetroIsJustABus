@@ -18,12 +18,17 @@ export const T1 = '00000000-0000-7000-8000-0000000000c1';
 export const T2 = '00000000-0000-7000-8000-0000000000c2';
 export const T3 = '00000000-0000-7000-8000-0000000000c3';
 export const T4 = '00000000-0000-7000-8000-0000000000c4'; // L2
+// L2 on Sundays only: serves S_in but never departs on a weekday (AC-32(b), "partida nesse dia").
+export const T5 = '00000000-0000-7000-8000-0000000000c5';
 
 interface Schedule {
   id: string;
   lineId: string;
   departureLocalTime: string;
+  /** Route of version 1, valid on every date. */
   stopIds: string[];
+  /** Weekday unless stated. */
+  dayType?: 'sunday';
 }
 
 const lines = [
@@ -37,14 +42,47 @@ const stops = [
   { id: S_LAST, name: 'Paragem D' },
   { id: S_OUT, name: 'Paragem E' },
 ];
-// Weekday schedules only: every scenario uses a weekday D (and AC-33 a Sunday, with no departures).
+// Weekday schedules except T5: every scenario uses a weekday D (and AC-33 a Sunday, with no T1).
 const schedules: Schedule[] = [
   { id: T1, lineId: L1, departureLocalTime: '08:00:00', stopIds: [S_FIRST, S_IN, S_IN2, S_LAST] },
   { id: T2, lineId: L1, departureLocalTime: '09:00:00', stopIds: [S_FIRST, S_IN, S_LAST] },
   { id: T3, lineId: L1, departureLocalTime: '08:30:00', stopIds: [S_FIRST, S_LAST] },
   { id: T4, lineId: L2, departureLocalTime: '08:15:00', stopIds: [S_OUT, S_IN] },
+  { id: T5, lineId: L2, departureLocalTime: '10:00:00', stopIds: [S_OUT, S_IN], dayType: 'sunday' },
 ];
 const stopName = new Map(stops.map((stop) => [stop.id, stop.name]));
+
+/** Later published versions per schedule (AC-37, DD-13): the route applies from `effectiveFrom`. */
+let versions: { scheduleId: string; effectiveFrom: string; stopIds: string[] }[] = [];
+
+/** Publishes a new version of a schedule's route from a service date on (AC-37). */
+export function publishVersion(scheduleId: string, effectiveFrom: string, stopIds: string[]): void {
+  versions.push({ scheduleId, effectiveFrom, stopIds });
+}
+
+/** Back to version 1 of every schedule. */
+export function resetNetwork(): void {
+  versions = [];
+}
+
+/** Route of the version with the greatest `effectiveFrom` ≤ the service date (network-model.md). */
+function routeOn(schedule: Schedule, serviceDate: string): string[] {
+  const applicable = versions
+    .filter((v) => v.scheduleId === schedule.id && v.effectiveFrom <= serviceDate)
+    .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
+  return applicable[0]?.stopIds ?? schedule.stopIds;
+}
+
+/** Every route of the schedule that applies on some date of `[from, to)`; `to` null = no end. */
+function routesBetween(schedule: Schedule, from: Date, to: Date | null): string[][] {
+  const fromDate = from.toISOString().slice(0, 10);
+  const toDate = to ? new Date(to.getTime() - 1).toISOString().slice(0, 10) : undefined; // `to` is exclusive
+  const routes = [routeOn(schedule, fromDate)];
+  for (const v of versions) {
+    if (v.scheduleId === schedule.id && v.effectiveFrom > fromDate && (toDate === undefined || v.effectiveFrom <= toDate)) routes.push(v.stopIds);
+  }
+  return [...new Map(routes.map((r) => [r.join(','), r])).values()];
+}
 
 const DAY = 86_400_000;
 
@@ -58,9 +96,9 @@ export function dep(scheduleId: string, serviceDate: string): Date {
   return new Date(`${serviceDate}T${schedule.departureLocalTime}Z`);
 }
 
-function isWeekday(date: Date): boolean {
+function runsOn(schedule: Schedule, date: Date): boolean {
   const day = date.getUTCDay();
-  return day >= 1 && day <= 5;
+  return schedule.dayType === 'sunday' ? day === 0 : day >= 1 && day <= 5;
 }
 
 export const fakeNetwork: NetworkReader = {
@@ -76,7 +114,7 @@ export const fakeNetwork: NetworkReader = {
       .map((s) => ({
         id: s.id,
         lineId: s.lineId,
-        dayType: 'weekday' as const,
+        dayType: s.dayType ?? ('weekday' as const),
         departureLocalTime: s.departureLocalTime,
         dayOffset: 0,
         finalDestination: stopName.get(s.stopIds.at(-1)!)!,
@@ -89,25 +127,25 @@ export const fakeNetwork: NetworkReader = {
     return schedules.filter((s) => s.lineId === lineId).map((s) => s.id);
   },
   async tripsServingStop(_db, stopId) {
-    return schedules.filter((s) => s.stopIds.includes(stopId)).map((s) => ({ scheduleId: s.id, lineId: s.lineId }));
+    return schedules
+      .filter((s) => [s.stopIds, ...versions.filter((v) => v.scheduleId === s.id).map((v) => v.stopIds)].some((r) => r.includes(stopId)))
+      .map((s) => ({ scheduleId: s.id, lineId: s.lineId }));
   },
   async occurrences(_db, ids, from, to) {
     const result: Occurrence[] = [];
     const firstDay = Math.floor(from.getTime() / DAY) * DAY - DAY;
     for (let day = firstDay; day < to.getTime(); day += DAY) {
       const date = new Date(day);
-      if (!isWeekday(date)) continue;
       const serviceDate = date.toISOString().slice(0, 10);
-      for (const s of schedules.filter((schedule) => ids.includes(schedule.id))) {
+      for (const s of schedules.filter((schedule) => ids.includes(schedule.id) && runsOn(schedule, date))) {
         const departureAt = dep(s.id, serviceDate);
-        if (departureAt >= from && departureAt < to) result.push({ scheduleId: s.id, serviceDate, departureAt, stopIds: s.stopIds });
+        if (departureAt >= from && departureAt < to) result.push({ scheduleId: s.id, serviceDate, departureAt, stopIds: routeOn(s, serviceDate) });
       }
     }
     return result;
   },
-  async routesInInterval(_db, ids) {
-    // One published version per schedule, valid on every date.
-    return schedules.filter((s) => ids.includes(s.id)).map((s) => ({ scheduleId: s.id, stopIds: s.stopIds }));
+  async routesInInterval(_db, ids, from, to) {
+    return schedules.filter((s) => ids.includes(s.id)).flatMap((s) => routesBetween(s, from, to).map((stopIds) => ({ scheduleId: s.id, stopIds })));
   },
 };
 
@@ -120,6 +158,6 @@ export function plan(scheduleId: string, serviceDate: string) {
     lineId: schedule.lineId,
     serviceDate,
     departureAt: dep(scheduleId, serviceDate).toISOString().replace('.000Z', 'Z'),
-    stopIds: schedule.stopIds,
+    stopIds: routeOn(schedule, serviceDate),
   };
 }

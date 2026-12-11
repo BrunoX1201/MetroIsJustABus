@@ -1,6 +1,7 @@
 import express from 'express';
 import type pg from 'pg';
 import { createRouter, publicRoute } from '@metro/shared/auth';
+import { requestTrace } from '@metro/shared/observability';
 import { problemHandler } from './http/problem.js';
 import { inboxRouter } from './modules/notifications/inbox.js';
 import { preferencesRouter } from './modules/preferences/preferences.js';
@@ -18,6 +19,7 @@ function healthRouter(): express.Router {
 export const app = express();
 
 app.disable('x-powered-by');
+app.use(requestTrace('notification-service'));
 app.use(healthRouter());
 
 export interface AppDependencies {
@@ -35,6 +37,7 @@ export function createApp(dependencies: AppDependencies): express.Express {
 
   const service = express();
   service.disable('x-powered-by');
+  service.use(requestTrace('notification-service'));
   service.use(healthRouter());
   service.use(subscriptionsRouter({ pool }));
   service.use(preferencesRouter({ pool }));

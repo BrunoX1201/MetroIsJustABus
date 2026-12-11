@@ -3,6 +3,7 @@ import { METHODS } from 'node:http';
 import express, { type Request, type RequestHandler, type Response, type Router } from 'express';
 import { jwtVerify, SignJWT } from 'jose';
 import { sendProblem } from './problem.js';
+import { adoptServiceTrace } from './observability.js';
 
 // Contract: backend/contracts/auth-token.md (§2 token, §3 middleware, §4 errors, §5 service token).
 // Design: accounts-access design.md DD-03 to DD-05; ADR-0012.
@@ -209,6 +210,7 @@ export function requireServiceToken(): RequestHandler {
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
       return unauthenticated(request, response);
     }
+    adoptServiceTrace(request, response);
     next();
   });
 }

@@ -19,6 +19,11 @@
       "development": "./src/problem.ts",
       "default": "./dist/problem.js"
     },
+    "./observability": {
+      "types": "./dist/observability.d.ts",
+      "development": "./src/observability.ts",
+      "default": "./dist/observability.js"
+    },
     "./events": {
       "types": "./dist/events/index.d.ts",
       "development": "./src/events/index.ts",
